@@ -1,15 +1,41 @@
-# FrameLab 客户端 1.5.0
+# FrameLab Client 1.5.0
 
-Windows x64 · DST 765779 · DontStarveLuaJIT2 3.6.1 普通版
+Windows x64 · DST 765779 · [DontStarveLuaJIT2 3.6.1 普通版](https://steamcommunity.com/sharedfiles/filedetails/?id=3444078585)
 
-这版增加 Windows 进程内存统计和可选的低内存启动方式。保留 1.4.1 的动画、空间查询、网络和调用兼容修复。客户端的物理步数、时间、画质和分辨率设置均未改变。
+[在 Steam 订阅客户端](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180) · [下载客户端运行包](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.0-s1.4.0/FrameLab-ClientMod-765779-v1.5.0.zip) · [查看工坊实测和 CSV](https://github.com/dax-sg/DST-FrameLab/tree/main/docs/workshop-20261215)
 
-## 安装
+加入其他玩家的房间也能单独使用。只影响本机，不改变远端服务器的物理、补帧和 TPS。自己开房还可搭配 [FrameLab 服务端](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184)。
 
-完全退出游戏，将旧的 `FrameLabClient` 目录移出 `mods` 备份。解压 `FrameLab-ClientMod-765779-v1.5.0.zip` 到游戏安装目录的 `mods`。确认 `mods/FrameLabClient/modinfo.lua` 和 `FrameLabClient.dll` 在同一目录。在客户端模组菜单中启用并完整重启游戏。源码包无需安装。
+## 画面、查询和收包
 
-仅更新模组时仍使用 LuaJIT2 的默认分配器。希望减少内存占用时，请按[安装说明](模组版说明.md)单独设置客户端的 Steam 启动选项。在游戏本地控制台执行 `c_framelab()` 查看内存读数。停用前先还原启动选项。
+- **同屏动画**　检查原版资源、注册路径和着色器，允许符合条件的动画使用游戏内置合批路径。复用动画索引，按当前帧图层需求精简骨骼数据上传，不合并不同实体。
+- **着色器与泛光**　缓存参数位置，比较矩阵内容，跳过重复颜色设置，向量化投影边界计算，裁剪无需绘制的泛光。保留原分辨率、镜头范围和画质设置。
+- **附近实体**　普通和注册查询先按空间格标签排除不可能命中的候选，再复核位置和筛选条件。距离很接近时交回游戏确定顺序。
+- **进出基地**　默认以 5 ms 为预算，按原顺序分摊涉及实体创建的收包处理，分批唤醒物体。复用网络位流，跳过未变化的复制数据和静止物体的重复同步。大包仍可能超时，部分实体可能稍后出现。
+- **Lua 与实体更新**　为 250 个引擎方法建立直调映射，精简空闲组件更新、按 GUID 查找和短标签校验，复用原版脚本包索引、解压器和字符串哈希。编译缓存上限调整可能增加内存占用。
 
-[功能与适用范围](模组版优化对照.md) · [实测与限制](兼容性核对.md) · [构建](BUILD.txt) · [来源和许可](localmod/NOTICE.txt)
+默认对 **11 份原版外观**尝试合批。名单和适配自 StarveJIT 1.1.6、1.1.7 的接口修复见[功能与适用范围](模组版优化对照.md)。遇到贴图或皮肤异常，可将动画合批设为「仅蜘蛛」或「关闭」并重启。
+
+## 工坊版实测
+
+Windows 10 x64、i7-12700F，1920 × 1080 的后台窗口连接本机离线地面专服。服务端固定为 FrameLab 1.4.0。画面含 512 只待机蜘蛛（停用 AI 和物理）、64 个箱子和 64 个点燃的火坑。每组 2 轮，取逐轮中位数。
+
+| 640 个联网实体 | 纯 LuaJIT2 | 加客户端 1.5.0 |
+| --- | ---: | ---: |
+| 平均更新间隔 | 45.63 ms | 36.09 ms |
+| P99 更新间隔 | 49.98 ms | 39.14 ms |
+| 每秒更新次数 | 21.92 | 27.71 |
+
+平均间隔缩短 20.9%。测量的是 `WallUpdate`，不能直接换算为显示 FPS。另在只装 LuaJIT2 的专服上，正常启用客户端版后，440 个动画实体均能播放。
+
+**内存**　此次工坊对照沿用默认分配器。另一次 1.5.0 专项对照中，低内存启动令 440 个动画实体和 640 个联网实体场景的私有提交峰值中位数分别减少 761.6 和 734.5 MiB。需按[安装说明](模组版说明.md)单独设置，停用前还原启动选项。详见[测量条件与限制](兼容性核对.md)。
+
+## 安装与自查
+
+1. 按前置说明安装并启用 LuaJIT2，备份存档，退出游戏。把旧版 `FrameLabClient` 移出 `mods`，勿与独立 StarveJIT 或旧加载器同用。
+2. 选择工坊订阅或将运行包解压至游戏 `mods`。手动安装时确认 `mods/FrameLabClient/modinfo.lua`、`plugin.json` 和 `FrameLabClient.dll` 同层。在「客户端模组」中启用并完整重启。
+3. 进世界后在本地控制台执行 `c_framelab()`。确认 `client=1`、`v=1.5.0 mod=1`、`VM=1 jit=true`。间隔约 10 秒再执行，查看绘制、收包、查询计数和进程内存。`c_framelab_sample(10)` 可采集 10 秒更新间隔。
+
+[构建](BUILD.txt) · [来源和许可](localmod/NOTICE.txt)
 
 运行包 SHA-256 为 `ca5b773d06657ffa88fa1ce9d2c447b442179e14f9e4e584635c690e01bc2fc6`。客户端 DLL 为 `8c0adcb654ed3d20279bf2b9bae173e1d4793572182aa16802b7c3ce8276f5a8`。

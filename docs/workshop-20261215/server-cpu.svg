@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="412" viewBox="0 0 960 412" role="img" aria-labelledby="title description">
+<title id="title">服务端  /  1,000 只活跃蜘蛛的进程 CPU 用时</title><desc id="description">每点为一轮 1,200 个逻辑帧的累计 CPU 秒数，越少越好。虚线标出各组中位数。</desc>
+<rect width="959" height="411" x="0.5" y="0.5" rx="14" fill="#FBFCFD" stroke="#D7E1E9"/>
+<g font-family="system-ui, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif">
+<text x="35.0" y="46.0" font-size="25" font-weight="700" fill="#152942" text-anchor="start">服务端  /  1,000 只活跃蜘蛛的进程 CPU 用时</text>
+<text x="35.0" y="79.0" font-size="17" font-weight="400" fill="#496078" text-anchor="start">每点为一轮 1,200 个逻辑帧的累计 CPU 秒数，越少越好。虚线标出各组中位数。</text>
+<path d="M195.00 109.00L195.00 341.00" stroke="#D7E1E9" stroke-width="1"/>
+<text x="195.0" y="371.0" font-size="16" font-weight="400" fill="#496078" text-anchor="middle">20</text>
+<path d="M275.00 109.00L275.00 341.00" stroke="#D7E1E9" stroke-width="1"/>
+<text x="275.0" y="371.0" font-size="16" font-weight="400" fill="#496078" text-anchor="middle">22</text>
+<path d="M355.00 109.00L355.00 341.00" stroke="#D7E1E9" stroke-width="1"/>
+<text x="355.0" y="371.0" font-size="16" font-weight="400" fill="#496078" text-anchor="middle">24</text>
+<path d="M435.00 109.00L435.00 341.00" stroke="#D7E1E9" stroke-width="1"/>
+<text x="435.0" y="371.0" font-size="16" font-weight="400" fill="#496078" text-anchor="middle">26</text>
+<path d="M515.00 109.00L515.00 341.00" stroke="#D7E1E9" stroke-width="1"/>
+<text x="515.0" y="371.0" font-size="16" font-weight="400" fill="#496078" text-anchor="middle">28</text>
+<path d="M595.00 109.00L595.00 341.00" stroke="#D7E1E9" stroke-width="1"/>
+<text x="595.0" y="371.0" font-size="16" font-weight="400" fill="#496078" text-anchor="middle">30</text>
+<path d="M675.00 109.00L675.00 341.00" stroke="#D7E1E9" stroke-width="1"/>
+<text x="675.0" y="371.0" font-size="16" font-weight="400" fill="#496078" text-anchor="middle">32</text>
+<path d="M755.00 109.00L755.00 341.00" stroke="#D7E1E9" stroke-width="1"/>
+<text x="755.0" y="371.0" font-size="16" font-weight="400" fill="#496078" text-anchor="middle">34</text>
+<path d="M835.00 109.00L835.00 341.00" stroke="#D7E1E9" stroke-width="1"/>
+<text x="835.0" y="371.0" font-size="16" font-weight="400" fill="#496078" text-anchor="middle">36</text>
+<path d="M915.00 109.00L915.00 341.00" stroke="#D7E1E9" stroke-width="1"/>
+<text x="915.0" y="371.0" font-size="16" font-weight="400" fill="#496078" text-anchor="middle">38</text>
+<text x="31.0" y="158.0" font-size="19" font-weight="700" fill="#9F500E" text-anchor="start">纯 LuaJIT2</text>
+<text x="31.0" y="186.0" font-size="16" font-weight="400" fill="#496078" text-anchor="start">中位 29.58 秒</text>
+<path d="M578.12 108.00L578.12 214.00" stroke="#9F500E" stroke-width="2" stroke-dasharray="8 6"/>
+<circle cx="578.12" cy="124.00" r="7" stroke="#ffffff" stroke-width="1.6" fill="#9F500E"/>
+<text x="591.1" y="130.0" font-size="16" font-weight="600" fill="#9F500E" text-anchor="start">第 1 轮 · 29.58</text>
+<circle cx="529.38" cy="161.00" r="7" stroke="#ffffff" stroke-width="1.6" fill="#9F500E"/>
+<text x="516.4" y="167.0" font-size="16" font-weight="600" fill="#9F500E" text-anchor="end">第 2 轮 · 28.36</text>
+<circle cx="849.38" cy="198.00" r="7" stroke="#ffffff" stroke-width="1.6" fill="#9F500E"/>
+<text x="836.4" y="204.0" font-size="16" font-weight="600" fill="#9F500E" text-anchor="end">第 3 轮 · 36.36</text>
+<text x="31.0" y="286.0" font-size="19" font-weight="700" fill="#006678" text-anchor="start">加服务端</text>
+<text x="31.0" y="314.0" font-size="16" font-weight="400" fill="#496078" text-anchor="start">中位 28.52 秒</text>
+<path d="M535.62 236.00L535.62 342.00" stroke="#006678" stroke-width="2" stroke-dasharray="8 6"/>
+<rect x="325.50" y="245.00" width="14" height="14" rx="1.5" fill="#006678" stroke="#ffffff" stroke-width="1.6"/>
+<text x="319.5" y="258.0" font-size="16" font-weight="600" fill="#006678" text-anchor="end">第 1 轮 · 23.44</text>
+<rect x="536.75" y="282.00" width="14" height="14" rx="1.5" fill="#006678" stroke="#ffffff" stroke-width="1.6"/>
+<text x="556.8" y="295.0" font-size="16" font-weight="600" fill="#006678" text-anchor="start">第 2 轮 · 28.72</text>
+<rect x="528.62" y="319.00" width="14" height="14" rx="1.5" fill="#006678" stroke="#ffffff" stroke-width="1.6"/>
+<text x="548.6" y="332.0" font-size="16" font-weight="600" fill="#006678" text-anchor="start">第 3 轮 · 28.52</text>
+<path d="M26.00 225.00L933.00 225.00" stroke="#D7E1E9" stroke-width="1"/>
+</g></svg>
