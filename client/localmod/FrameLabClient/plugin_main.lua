@@ -35,7 +35,7 @@ local q = entry(ctx.is_client)
 if G.type(q)~="function" then return skip("版本或启动检查未通过，代码 "..G.tostring(q)) end
 local jit_status=require("jit").status
 local fmt = G.string.format
-print(fmt("[FrameLab] build=765779 state=%d client=%d runtime=%d jit=%s features=%d sites=%d physics_mode=%d v=1.5.0 mod=1",
+print(fmt("[FrameLab] build=765779 state=%d client=%d runtime=%d jit=%s features=%d sites=%d physics_mode=%d v=1.5.1 mod=1",
     q(0),q(16),q(36),G.tostring(jit_status()),q(14),q(15),q(58)))
 if q(0) ~= 1 then return end
 G.print(fmt("[FrameLab] heap_request=%d",q(91)))
@@ -192,7 +192,7 @@ local function report()
     else
         print("[FrameLab] 开始记录客户端计数。过几秒再执行 c_framelab() 查看变化。")
     end
-    print(fmt("[FrameLab] client=1 VM=%d jit=%s tag_index=%d trace_cache=%s mode=%d methods=%.0f/%.0f GUID_errors=%.0f v=1.5.0 mod=1",
+    print(fmt("[FrameLab] client=1 VM=%d jit=%s tag_index=%d trace_cache=%s mode=%d methods=%.0f/%.0f GUID_errors=%.0f v=1.5.1 mod=1",
         s[36],G.tostring(s.jit),s[61],G.tostring(s.trace_cache),s[58],s[59],s[42],s[47]))
     print(fmt("[FrameLab] batch_mode=%d builds=%d registrations=%d fallback=%d",
         s.batch_mode,s.batch_files,s.batch_registered,s.batch_skipped))

@@ -1,10 +1,18 @@
-# FrameLab 服务端 1.4.0
+# FrameLab 服务端 1.4.1
 
 Windows x64 · DST 765779 · [DontStarveLuaJIT2 3.6.1 普通版](https://steamcommunity.com/sharedfiles/filedetails/?id=3444078585)
 
-[在 Steam 订阅服务端](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184) · [下载服务端运行包](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.0-s1.4.0/FrameLab-WorldMod-765779-v1.4.0.zip) · [查看工坊实测和 CSV](https://github.com/dax-sg/DST-FrameLab/tree/main/docs/workshop-20261215)
+[在 Steam 订阅服务端](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184) · [下载服务端运行包](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.1-s1.4.1/FrameLab-WorldMod-765779-v1.4.1.zip) · [查看上版工坊实测和 CSV](https://github.com/dax-sg/DST-FrameLab/tree/main/docs/workshop-20261215)
 
 由房主或 Windows 专服启用，其他玩家无需安装。独立专服只需本版和前置。自己开房想同时改善画面，可搭配 [FrameLab 客户端](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180)。
+
+## 1.4.1 修复了什么
+
+`FindEntities` 的必需标签列表中，同一标签可以出现多次。例如只带一个 `A` 标签的实体也能匹配 `{"A", "A"}`。旧版按条目总数过早排除了这个实体。
+
+候选的距离相等或极为接近时，改由游戏决定顺序。之前某些密集场景中，`FindEntity` 会在几个最近的目标里选中另一个。此次保持默认物理步长、子步上限和补帧策略。
+
+[本版检查结果](results/verification.json) · [复现步骤](tests/live/README.md)
 
 ## 世界模拟优化
 
@@ -22,7 +30,7 @@ Windows x64 · DST 765779 · [DontStarveLuaJIT2 3.6.1 普通版](https://steamco
 
 默认 `BulletStepMode=0`，保留游戏请求的物理子步上限。正常 30 Hz 逻辑帧通常对应两个 60 Hz 物理子步。实验模式 1、2 可能影响移动和碰撞，日常建议保留 0。
 
-## 工坊版实测
+## 1.4.0 工坊版性能实测
 
 Windows 10 x64、i7-12700F、默认调度，本机离线地面专服，夜间 1,000 只蜘蛛保留 AI、移动和物理。每轮测 1,200 个逻辑帧。
 
@@ -56,8 +64,8 @@ ServerModSetup("3856217184")
 
 **手动 ZIP 版**　彻底关闭游戏和专服，将旧 `FrameLab` 目录移出 `mods`。把运行包解压到 `mods`，确认 `mods/FrameLab/modinfo.lua`、`plugin.json` 和 `FrameLabWorld.dll` 在同一层。按[本地版安装说明](模组版说明.md)用目录名启用，勿重复加载同端工坊版。
 
-**确认加载**　进入世界后，在服务端控制台执行 `c_framelab()`。普通版应见 `v=1.4.0 mod=1`、`VM=1 jit=true` 和 `mode=0`。若仍见 `jit=false`，先检查前置是否在该分片启用。约 10 秒后再执行，查看 TPS、物理耗时、跳步、补帧积压、碰撞树和行为树计数。
+**确认加载**　进入世界后，在服务端控制台执行 `c_framelab()`。普通版应见 `v=1.4.1 mod=1`、`VM=1 jit=true` 和 `mode=0`。若仍见 `jit=false`，先检查前置是否在该分片启用。约 10 秒后再执行，查看 TPS、物理耗时、跳步、补帧积压、碰撞树和行为树计数。
 
 [配置与诊断](模组版说明.md) · [构建](BUILD.txt) · [来源与许可](localmod/NOTICE.txt)
 
-运行包 SHA-256 为 `b0d27e83124994eef6aea3895b0df587410eec12adb807d3368ecca56d7c7c2c`。服务端 DLL 为 `33c4205ef8cb9ca441a7a877e138876a54a74ca2f6d2eda4175304012a4a5fcc`。
+运行包 SHA-256 为 `eb8e6dac980d4e28967f7b6a53be2de1d07fa904cc367536c08a4f809144face`。服务端 DLL 为 `6810b008c389be44fd2a165eb6dc8de4cdb9d3457f0a51ca036dae6f7e2c61ff`。

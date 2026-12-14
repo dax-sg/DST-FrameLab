@@ -1,10 +1,18 @@
-# FrameLab Client 1.5.0
+# FrameLab Client 1.5.1
 
 Windows x64 · DST 765779 · [DontStarveLuaJIT2 3.6.1 普通版](https://steamcommunity.com/sharedfiles/filedetails/?id=3444078585)
 
-[在 Steam 订阅客户端](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180) · [下载客户端运行包](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.0-s1.4.0/FrameLab-ClientMod-765779-v1.5.0.zip) · [查看工坊实测和 CSV](https://github.com/dax-sg/DST-FrameLab/tree/main/docs/workshop-20261215)
+[在 Steam 订阅客户端](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180) · [下载客户端运行包](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.1-s1.4.1/FrameLab-ClientMod-765779-v1.5.1.zip) · [查看上版工坊实测和 CSV](https://github.com/dax-sg/DST-FrameLab/tree/main/docs/workshop-20261215)
 
 加入其他玩家的房间也能单独使用。只影响本机，不改变远端服务器的物理、补帧和 TPS。自己开房还可搭配 [FrameLab 服务端](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184)。
+
+## 1.5.1 修复了什么
+
+`FindEntities` 的必需标签列表中，同一标签可以出现多次。例如只带一个 `A` 标签的实体也能匹配 `{"A", "A"}`。旧版按条目总数过早排除了这个实体。
+
+客户端原有的等距排序处理继续保留。动画合批设置和内存分配器选项不变。远端房间的选目标修复需要房主更新到服务端 1.4.1。
+
+[本版检查结果](results/verification.json) · [复现步骤](tests/live/README.md)
 
 ## 画面、查询和收包
 
@@ -16,7 +24,7 @@ Windows x64 · DST 765779 · [DontStarveLuaJIT2 3.6.1 普通版](https://steamco
 
 默认对 **11 份原版外观**尝试合批。名单和适配自 StarveJIT 1.1.6、1.1.7 的接口修复见[功能与适用范围](模组版优化对照.md)。遇到贴图或皮肤异常，可将动画合批设为「仅蜘蛛」或「关闭」并重启。
 
-## 工坊版实测
+## 1.5.0 工坊版性能实测
 
 Windows 10 x64、i7-12700F，1920 × 1080 的后台窗口连接本机离线地面专服。服务端固定为 FrameLab 1.4.0。画面含 512 只待机蜘蛛（停用 AI 和物理）、64 个箱子和 64 个点燃的火坑。每组 2 轮，取逐轮中位数。
 
@@ -34,8 +42,8 @@ Windows 10 x64、i7-12700F，1920 × 1080 的后台窗口连接本机离线地�
 
 1. 按前置说明安装并启用 LuaJIT2，备份存档，退出游戏。把旧版 `FrameLabClient` 移出 `mods`，勿与独立 StarveJIT 或旧加载器同用。
 2. 选择工坊订阅或将运行包解压至游戏 `mods`。手动安装时确认 `mods/FrameLabClient/modinfo.lua`、`plugin.json` 和 `FrameLabClient.dll` 同层。在「客户端模组」中启用并完整重启。
-3. 进世界后在本地控制台执行 `c_framelab()`。确认 `client=1`、`v=1.5.0 mod=1`、`VM=1 jit=true`。间隔约 10 秒再执行，查看绘制、收包、查询计数和进程内存。`c_framelab_sample(10)` 可采集 10 秒更新间隔。
+3. 进世界后在本地控制台执行 `c_framelab()`。确认 `client=1`、`v=1.5.1 mod=1`、`VM=1 jit=true`。间隔约 10 秒再执行，查看绘制、收包、查询计数和进程内存。`c_framelab_sample(10)` 可采集 10 秒更新间隔。
 
 [构建](BUILD.txt) · [来源和许可](localmod/NOTICE.txt)
 
-运行包 SHA-256 为 `ca5b773d06657ffa88fa1ce9d2c447b442179e14f9e4e584635c690e01bc2fc6`。客户端 DLL 为 `8c0adcb654ed3d20279bf2b9bae173e1d4793572182aa16802b7c3ce8276f5a8`。
+运行包 SHA-256 为 `e941bfe13be6530339dd87bb49891b889978b8d134ec8ccd0ebc9414e868d881`。客户端 DLL 为 `7bda0f695148bc48174ca35f031886fe4f6c6bb25335d744ef0f4431a77c1714`。

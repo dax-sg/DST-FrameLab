@@ -745,7 +745,8 @@ SJ_SRV_API int sj_srv_find_ent_match_tags_sse2(const uint32_t *etags, uint32_t e
 
   if (n_oneof > 0u && ecnt == 0u)
     return 0;
-  if (n_must > ecnt)
+  /* Repeated requirements can refer to the same entity tag. */
+  if (n_must != 0u && ecnt == 0u)
     return 0;
   if (n_must == 0u && n_cant == 0u && n_oneof == 0u)
     return 1;
@@ -1597,10 +1598,12 @@ static int sj_srv_fe_parse_tag_tv(const TValue *tv, uint32_t *out, int max_n)
 }
 
 #include "registered.inc"
+#include "client_order.inc"
 FL_GLOBAL int (*fl_stock_find)(void*,lua_State*);
 static int sj_srv_sim_find_entities_impl(void *sim_proxy, lua_State *L, int arg_base)
 {
   ++fl_find_calls;
+  int original_order=0;
   TValue *base = L->base;
   int nargs = (int)(L->top - base) - arg_base;
   void *sim = sim_proxy ? *(void **)sim_proxy : NULL;
@@ -1654,6 +1657,12 @@ static int sj_srv_sim_find_entities_impl(void *sim_proxy, lua_State *L, int arg_
           cant_b[n_cant++] = 0x321a0c13u;
 
         {
+          uint32_t shape=fl_query_shape(qx,qy,qz,rad,must_b,n_must,cant_b,n_cant,oneof_b,n_oneof);
+          if (fl_prefer_engine(shape)) {
+            original_order=1;
+            ++fl_order_native;
+            goto engine_scan;
+          }
           SjSrvFindEntItem stack_items[SJ_SRV_FE_CELL_SNAP_MAX_ENT];
           SjSrvFindEntItem *items = stack_items;
           size_t cap = sizeof(stack_items) / sizeof(stack_items[0]);
@@ -1680,8 +1689,16 @@ static int sj_srv_sim_find_entities_impl(void *sim_proxy, lua_State *L, int arg_
             }
           }
 
-          if (n > 1u)
+          if (n > 1u) {
             sj_srv_find_ent_radix_sort(items, n);
+            if (fl_needs_game_order(items,n)) {
+              fl_note_ambiguity(shape);
+              if (items != stack_items) free(items);
+              original_order=1;
+              ++fl_order_native;
+              goto engine_scan;
+            }
+          }
 
           {
             global_State *g = G(L);
@@ -1740,8 +1757,9 @@ static int sj_srv_sim_find_entities_impl(void *sim_proxy, lua_State *L, int arg_
   }
 
 engine_scan:
-  /* If invoked from Luna thunk with non-fast args, fall back cleanly to stock shift path. */
-  if (arg_base != 0)
+  /* Arguments already validated on the tie path include the Lua self value.
+     Unsupported arguments still enter through the normal shifted thunk. */
+  if (arg_base != 0 && !original_order)
     return -1;
 
   {
@@ -1755,21 +1773,21 @@ engine_scan:
     g_srv_tagset_ctor(&cant_ts);
     g_srv_tagset_ctor(&oneof_ts);
 
-    pos[2] = (float)luaL_checknumber(L, 3);
-    pos[1] = (float)luaL_checknumber(L, 2);
-    pos[0] = (float)luaL_checknumber(L, 1);
-    radius = (float)luaL_checknumber(L, 4);
+    pos[2] = (float)luaL_checknumber(L, arg_base+3);
+    pos[1] = (float)luaL_checknumber(L, arg_base+2);
+    pos[0] = (float)luaL_checknumber(L, arg_base+1);
+    radius = (float)luaL_checknumber(L, arg_base+4);
 
     if (nargs >= 5) {
-      lua_pushvalue(L, 5);
+      lua_pushvalue(L, arg_base+5);
       g_srv_parse_tags(L, &must_ts);
     }
     if (nargs >= 6) {
-      lua_pushvalue(L, 6);
+      lua_pushvalue(L, arg_base+6);
       g_srv_parse_tags(L, &cant_ts);
     }
     if (nargs >= 7) {
-      lua_pushvalue(L, 7);
+      lua_pushvalue(L, arg_base+7);
       g_srv_parse_tags(L, &oneof_ts);
     }
 
@@ -1800,7 +1818,7 @@ engine_scan:
         g_srv_tagset_dtor(&oneof_ts);
         g_srv_tagset_dtor(&cant_ts);
         g_srv_tagset_dtor(&must_ts);
-        return fl_stock_find(sim_proxy,L);
+        return arg_base ? -1 : fl_stock_find(sim_proxy,L);
       }
       for(size_t i=0;i<n;i++) {
         const uint8_t *ent=(const uint8_t*)results.begin[i];
@@ -1835,6 +1853,10 @@ cleanup_fallback:
     g_srv_tagset_dtor(&oneof_ts);
     g_srv_tagset_dtor(&cant_ts);
     g_srv_tagset_dtor(&must_ts);
+    if (arg_base) {
+      L->base[0].u64=L->top[-1].u64;
+      L->top=L->base+1;
+    }
     return 1;
   }
 }

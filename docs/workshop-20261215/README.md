@@ -1,6 +1,6 @@
-# FrameLab 工坊版实机测试
+# FrameLab 客户端 1.5.0 与服务端 1.4.0 工坊实测
 
-2026 年 12 月 15 日（北京时间） · [项目首页](../../README.md) · [客户端 1.5.0](../../client/README.md) · [服务端 1.4.0](../../server/README.md)
+2026 年 12 月 15 日（北京时间） · [项目首页](../../README.md) · [历史发布](https://github.com/dax-sg/DST-FrameLab/releases/tag/win64-765779-c1.5.0-s1.4.0) · [新版查询回归](../findentities-151-141/README.md)
 
 同一台 Windows 电脑上的图形客户端成功加入离线地面专服，威尔逊和 HUD 均已生成。两端一起启用、仅启用客户端、仅启用服务端三种组合均能进入世界。
 

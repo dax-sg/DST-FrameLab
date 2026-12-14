@@ -10,7 +10,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / "localmod"
 OUT = ROOT / "release"
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 BUILD = "765779"
 NAME = "FrameLabClient"
 DLL = "FrameLabClient.dll"
@@ -64,6 +64,7 @@ def runtime():
 def sources():
     files = {}
     required = (
+        "tests/matchmatrix.c", "tests/live/duplicate.lua", "tests/live/ties.lua",
         "BUILD.txt", "test.ps1", "README.md", "模组版说明.md", "模组版优化对照.md", "兼容性核对.md",
         "tools/local_mod_pack.py", "tools/check_assets.py", "tests/stability117.inc", "tests/live/stability117.lua",
         "src/animation140.inc", "src/animation_files.inc", "src/client.inc", "src/entry.inc",
@@ -82,7 +83,7 @@ def sources():
         "tests/live/clock.c", "tests/live/clock.lua", "tests/live/capture.c",
         "tests/live/make_pixel.py", "tests/live/groupfinal.lua", "tests/live/groupfinal.inc",
         "tests/live/groupx.lua", "tests/live/groupblend.lua", "tests/live/make_time.py",
-        "results/animation-assets.json", "results/verification.json",
+        "results/animation-assets.json", "results/verification.json", "results/verification-1.5.0.json",
         "localmod/NOTICE.txt", "localmod/FrameLabClient/plugin.json",
         "localmod/FrameLabClient/plugin_main.lua", "localmod/FrameLabClient/modinfo.lua",
         "localmod/FrameLabClient/modmain.lua",
@@ -101,7 +102,7 @@ def archive(title, files):
     check(dest.resolve().parent == OUT and not dest.is_symlink(), "archive path")
     with zipfile.ZipFile(dest, "w") as z:
         for path, data in sorted(files.items()):
-            item = zipfile.ZipInfo(path, (2026, 12, 14, 0, 0, 0))
+            item = zipfile.ZipInfo(path, (2026, 12, 15, 0, 0, 0))
             item.create_system = 0
             item.external_attr = 0x20
             z.writestr(item, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)

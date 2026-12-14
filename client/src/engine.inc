@@ -748,7 +748,8 @@ SJ_SRV_API int sj_srv_find_ent_match_tags_sse2(const uint32_t *etags, uint32_t e
 
   if (n_oneof > 0u && ecnt == 0u)
     return 0;
-  if (n_must > ecnt)
+  /* Repeated requirements can refer to the same entity tag. */
+  if (n_must != 0u && ecnt == 0u)
     return 0;
   if (n_must == 0u && n_cant == 0u && n_oneof == 0u)
     return 1;

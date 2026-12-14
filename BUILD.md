@@ -26,8 +26,8 @@ python .\build.py --zig "C:\Tools\zig\zig.exe"
 
 | 目录 | 构建结果 |
 | --- | --- |
-| `client/release/` | 客户端 1.5.0 运行包、单端源码包、`SHA256SUMS.txt` |
-| `server/release/` | 服务端 1.4.0 运行包、单端源码包、`SHA256SUMS.txt` |
+| `client/release/` | 客户端 1.5.1 运行包、单端源码包、`SHA256SUMS.txt` |
+| `server/release/` | 服务端 1.4.1 运行包、单端源码包、`SHA256SUMS.txt` |
 | `dist/` | 两端一起构建时生成的运行合包和 `SHA256SUMS.txt` |
 
 编译会在对应工程的 `build/` 和 `localmod/` 下写入 DLL。请用 `release/` 或 `dist/` 中的运行包安装，保留随包的声明与许可。只构建一端不会刷新已有合包。构建失败时，先检查错误信息，避免误用上次的输出。
@@ -38,11 +38,11 @@ python .\build.py --zig "C:\Tools\zig\zig.exe"
 
 | 文件 | SHA-256 |
 | --- | --- |
-| `FrameLabClient.dll` | `8c0adcb654ed3d20279bf2b9bae173e1d4793572182aa16802b7c3ce8276f5a8` |
-| `FrameLabWorld.dll` | `33c4205ef8cb9ca441a7a877e138876a54a74ca2f6d2eda4175304012a4a5fcc` |
-| `FrameLab-ClientMod-765779-v1.5.0.zip` | `ca5b773d06657ffa88fa1ce9d2c447b442179e14f9e4e584635c690e01bc2fc6` |
-| `FrameLab-WorldMod-765779-v1.4.0.zip` | `b0d27e83124994eef6aea3895b0df587410eec12adb807d3368ecca56d7c7c2c` |
-| `FrameLab-Win64-765779-World1.4.0-Client1.5.0.zip` | `29c0bad4a10b5ea14e43e9fed0b670601a0faa2577f76db19629e63aaf6ffabd` |
+| `FrameLabClient.dll` | `7bda0f695148bc48174ca35f031886fe4f6c6bb25335d744ef0f4431a77c1714` |
+| `FrameLabWorld.dll` | `6810b008c389be44fd2a165eb6dc8de4cdb9d3457f0a51ca036dae6f7e2c61ff` |
+| `FrameLab-ClientMod-765779-v1.5.1.zip` | `e941bfe13be6530339dd87bb49891b889978b8d134ec8ccd0ebc9414e868d881` |
+| `FrameLab-WorldMod-765779-v1.4.1.zip` | `eb8e6dac980d4e28967f7b6a53be2de1d07fa904cc367536c08a4f809144face` |
+| `FrameLab-Win64-765779-World1.4.1-Client1.5.1.zip` | `7045aa4bc2f6a4342b51b1ac3bb8be625decb94ec40211cc7bed4d3d6ce928fc` |
 
 ## 可选复核
 
@@ -52,6 +52,8 @@ python .\build.py --zig "C:\Tools\zig\zig.exe"
 python -B .\client\tests\live\inputs150.py
 python -B .\server\tests\live\inputs140.py
 ```
+
+两端的 `test.ps1` 均包含 1,572,480 组标签匹配对照，覆盖重复必需标签、禁止标签、任选标签和两种索引设置。服务端也检查等距和近距离时的排序回退。游戏内验证方法见[客户端](client/tests/live/README.md)与[服务端](server/tests/live/README.md)。
 
 本地单元测试需要构建 765779 的客户端、专服和 `scripts.zip`。将下面的 `$steam` 指向实际 Steam 库的 `steamapps` 目录。工坊库不在同盘时，请单独调整 `$vm`。`-LuaRuntime` 使用普通版 3.6.1 的 `lua51DS.dll`。独立的 `luajit.exe` 用于客户端控制器测试。
 
@@ -71,4 +73,3 @@ python .\client\tools\check_assets.py "$game"
 两端各自保留可单独构建的完整源码。即使部分文件同名，也可能包含不同的条件编译、兼容检查和发布配置。`.gitattributes` 保留各文件原有的换行字节，避免 Windows 上自动换行转换改变运行包和测试输入。`.gitignore` 排除生成物、本机配置和测试临时文件。
 
 [客户端验证数据](client/results/verification.json)与[服务端验证数据](server/results/verification.json)记录本版的实测结果。更新时请同时核对版本号、宿主、发布摘要和实测范围。发布前应检查 `git status`，确认没有将游戏文件或个人配置加入源码仓库。
-

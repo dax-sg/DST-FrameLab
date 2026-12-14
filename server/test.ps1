@@ -29,6 +29,11 @@ try {
     if ($LASTEXITCODE -ne 0) {throw 'Test compilation failed'}
     & $exe $server $client
     if ($LASTEXITCODE -ne 0) {throw 'Unit test failure'}
+    $matrix=Join-Path $Output 'matchmatrix.exe'
+    & $Zig cc -std=c11 -O2 -Werror -Wall -Wextra -fno-strict-aliasing -ffp-contract=off -o $matrix tests/matchmatrix.c -lbcrypt
+    if ($LASTEXITCODE -ne 0) {throw 'FindEntities matrix compilation failed'}
+    & $matrix
+    if ($LASTEXITCODE -ne 0) {throw 'FindEntities matrix failed'}
     if ($LuaRuntime) {
         $vm=(Resolve-Path -LiteralPath $LuaRuntime).Path
         if ((Get-FileHash -LiteralPath $vm).Hash -ne '02b0e173c623950fc4d54fc5575d3d70adf8c41e31b438d3279ddc3047cca046') {

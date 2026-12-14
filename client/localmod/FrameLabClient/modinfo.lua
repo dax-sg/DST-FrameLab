@@ -1,12 +1,12 @@
 name = "FrameLab · 客户端优化"
 description = [[Windows 64 位客户端，可选。适用 DST 765779，依赖已启用的 DontStarveLuaJIT2 3.6.1。
-从本模组目录加载原生 DLL，优化本地空间查询、Lua 调用、编译缓存、动画绘制与收包。
+从本模组目录加载原生 DLL，优化本地空间查询、Lua 调用、编译缓存、动画绘制与收包。修复重复标签引起的漏查。
 动画合批只处理指定的原版资源，可能有细微像素差异，可在设置里关闭。编译缓存可能增加内存使用。
 执行 c_framelab() 可查看本进程内存。可选的省内存启动参数见 NOTICE.txt，单独启用模组不会切换分配器。
 无法改变远程服务器的物理和补帧。房主需要在世界模组中另行启用 FrameLab 房主版。
 请勿与旧版 FrameLab 或 StarveJIT 同时使用。关闭或更换模组后请完整重启游戏。]]
 author = "FrameLab"
-version = "1.5.0"
+version = "1.5.1"
 api_version = 10
 dst_compatible = true
 client_only_mod = true

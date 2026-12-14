@@ -4,6 +4,7 @@
 #include "upstream.inc"
 #include "stability117.inc"
 #include "spatial130.inc"
+#include "order130.inc"
 #include "treepairs140.inc"
 #include "group140.inc"
 
@@ -271,6 +272,7 @@ int wmain(int argc,wchar_t **argv) {
     fl_upstream_tests();
     fl_groups_enabled=1;
     test_index_130();
+    test_order130();
     test_treepairs();
     test_groups_140();
     test_stability117();

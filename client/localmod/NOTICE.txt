@@ -1,5 +1,6 @@
-FrameLab 客户端 1.5.0  |  Windows x64  |  DST 765779  |  LuaJIT2 3.6.1
+FrameLab 客户端 1.5.1  |  Windows x64  |  DST 765779  |  LuaJIT2 3.6.1
 
+1.5.1 修复 FindEntities 重复必需标签可能漏查的问题。保留等距时由游戏排序的处理。
 客户端单独启用。解压到 mods 后保留 FrameLabClient 文件夹。彻底重启游戏。
 不需要往 bin64 或工坊复制文件，不使用安装脚本。请勿与 StarveJIT 同时运行。
 
@@ -47,7 +48,7 @@ LuaJIT 2.1 by Mike Pall and contributors, fesily's DS header revision
 1b2613636ed0a90677e73ccc5b860414e0a38294. See licenses/LuaJIT.txt.
 Only the headers needed to build the readers are included. No VM is distributed.
 
-FrameLab 1.5.0 uses the LuaJIT2 entry of the enabled client mod.
+FrameLab 1.5.1 uses the LuaJIT2 entry of the enabled client mod.
 The Lua entry files and package layout are original integration code.
 The shipped package starts only in the graphical client process. FrameLab adds a
 conservative spatial tag filter, exact HasTag argument reuse, shader slot hints,

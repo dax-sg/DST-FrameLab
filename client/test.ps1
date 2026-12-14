@@ -30,6 +30,11 @@ try {
     if ($LASTEXITCODE -ne 0) {throw 'Test compilation failed'}
     & $exe $server $client
     if ($LASTEXITCODE -ne 0) {throw 'Unit test failure'}
+    $matrix=Join-Path $Output 'matchmatrix.exe'
+    & $Zig cc -std=c11 -O2 -Werror -Wall -Wextra -fno-strict-aliasing -ffp-contract=off -o $matrix tests/matchmatrix.c -lbcrypt
+    if ($LASTEXITCODE -ne 0) {throw 'FindEntities matrix compilation failed'}
+    & $matrix
+    if ($LASTEXITCODE -ne 0) {throw 'FindEntities matrix failed'}
     if ($LuaJIT) {
         & $LuaJIT tests/controller.lua
         if ($LASTEXITCODE -ne 0) {throw 'Lua controller tests failed'}

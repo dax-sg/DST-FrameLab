@@ -6,13 +6,24 @@
 
 | 使用场景 | Steam 创意工坊 | GitHub 运行包 |
 | --- | --- | --- |
-| 加入别人的房间，改善自己电脑上的画面和响应 | [客户端 1.5.0](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180) | [客户端 ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.0-s1.4.0/FrameLab-ClientMod-765779-v1.5.0.zip) |
-| 自己开房或运行 Windows 专服，改善世界模拟 | [服务端 1.4.0](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184) | [服务端 ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.0-s1.4.0/FrameLab-WorldMod-765779-v1.4.0.zip) |
-| 同一台电脑开房并游玩 | 可分别订阅上面两项 | [双端合包 ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.0-s1.4.0/FrameLab-Win64-765779-World1.4.0-Client1.5.0.zip) |
+| 加入别人的房间，改善自己电脑上的画面和响应 | [客户端 1.5.1](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180) | [客户端 ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.1-s1.4.1/FrameLab-ClientMod-765779-v1.5.1.zip) |
+| 自己开房或运行 Windows 专服，改善世界模拟 | [服务端 1.4.1](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184) | [服务端 ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.1-s1.4.1/FrameLab-WorldMod-765779-v1.4.1.zip) |
+| 同一台电脑开房并游玩 | 可分别订阅上面两项 | [双端合包 ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.1-s1.4.1/FrameLab-Win64-765779-World1.4.1-Client1.5.1.zip) |
 
-[安装与检查](#安装与检查) · [客户端优化](#客户端优化) · [服务端优化](#服务端优化) · [共用优化](#两端共用的优化与兼容修复) · [逐轮数据](docs/workshop-20261215/README.md) · [发布说明](https://github.com/dax-sg/DST-FrameLab/releases/tag/win64-765779-c1.5.0-s1.4.0) · [SHA-256 清单](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.0-s1.4.0/SHA256SUMS.txt) · [构建](BUILD.md) · [来源与许可](NOTICE.md)
+[安装与检查](#安装与检查) · [客户端优化](#客户端优化) · [服务端优化](#服务端优化) · [共用优化](#两端共用的优化与兼容修复) · [上版逐轮数据](docs/workshop-20261215/README.md) · [发布说明](https://github.com/dax-sg/DST-FrameLab/releases/tag/win64-765779-c1.5.1-s1.4.1) · [SHA-256 清单](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.1-s1.4.1/SHA256SUMS.txt) · [构建](BUILD.md) · [来源与许可](NOTICE.md)
 
-## 工坊版实测
+## 本次修复
+
+| 受影响版本 | 过去可能遇到的情况 | 新版处理 |
+| --- | --- | --- |
+| 客户端 1.5.0、服务端 1.4.0 | 两个条件都要求同一标签时，`FindEntities` 可能漏掉本来符合条件的实体 | 1.5.1 和 1.4.1 允许同一标签满足重复条件，仍会检查所有不同的必需标签 |
+| 服务端 1.4.0 | 多个目标并列最近时，`FindEntity` 有时会选中与原版不同的那一个 | 1.4.1 对相同或极接近的距离使用游戏的排序结果。客户端已具备这一处理 |
+
+**更新后需要完整重启。** 工坊订阅编号不变。手动安装请先移出同端旧目录。两项修复均未调整物理精度、子步上限或补帧策略。
+
+[本版回归结果与逐例对照](docs/findentities-151-141/README.md) · [客户端验证数据](client/results/verification.json) · [服务端验证数据](server/results/verification.json)
+
+## 上一版工坊性能实测（客户端 1.5.0、服务端 1.4.0）
 
 2026 年 12 月 15 日，Windows 10 x64、i7-12700F、Windows 默认调度。使用从 Steam 下载的两份工坊模组，图形客户端连接本机离线地面专服并进入世界。**只启用客户端、只启用服务端和双端同时启用**均通过加载检查。下表取每组逐轮中位数。
 
@@ -41,7 +52,7 @@
 
 ## 客户端优化
 
-[FrameLab Client 1.5.0](client/README.md) 只作用于本机。房主和其他玩家无需跟装。远端服务器的物理、补帧和 TPS 由服务端决定。
+[FrameLab Client 1.5.1](client/README.md) 只作用于本机。房主和其他玩家无需跟装。远端服务器的物理、补帧和 TPS 由服务端决定。
 
 | 场景 | 具体处理 |
 | --- | --- |
@@ -64,7 +75,7 @@
 
 ## 服务端优化
 
-[FrameLab 1.4.0](server/README.md) 在运行世界的房主或专服进程中加载。玩家无需跟装，独立专服无需客户端版。
+[FrameLab 1.4.1](server/README.md) 在运行世界的房主或专服进程中加载。玩家无需跟装，独立专服无需客户端版。
 
 | 环节 | 具体处理 |
 | --- | --- |
@@ -142,12 +153,12 @@ ServerModSetup("3856217184")
 
 | 控制台 | 加载标志 | 重点读数 |
 | --- | --- | --- |
-| 客户端本地 | `client=1`、`v=1.5.0 mod=1` | `builds`、`trimmed`、`bloom_culled`、`packets` 和进程内存。用 `c_framelab_sample(10)` 记录 10 秒更新间隔。 |
-| 服务端分片 | 启动日志 `client=0`，控制台 `v=1.4.0 mod=1` | `TPS`、`Bullet_ms/tick`、`skipped`、`deferred_ms`、`lost_ms`、`tree_walks`、`queries` 和 `status`。 |
+| 客户端本地 | `client=1`、`v=1.5.1 mod=1` | `builds`、`trimmed`、`bloom_culled`、`packets` 和进程内存。用 `c_framelab_sample(10)` 记录 10 秒更新间隔。 |
+| 服务端分片 | 启动日志 `client=0`，控制台 `v=1.4.1 mod=1` | `TPS`、`Bullet_ms/tick`、`skipped`、`deferred_ms`、`lost_ms`、`tree_walks`、`queries` 和 `status`。 |
 
 FrameLab 本身无需运行安装脚本、替换 `bin64` 文件或改动 LuaJIT2 工坊目录。切换来源时将同一端旧版移出 `mods`，勿与旧加载器或独立 StarveJIT 同用。更改设置、停用或升级后须完整重启，回主菜单不能卸载 DLL。
 
-游戏或前置更新后请重新核对兼容性。**验证范围**为上述版本的本机客户端和离线地面专服。洞穴、跨机多人、游戏菜单直接建房及其他原生模组组合尚未逐一验证。
+游戏或前置更新后请重新核对兼容性。本版在 Windows 本机离线环境复核。跨机多人、玩家穿越洞穴、游戏菜单直接建房及其他原生模组组合尚未逐一验证。
 
 ## 从源码开始
 
