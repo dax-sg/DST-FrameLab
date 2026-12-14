@@ -4,7 +4,9 @@
 
 **实测环境**　Windows x64 · DST 765779 · DontStarveLuaJIT2 3.6.1 普通版
 
-[构建与测试](BUILD.md) · [服务端说明](server/模组版说明.md) · [客户端说明](client/模组版说明.md) · [来源与许可](NOTICE.md)
+**下载运行包**　[客户端 1.5.0](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.0-s1.4.0/FrameLab-ClientMod-765779-v1.5.0.zip)　·　[服务端 1.4.0](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.0-s1.4.0/FrameLab-WorldMod-765779-v1.4.0.zip)　·　[双端合包](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.0-s1.4.0/FrameLab-Win64-765779-World1.4.0-Client1.5.0.zip)
+
+[发布说明](https://github.com/dax-sg/DST-FrameLab/releases/tag/win64-765779-c1.5.0-s1.4.0) · [校验清单](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.0-s1.4.0/SHA256SUMS.txt) · [客户端设置](client/模组版说明.md) · [专服设置](server/模组版说明.md) · [从源码构建](BUILD.md) · [来源与许可](NOTICE.md)
 
 ## 选择模组
 
@@ -13,7 +15,7 @@
 | 加入他人的房间 | [FrameLab Client 1.5.0](client/) | `FrameLabClient` | 本地空间查询、Lua 调用、动画合批、收包和进程内存统计 |
 | 自己开房或运行 Windows 专服 | [FrameLab 1.4.0](server/) | `FrameLab` | 碰撞树遍历、空间查询、行为树状态保存和集中补帧限制 |
 
-房主可以同时启用两端。专服只需要服务端，其他玩家无需跟装。客户端无法改变远程服务器的模拟速度。
+在同一台电脑上开房并游玩，直接下载双端合包即可。独立专服只需要服务端，其他玩家无需跟装。客户端无法改变远程服务器的模拟速度。
 
 ## 安装运行包
 
@@ -28,6 +30,24 @@
 - **服务端**默认 `BulletStepMode=0`，保留游戏请求的物理子步上限。限制连续补帧可以缓解积压，持续过载时世界仍可能变慢。既有测试中，夜间 1,000 只活跃蜘蛛合计约 30 TPS，1,504 实体混战没有稳定达到 30 TPS。详见[服务端实测与限制](server/兼容性核对.md)。
 - **客户端**只对通过校验的原版资源尝试动画合批。出现显示异常可关闭该项并重启。低内存启动方式需要[单独设置](client/模组版说明.md)，仅安装模组会沿用宿主默认分配器。详见[客户端实测与限制](client/兼容性核对.md)。
 - 联机验证使用本机客户端和离线地面专服。洞穴、远程多人联机和其他版本组合仍需单独验证。
+
+### 实测摘要
+
+Windows 10 x64、i7-12700F、DST 765779。服务端在同一离线地面存档对比两个版本，均使用默认物理设置。蜘蛛场景按总逻辑帧数和总时长计算，混战场景取逐轮 TPS 中位数。
+
+| 服务端场景 | FrameLab 1.3.1 | FrameLab 1.4.0 |
+| --- | ---: | ---: |
+| 夜间 1,000 只活跃蜘蛛，指定 4 个逻辑处理器 | 30.00 TPS | 30.01 TPS |
+| 1,504 实体混战，指定 4 个逻辑处理器，20 秒 | 26.54 TPS | 26.16 TPS |
+| 1,504 实体混战，指定 4 个逻辑处理器，45 秒 | 24.83 TPS | 26.07 TPS |
+| 1,504 实体混战，Windows 默认调度，45 秒 | 16.88 TPS | 17.97 TPS |
+
+客户端两种启动方式均使用 1.5.0。下表为每种方式各 3 轮的进程私有提交峰值中位数。实际占用会随世界、模组和硬件而变化。
+
+| 客户端场景 | 默认启动 | 可选低内存启动 | 峰值减少 |
+| --- | ---: | ---: | ---: |
+| 440 个动画实体 | 4,805.3 MiB | 4,043.7 MiB | 761.6 MiB |
+| 640 个联网实体 | 4,856.3 MiB | 4,121.8 MiB | 734.5 MiB |
 
 ## 从源码开始
 
