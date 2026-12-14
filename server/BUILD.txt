@@ -1,0 +1,27 @@
+FrameLab 房主及专服 1.4.0 · Windows x64 · DST 765779
+
+运行包可直接解压到 mods。以下命令只适用于源码复核和打包。
+在仓库的 server 目录或解压后的 FrameLab-Mods-1.4.0 目录用 PowerShell 7 运行。
+实测使用 Zig 0.14.1、Python 3.13.9、PowerShell 7.7.0。打包脚本只使用 Python 标准库。
+
+$zig = (Get-Command zig.exe -ErrorAction Stop).Source
+$python = (Get-Command python.exe -ErrorAction Stop).Source
+$steam = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Steam\steamapps'  # 可选测试请按实际 Steam 库位置调整
+$game = Join-Path $steam "common\Don't Starve Together"
+$vm = Join-Path $steam 'workshop\content\322330\3444078585\deps\lua51DS.dll'
+
+编译和打包只需 Zig 与 Python 3.10 或更高版本。工具未加入 PATH 时，可把前两个变量改为程序完整路径。
+& $python .\tools\local_mod_pack.py --build --zig $zig
+
+命令在 release 生成运行包、源码包和 SHA256SUMS.txt。增加 --runtime-only 可仅生成运行包。
+不同工具链和编译环境可能改变输出摘要。results/verification.json 仅对应其中记录的原始测试文件。
+
+可选的本地校验需要对应构建的游戏和 LuaJIT2 3.6.1 普通版。
+.\test.ps1 -Zig $zig -GameRoot $game -LuaRuntime $vm
+
+不指定 -LuaRuntime 时略过使用实际运行库的跟随、物理、网络和行为树状态测试。
+
+上述命令不会启动游戏或安装文件。tests/live/stability117.lua 的实机复核方式见 tests/live/README.md。
+旧版性能对照的可选脚本仅作为历史测试输入保留，不参与本版打包或运行，不包含旧报告、私人存档和本机启动工具。
+
+tests/brain140.lua 由独立的测试程序在普通 VM 中读取，分别以 JIT 开启和关闭运行。tests/live/status140.lua 为离线联机检查片段，不随运行包加载。

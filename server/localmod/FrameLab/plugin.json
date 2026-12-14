@@ -1,0 +1,7 @@
+{
+    "id": "framelab.windows.world",
+    "lua": {
+        "entry": "plugin_main.lua",
+        "requires": ["vm.luajit"]
+    }
+}

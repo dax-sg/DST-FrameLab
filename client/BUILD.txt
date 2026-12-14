@@ -1,0 +1,26 @@
+FrameLab 客户端 1.5.0 · Windows x64 · DST 765779
+
+运行包可直接解压到 mods。以下命令只适用于源码复核和打包。
+在仓库的 client 目录或解压后的 FrameLab-Client-1.5.0 目录用 PowerShell 7 运行。
+实测使用 Zig 0.14.1、Python 3.13.9、PowerShell 7.7.0。打包脚本只使用 Python 标准库。
+
+$zig = (Get-Command zig.exe -ErrorAction Stop).Source
+$python = (Get-Command python.exe -ErrorAction Stop).Source
+$steam = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Steam\steamapps'  # 可选测试请按实际 Steam 库位置调整
+$game = Join-Path $steam "common\Don't Starve Together"
+$vm = Join-Path $steam 'workshop\content\322330\3444078585\deps\lua51DS.dll'
+
+编译和打包只需 Zig 与 Python 3.10 或更高版本。工具未加入 PATH 时，可把前两个变量改为程序完整路径。
+& $python .\tools\local_mod_pack.py --build --zig $zig
+
+命令在 release 生成运行包、源码包和 SHA256SUMS.txt。增加 --runtime-only 可仅生成运行包。
+不同工具链和编译环境可能改变输出摘要。results/verification.json 仅对应其中记录的原始测试文件。
+
+可选的本地校验需要对应构建的游戏和 LuaJIT2 3.6.1 普通版。
+& $python .\tools\check_assets.py $game
+.\test.ps1 -Zig $zig -GameRoot $game -LuaRuntime $vm -LuaJIT (Get-Command luajit.exe).Source
+
+不指定 -LuaRuntime 时略过使用实际运行库的跟随、物理和网络测试。
+客户端的 -LuaJIT 参数指向独立命令行解释器，省略时跳过 Lua 控制器检查。
+上述命令不会启动游戏或安装文件。tests/live/stability117.lua 的实机复核方式见 tests/live/README.md。
+旧版性能对照的可选脚本仅作为历史测试输入保留，不参与本版打包或运行，不包含旧报告、私人存档和本机启动工具。

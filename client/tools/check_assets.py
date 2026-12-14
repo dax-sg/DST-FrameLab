@@ -1,0 +1,159 @@
+"""Read-only verification of the 765779 animation allowlist against a local installation."""
+import argparse
+import hashlib
+import io
+import math
+import re
+import statistics
+import struct
+import zipfile
+from pathlib import Path
+import json
+from collections import Counter
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "results"
+
+
+def read(path):
+    return path.read_text(encoding="utf8")
+
+
+def need(ok, description):
+    if not ok:
+        raise ValueError(str(description))
+
+
+def check_assets():
+    src = read(ROOT/"src/animation_files.inc")
+    manifest = re.findall(r'\{0x([0-9a-f]+)u, L"([^"]+)", "([0-9a-f]{64})"\}', src)
+    need(len(manifest) == 24, "asset count")
+    mask = {s: (int(bits, 16), digest) for bits, s, digest in manifest}
+    for bundle in ("scripts", "shaders"):
+        need(mask["databundles/"+bundle+".zip"][0] == 2047, "shared dependency")
+    lua = read(ROOT/"localmod/FrameLabClient/plugin_main.lua")
+    allow = [re.findall(r'"(anim/[^\"]+)\.zip"', x) for x in lua.splitlines()
+             if x.strip().startswith('{"anim/')]
+    assets = json.loads(read(OUT/"animation-assets.json"))
+    need(len(allow) == len(assets) == 11, "asset list")
+    combined = Counter()
+    for i, (build, info) in enumerate(assets.items()):
+        correct = [build] + [n for n in info["sources"] if n != build]
+        need(allow[i] == ["anim/"+n for n in correct], "Lua asset order")
+        need(info["name"] == info["build"] == build, "name")
+        need(1 <= info["textures"] <= 2 and not info["oversize"] and 0 < info["maxe"] <= 32, "limits")
+        need(not info["matherr"] and not info["empty"] and info["drawn"] > 0, "animation elements")
+        need(all(-.249 < lo <= hi < 1.249 for lo, hi in info["uv"][:2]), "UV range")
+        for n, digest in ({build: info["sha"]} | info["sources"]).items():
+            file = "anim/"+n+".zip"
+            need(mask[file][1] == digest, "asset digest")
+            combined[file] |= 1 << i
+    need(len(combined) == 22 and all(mask[k][0] == v for k, v in combined.items()), "asset mask")
+    return assets
+
+
+class Fields:
+    def __init__(self, content):
+        self.s = io.BytesIO(content)
+
+    def get(self, fmt):
+        block = struct.Struct("<"+fmt)
+        return block.unpack(self.s.read(block.size))
+
+    def number(self):
+        return self.get("I")[0]
+
+    def name(self):
+        return self.s.read(self.number()).decode("utf8")
+
+    def finish(self):
+        # Some files have a trailing hash-to-name dictionary.
+        if self.s.tell() < self.s.getbuffer().nbytes:
+            for _ in range(self.number()):
+                self.number()
+                self.name()
+        need(self.s.read() == b"", "unconsumed fields")
+
+
+def inspect(folder, build, info):
+    def asset(name, member):
+        with zipfile.ZipFile(folder/(name+".zip")) as z:
+            return Fields(z.read(member+".bin"))
+
+    data = asset(build, "build")
+    magic, _, symbols, total = data.get("4sIII")
+    need(magic == b"BILD" and data.name() == build, "build identity")
+    pages = [data.name() for _ in range(data.number())]
+    need(len(pages) == info["textures"], "texture count")
+    parts = {}
+    for _ in range(symbols):
+        name, count = data.get("II")
+        need(name not in parts, "duplicate symbol")
+        parts[name] = [data.get("II16xII") for _ in range(count)]
+    need(sum(map(len, parts.values())) == total, "symbol frame count")
+    vertices = [data.get("6f") for _ in range(data.number())]
+    data.finish()
+    need(len(vertices) == info["nvert"], "vertex count")
+    need(all(math.isfinite(v) for row in vertices for v in row), "finite vertices")
+    uv = [[min(column), max(column)] for column in list(zip(*vertices))[3:]]
+    need(uv == info["uv"], "texture coordinates")
+    for frames in parts.values():
+        for _, _, offset, n in frames:
+            need(n % 3 == 0 and (not n or offset+n <= len(vertices)), "mesh range")
+    matched = absent = multiple = empty = maximum = clips = all_frames = 0
+    common = []
+    for bank in info["sources"]:
+        stream = asset(bank, "anim")
+        magic, _, ne, nf, nv, count = stream.get("4s5I")
+        need(magic == b"ANIM", "animation signature")
+        for _ in range(count):
+            clip = stream.name()
+            _, _, rate, frames = stream.get("BIfI")
+            need(math.isfinite(rate) and rate > 0, "animation timing")
+            clips += bool(frames)
+            all_frames += frames
+            nf -= frames
+            for _ in range(frames):
+                events = stream.get("16xI")[0]
+                nv -= events
+                stream.s.seek(4 * events, 1)
+                found = 0
+                elements = stream.number()
+                maximum = max(elements, maximum)
+                ne -= elements
+                for _ in range(elements):
+                    key, index, *matrix = stream.get("II4x7f")
+                    need(all(math.isfinite(n) and abs(n) < 65000 for n in matrix[:6]), "transform")
+                    verts = next((n for a, d, _, n in parts.get(key, ()) if a <= index < a+d), 0)
+                    found += bool(verts)
+                matched += found
+                absent += elements-found
+                multiple += found > 1
+                empty += not found
+                if clip.lower() in {"idle", "idle_loop", "closed", "idle_normal", "idle1", "walk_loop", "run_loop"}:
+                    common.append(found)
+        need((ne, nf, nv) == (0, 0, 0), "animation totals")
+        stream.finish()
+    summary = dict(missing=absent, drawn=matched, multiple=multiple, empty=empty, maxe=maximum,
+                   frames=all_frames, animations=clips, idle=round(statistics.mean(common), 2) if common else 0)
+    for key, value in summary.items():
+        need(info[key] == value, (build, key, value, info[key]))
+    return all_frames
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("game", type=Path, help="Path to DST, containing data and bin64")
+    args = parser.parse_args()
+    checked = check_assets()
+    folder = args.game.resolve(strict=True)/"data"
+    records = re.findall(r'L"([^"]+)", "([0-9a-f]{64})"', read(ROOT/"src/animation_files.inc"))
+    for name, expected in records:
+        with (folder/name).open("rb") as fp:
+            need(hashlib.file_digest(fp, "sha256").hexdigest() == expected, name+" changed")
+    count = sum(inspect(folder/"anim", build, item) for build, item in checked.items())
+    print(len(records), "verified files,", len(checked), "builds,", count, "animation frame records")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,1 @@
+-- LuaJIT2 starts the plugin described by plugin.json in this enabled mod.

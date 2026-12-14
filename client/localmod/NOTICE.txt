@@ -1,0 +1,70 @@
+FrameLab 客户端 1.5.0  |  Windows x64  |  DST 765779  |  LuaJIT2 3.6.1
+
+客户端单独启用。解压到 mods 后保留 FrameLabClient 文件夹。彻底重启游戏。
+不需要往 bin64 或工坊复制文件，不使用安装脚本。请勿与 StarveJIT 同时运行。
+
+可选的低内存启动方式
+LuaJIT2 在读取模组之前选择内存分配器。只启用模组会保留宿主默认设置。
+需要省内存时，可在 Steam 库中右击《饥荒联机版》，打开属性，选择通用，找到启动选项。
+如果启动选项原本为空，完整粘贴下面一行，保留 %command% 原样。关闭游戏后从 Steam 重新启动。
+
+C:\Windows\System32\cmd.exe /d /s /c "set DS_ALLOC_SHIM=0&&set FRAMELAB_CLIENT_WINHEAP=1&&start "" /b /wait %command%"
+
+这条命令适用于 Windows 安装在 C:\Windows 且游戏使用常规路径的系统。
+启动期间可能出现命令行窗口。Windows 在运行游戏前设置临时变量，游戏退出时结束等待。
+已有启动命令、第三方启动器、自定义分配器设置或包含特殊命令字符的路径时，保留原配置即可。
+不要在单独的专用服务器上添加此行。不要在 PowerShell 或游戏控制台里执行此行。
+不写入 Windows 系统设置。已启用的匹配版本在首次加载时从本游戏进程移除两个临时变量，
+避免后续子进程默认继承。若禁用模组、更新游戏或启动失败，请先还原 Steam 启动选项并重启。
+此方式会让该客户端的 LuaJIT2 跳过原生分配器替换，其他原生插件也会受到同一进程设置影响。
+若加载时间或流畅度变差，可随时还原启动选项。不要把它设为全局环境变量。
+
+游戏内本地控制台执行 c_framelab() 可查看进程私有提交量、工作集和 Lua 堆，单位为 MiB。
+heap_request=1 表示本次启动请求已识别，临时值已移除。0 表示未识别到指定标记。
+负数表示参数异常或清理失败。该字段不直接检测当前的分配器实现。
+私有提交量和工作集是两种不同口径，Lua 堆包含在进程内，两者不能相加。
+此功能不强制清理工作集，不修改图像质量、分辨率、动画范围或宿主的垃圾回收策略。
+
+FrameLab for DontStarveLuaJIT2, Windows x64, game build 765779
+This is an independent compatibility port. No affiliation with Klei, fesily,
+the LuaJIT project or the StarveJIT project is implied.
+
+StarveJIT engine optimizations, tables and portions of the engine tests
+Copyright (c) 2026 f1sherb0y (StarveJIT contributors)
+https://github.com/f1sherb0y/StarveJIT/tree/6f3672ba80689bf317a1b156c2c976e070f6906d
+MIT, see licenses/StarveJIT.txt. The original Win64 modules have been modified.
+The port uses a single staged startup, different VM layout and hash handling,
+native C dispatch inside Luna, changes to the GC boundaries, ZIP file selection,
+client pacing integration and diagnostics. The Windows fixed-update limiter is
+a separate implementation inspired by the scheduling work in that project.
+
+DontStarveLuaJIT2 by fesily and contributors
+https://github.com/fesily/DontStarveLuaJIT2/tree/a9295418bd2f90c1c8cd76ce85bf26268268bde4
+The PluginSdk.h interface is supplied verbatim for building the module.
+Apache-2.0, see licenses/DontStarveLuaJIT2.txt.
+
+LuaJIT 2.1 by Mike Pall and contributors, fesily's DS header revision
+1b2613636ed0a90677e73ccc5b860414e0a38294. See licenses/LuaJIT.txt.
+Only the headers needed to build the readers are included. No VM is distributed.
+
+FrameLab 1.5.0 uses the LuaJIT2 entry of the enabled client mod.
+The Lua entry files and package layout are original integration code.
+The shipped package starts only in the graphical client process. FrameLab adds a
+conservative spatial tag filter, exact HasTag argument reuse, shader slot hints,
+SIMD comparisons for matrices and projected bounds, engine ordering for tied
+spatial results, and client-side trace cache settings via jit.opt. No replacement VM or new loader is included.
+No game binaries, game data, reference mod, bootstrap replacement, injector,
+save files, workshop credentials or third-party Lua virtual machine are included.
+Zig 0.14.1 toolchain, see licenses/Zig.txt.
+Updated Win64 Follower argument handling, wake checks, and packet pacing to StarveJIT v1.1.4.
+The wake checks use the current LuaJIT2 owner and dispatch the matching VM layout.
+New in 1.4.0: optional stock animation batching for digest-checked client builds.
+FrameLab supplies no textures, animation files or shaders. The client can use
+the original rendering path by setting the animation option to Off and restarting.
+
+Win64 stability changes adapted from StarveJIT 1.1.6 and 1.1.7 under MIT.
+https://github.com/f1sherb0y/StarveJIT/blob/v1.1.7/dst/sj_dst_opt_win64_server.c
+Upstream blob 3e09a6d94e933da2c9e63a2d742140b8187348c1.
+FollowSymbol arguments and verification, SetHaunted float, entity, platform
+and physics wake guards. FrameLab uses its own LuaJIT2 state checks and
+keeps SetParent on the guarded proxy. No StarveJIT VM or crash reporter.

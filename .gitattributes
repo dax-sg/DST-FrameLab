@@ -1,0 +1,5 @@
+# Preserve upstream and measured inputs exactly, including mixed line endings.
+* -text
+*.inc linguist-language=C
+*.dll binary
+*.zip binary

@@ -1,0 +1,383 @@
+{
+  "spider_build": {
+    "name": "spider_build",
+    "build": "spider_build",
+    "textures": 1,
+    "nvert": 726,
+    "uv": [
+      [
+        0.0,
+        0.99609375
+      ],
+      [
+        0.025390625,
+        1.0
+      ],
+      [
+        0.0,
+        0.0
+      ]
+    ],
+    "animations": 46,
+    "frames": 868,
+    "oversize": [],
+    "maxe": 21,
+    "matherr": 0,
+    "empty": 0,
+    "multiple": 868,
+    "missing": 998,
+    "drawn": 12084,
+    "idle": 13.68,
+    "sha": "241c4ee4962a09d3cd5470f6a5c1887e8190bc78c4731be1adbb03fbbc4cca0d",
+    "sources": {
+      "ds_spider_basic": "f2e4e61a0fcf0fe8b3ccc6e202809e2ff94d03f4fb366f6db308db9fae5cb23f",
+      "ds_spider_boat_jump": "931d1b33cd57d8da2676268f4d6f39bbc8ccb24e4677ae4eac03689328a2e1c6",
+      "ds_spider_parasite_death": "046e085ec62a84ca6ee6850e3f68fea44593d8d700389718ee7adda5542c84ac"
+    }
+  },
+  "spider_warrior_build": {
+    "name": "spider_warrior_build",
+    "build": "spider_warrior_build",
+    "textures": 1,
+    "nvert": 714,
+    "uv": [
+      [
+        0.0,
+        0.9970703125
+      ],
+      [
+        0.001953125,
+        1.0
+      ],
+      [
+        0.0,
+        0.0
+      ]
+    ],
+    "animations": 44,
+    "frames": 883,
+    "oversize": [],
+    "maxe": 21,
+    "matherr": 0,
+    "empty": 0,
+    "multiple": 883,
+    "missing": 1013,
+    "drawn": 12304,
+    "idle": 13.68,
+    "sha": "4a687321290c0ab8e8812bc00edee6c852b8432407a88f8ac56b9b9c5ce18ab2",
+    "sources": {
+      "ds_spider_basic": "f2e4e61a0fcf0fe8b3ccc6e202809e2ff94d03f4fb366f6db308db9fae5cb23f",
+      "ds_spider_warrior": "64d6797b4a4bae56431943567a916e177215fabe2f587f2f883158d933af4a98",
+      "ds_spider_parasite_death": "046e085ec62a84ca6ee6850e3f68fea44593d8d700389718ee7adda5542c84ac"
+    }
+  },
+  "bee_build": {
+    "name": "bee_build",
+    "build": "bee_build",
+    "textures": 1,
+    "nvert": 54,
+    "uv": [
+      [
+        0.0,
+        0.98046875
+      ],
+      [
+        0.45703125,
+        1.0
+      ],
+      [
+        0.0,
+        0.0
+      ]
+    ],
+    "animations": 30,
+    "frames": 567,
+    "oversize": [],
+    "maxe": 14,
+    "matherr": 0,
+    "empty": 0,
+    "multiple": 567,
+    "missing": 30,
+    "drawn": 6196,
+    "idle": 11.33,
+    "sha": "62e9f552c0bd16b1efd9f3ae2e2f3af82f67f461ca7f952f0237953109888fb2",
+    "sources": {
+      "bee": "079799718c3d2340382c19627537a2794d114c5681d66c3fb76fac66fb74ea40"
+    }
+  },
+  "bee_angry_build": {
+    "name": "bee_angry_build",
+    "build": "bee_angry_build",
+    "textures": 1,
+    "nvert": 54,
+    "uv": [
+      [
+        0.0,
+        0.98046875
+      ],
+      [
+        0.45703125,
+        1.0
+      ],
+      [
+        0.0,
+        0.0
+      ]
+    ],
+    "animations": 30,
+    "frames": 567,
+    "oversize": [],
+    "maxe": 14,
+    "matherr": 0,
+    "empty": 0,
+    "multiple": 567,
+    "missing": 30,
+    "drawn": 6196,
+    "idle": 11.33,
+    "sha": "07ac87ba49433031a39c7bba2e769206dc56d33e4042f969b2804e80231a1095",
+    "sources": {
+      "bee": "079799718c3d2340382c19627537a2794d114c5681d66c3fb76fac66fb74ea40"
+    }
+  },
+  "frog": {
+    "name": "frog",
+    "build": "frog",
+    "textures": 1,
+    "nvert": 480,
+    "uv": [
+      [
+        0.0,
+        1.0
+      ],
+      [
+        0.2734375,
+        1.0
+      ],
+      [
+        0.0,
+        0.0
+      ]
+    ],
+    "animations": 38,
+    "frames": 795,
+    "oversize": [],
+    "maxe": 23,
+    "matherr": 0,
+    "empty": 0,
+    "multiple": 795,
+    "missing": 5230,
+    "drawn": 8126,
+    "idle": 10.32,
+    "sha": "432904d3ec1cbc52396361bd5d10b534f2cd87ea9d72fe688391de943cbebed3",
+    "sources": {
+      "frog": "432904d3ec1cbc52396361bd5d10b534f2cd87ea9d72fe688391de943cbebed3"
+    }
+  },
+  "butterfly_basic": {
+    "name": "butterfly_basic",
+    "build": "butterfly_basic",
+    "textures": 1,
+    "nvert": 222,
+    "uv": [
+      [
+        0.0,
+        0.99609375
+      ],
+      [
+        0.25,
+        1.0
+      ],
+      [
+        0.0,
+        0.0
+      ]
+    ],
+    "animations": 11,
+    "frames": 248,
+    "oversize": [],
+    "maxe": 13,
+    "matherr": 0,
+    "empty": 0,
+    "multiple": 248,
+    "missing": 0,
+    "drawn": 1788,
+    "idle": 10,
+    "sha": "c528045973cf7093aadff19f3da95d6800be75d0b4149c8ff2da44f39c6319e2",
+    "sources": {
+      "butterfly_basic": "c528045973cf7093aadff19f3da95d6800be75d0b4149c8ff2da44f39c6319e2"
+    }
+  },
+  "bat_basic": {
+    "name": "bat_basic",
+    "build": "bat_basic",
+    "textures": 1,
+    "nvert": 1020,
+    "uv": [
+      [
+        0.0,
+        0.9921875
+      ],
+      [
+        0.2314453125,
+        1.0
+      ],
+      [
+        0.0,
+        0.0
+      ]
+    ],
+    "animations": 38,
+    "frames": 670,
+    "oversize": [],
+    "maxe": 22,
+    "matherr": 0,
+    "empty": 0,
+    "multiple": 670,
+    "missing": 0,
+    "drawn": 7219,
+    "idle": 0,
+    "sha": "da96c4802ad23e8fc872cc01559071d3d08ce2c44d68113e7f426a919fc0ac82",
+    "sources": {
+      "bat_basic": "da96c4802ad23e8fc872cc01559071d3d08ce2c44d68113e7f426a919fc0ac82"
+    }
+  },
+  "smallbird_basic": {
+    "name": "smallbird_basic",
+    "build": "smallbird_basic",
+    "textures": 1,
+    "nvert": 1320,
+    "uv": [
+      [
+        0.0,
+        0.99755859375
+      ],
+      [
+        0.384765625,
+        1.0
+      ],
+      [
+        0.0,
+        0.0
+      ]
+    ],
+    "animations": 38,
+    "frames": 780,
+    "oversize": [],
+    "maxe": 22,
+    "matherr": 0,
+    "empty": 0,
+    "multiple": 767,
+    "missing": 0,
+    "drawn": 10627,
+    "idle": 14,
+    "sha": "29d874383c12536eb910b4ad84cd42e3fdb14127d59455df840c43c52fdb1184",
+    "sources": {
+      "smallbird_basic": "29d874383c12536eb910b4ad84cd42e3fdb14127d59455df840c43c52fdb1184"
+    }
+  },
+  "penguin_build": {
+    "name": "penguin_build",
+    "build": "penguin_build",
+    "textures": 1,
+    "nvert": 1140,
+    "uv": [
+      [
+        0.0,
+        0.9970703125
+      ],
+      [
+        0.126953125,
+        1.0
+      ],
+      [
+        0.0,
+        0.0
+      ]
+    ],
+    "animations": 36,
+    "frames": 757,
+    "oversize": [],
+    "maxe": 22,
+    "matherr": 0,
+    "empty": 0,
+    "multiple": 757,
+    "missing": 60,
+    "drawn": 6709,
+    "idle": 8,
+    "sha": "fd64584d9509042d4a618c3f58fb841bf0a53c01ab88842412d0efc5f8053f7f",
+    "sources": {
+      "penguin": "edc749a4927bd1ce52e441fde0b03788ca12912e1e15e1d5812e9c91532df6a4"
+    }
+  },
+  "hound_ocean": {
+    "name": "hound_ocean",
+    "build": "hound_ocean",
+    "textures": 2,
+    "nvert": 3762,
+    "uv": [
+      [
+        0.0,
+        0.99951171875
+      ],
+      [
+        0.0,
+        1.0
+      ],
+      [
+        0.0,
+        1.0
+      ]
+    ],
+    "animations": 117,
+    "frames": 1632,
+    "oversize": [],
+    "maxe": 19,
+    "matherr": 0,
+    "empty": 0,
+    "multiple": 1632,
+    "missing": 510,
+    "drawn": 17675,
+    "idle": 10.01,
+    "sha": "d60cddd329cd6c69ed19d6622c34e6ef4828709ed62841758f36df6ff26b8637",
+    "sources": {
+      "hound_basic": "b5889f21eac7e8273baca190e2fd57370a1722901c0db97e85041f4a84907d92",
+      "hound_basic_water": "bcbca6a25928dde89b8fcbd5abc86e0fdb49a53853c6857d1a683a249295149f"
+    }
+  },
+  "pig_build": {
+    "name": "pig_build",
+    "build": "pig_build",
+    "textures": 2,
+    "nvert": 4014,
+    "uv": [
+      [
+        0.0,
+        1.0
+      ],
+      [
+        0.00244140625,
+        1.0
+      ],
+      [
+        0.0,
+        1.0
+      ]
+    ],
+    "animations": 48,
+    "frames": 1093,
+    "oversize": [],
+    "maxe": 29,
+    "matherr": 0,
+    "empty": 0,
+    "multiple": 1093,
+    "missing": 12267,
+    "drawn": 12386,
+    "idle": 10.33,
+    "sha": "691c059ffb269f393e30c84abc72f43065dc5459975c5111268bc360a8fed6f0",
+    "sources": {
+      "ds_pig_basic": "a12675c2b9b5892e49ed7ed38ab7da04cbb293f013122e5446cfbe4f55a30be5",
+      "ds_pig_actions": "07445004232cdfeae31d98a811ac9f53d956a0035bb3b60f460182ac605a2b07",
+      "ds_pig_attacks": "e7a8ca0be9f3ba2720aa393b26a66a516ee56dcdff1abf94ee5ad368a17f79ce"
+    }
+  }
+}

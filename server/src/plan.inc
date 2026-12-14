@@ -1,0 +1,91 @@
+/* The plan is complete before any edit becomes visible. All profile-specific
+ * addresses come from the upstream table or the fixed simulation call site. */
+static int fl_patches;
+static int fl_plan_all(int flags) {
+    fl_flags=flags;
+    if (flags<0 || (flags&~FL_ALL) || ((flags&64) && !(flags&1)) ||
+        ((flags&32) && !(flags&16)) || ((flags&FL_DIRECT) && !(flags&FL_LUNA))) return -5;
+    int client=g_srv_rvas->is_client;
+    if (!fl_tables()) return -9;
+    sj_srv_init_luna_tables();
+    if (!fl_prepare_meter()) return -10;
+    fl_pacing=(flags&512)!=0;
+    if (!fl_prepare_timing()) return -19;
+    fl_cap=(flags&256)?(fl_physics_mode?fl_physics_mode:1):0;
+    int adj=0,defer=0,deser=0,sub=0,slab=0;
+    sj_srv_install_opt1_bullet((flags&FL_SLAB)!=0,&adj,&defer,&deser,&sub,&slab);
+    if ((flags&1) && !adj) return -11;
+    if (!client && (flags&1) && fl_pairs_enabled && !fl_prepare_tree_pairs()) return -73;
+    if ((flags&FL_DEFER) && !defer) return -20;
+    if ((flags&FL_DESER) && !deser) return -21;
+    if ((flags&FL_SLAB) && !slab) return -22;
+    if ((flags&2) && sj_srv_install_opt17_bt_step_fast()!=4) return -12;
+    if ((flags&4) && sj_srv_install_opt18_bt_integ_fast()!=3) return -13;
+    if ((flags&8) && sj_srv_install_opt19_phys_setshape_fast()!=2) return -14;
+    if ((flags&16) && sj_srv_install_opt20_bt_phys_w5()!=((flags&32)?3:2)) return -15;
+    if ((flags&64) && sj_srv_install_opt21_phys_mask_inplace()!=3) return -16;
+    if ((flags&128) && !sj_srv_install_opt22_bt_sync_motion()) return -17;
+    if (flags&FL_MATH) {
+        int mul=0,tr=0;
+        sj_srv_install_opt3_mat4(&mul,&tr);
+        if (!mul || !tr || !sj_srv_install_opt4_strhash()) return -23;
+    }
+    if (flags&FL_ENT) {
+        int upd=0,wall=0;
+        if (!sj_srv_install_opt5_postupdate() || !sj_srv_install_opt6_get_entity()) return -24;
+        sj_srv_install_opt15_em_updates(&upd,&wall);
+        if (!upd || !wall) return -25;
+    }
+    if (flags&FL_SPATIAL) {
+        int sh=0,fe=0;
+        sj_srv_install_opt7_8_spatial(&sh,&fe);
+        if (!sh || !fe) return -26;
+        if ((flags&FL_CACHE) && sj_srv_install_opt26_fe_v5()!=4) return -27;
+    }
+    if ((flags&FL_LUNA) && sj_srv_install_opt9_luna_thunks()!=SJ_SRV_LUNA_NCLASSES) return -28;
+    if (flags&FL_DIRECT) {
+        if (!sj_srv_verify_direct_bridge()) return -29;
+        if (!sj_srv_install_phys_update_active()) return -45;
+        fl_direct_count=fl_map_direct();
+    }
+    if ((flags&FL_ZIP) && !sj_srv_install_opt11_loadlua()) return -30;
+    if (flags&FL_ANIM) {
+        int build=0,anim=0;
+        sj_srv_install_opt12_anim_cache(&build,&anim);
+        if (!build || !anim) return -31;
+    }
+    if ((flags&FL_PROXY) && sj_srv_install_opt13_proxies()!=9) return -32;
+    if (flags&FL_NET) {
+        int clean=0,ser=0,post=0,tags=0,bsw=0;
+        sj_srv_install_opt14_rm3(1,1,&clean,&ser,&post,&tags,&bsw);
+        if (!clean || !ser || !post || !tags || bsw!=4) return -33;
+        if (!sj_srv_install_opt31_rm3_preser(clean)) return -34;
+    }
+    if ((flags&FL_NV) && !sj_srv_install_opt16_nv_fast()) return -35;
+    if (flags&FL_VIS) {
+        int mask=0,vis=0;
+        sj_srv_install_opt23_rm3_vismask(1,client,&mask,&vis);
+        if (!mask || (client && !vis)) return -36;
+    }
+    if (client) {
+        LARGE_INTEGER frequency;
+        if (!QueryPerformanceFrequency(&frequency)) return -37;
+        g_opt_exe_base=g_srv_base;
+        g_opt_log=g_srv_log;
+        g_qpc_freq=frequency.QuadPart;
+        if ((flags&(FL_FIFO|FL_VIS)) && !sj_srv_install_client_clock()) return -38;
+        if (flags&FL_FIFO) {
+            int deferred=0;
+            g_client_net_budget_ms=fl_net_budget>0?fl_net_budget:5.;
+            if (!sj_install_opt3_net_pacing(&deferred) || !deferred) return -39;
+            sj_dst_opt_win64_server_set_sim_gc_cb(sj_client_on_sim_update_gc);
+        }
+        if ((flags&FL_BLOOM) && !sj_install_opt7_bloom_cull()) return -40;
+        if (flags&FL_UNIFORM) {
+            int bones=0;
+            if (!sj_install_opt8_uniform_cache(&bones) || !bones) return -41;
+        }
+    }
+    fl_patches=fl_count;
+    return 1;
+}

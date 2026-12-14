@@ -1,0 +1,14 @@
+name = "FrameLab · 世界模拟优化（房主）"
+description = [[Windows 64 位房主或专服使用，依赖已启用的 DontStarveLuaJIT2 3.6.1。
+适用 DST 765779。加载本模组目录内的原生 DLL，优化空间查询、Lua 调用、物理和实体更新，限制集中补帧。新增碰撞树遍历和行为树状态保存优化。
+默认保留物理子步。持续过载时世界时间可能变慢。其他玩家不用安装。
+请勿与旧版 FrameLab 或 StarveJIT 同时启用。关闭或更换模组后完整重启游戏及本机专服。]]
+author = "FrameLab"
+version = "1.4.0"
+api_version = 10
+dst_compatible = true
+client_only_mod = false
+server_only_mod = true
+all_clients_require_mod = false
+configuration_options = {}
+luajit_compatible = { dep_tailcall = false }
