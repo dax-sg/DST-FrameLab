@@ -53,6 +53,7 @@ static inline void flr_change(FlRenderFixture *f,uint32_t n) {
     if(n%5!=0)f->value[k][n%16]=(float)(n+3);
 }
 static void flr_apply(FlRenderFixture *f,uint32_t program,const void *shader) {
+    if(fl_render_fast && fl_material_stage(shader,program,f->stage,NULL,f->vec,f->table,NULL))return;
     sj_apply_uniform_list_opt(shader,program,f->stage,f->vec,f->table,NULL);
 }
 #ifndef FL_RENDER_BENCH

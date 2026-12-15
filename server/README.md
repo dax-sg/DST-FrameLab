@@ -1,10 +1,19 @@
-# FrameLab 服务端 1.4.2
+# FrameLab 服务端 1.4.3
 
 Windows x64 · 实测 DST 765779 · [DontStarveLuaJIT2 3.6.1 普通版](https://steamcommunity.com/sharedfiles/filedetails/?id=3444078585)
 
-[在 Steam 订阅服务端](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184) · [下载服务端运行包](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.2-s1.4.2/FrameLab-WorldMod-765779-v1.4.2.zip) · [查看历史工坊实测和 CSV](https://github.com/dax-sg/DST-FrameLab/tree/main/docs/workshop-20261215)
+[在 Steam 订阅服务端](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184) · [下载服务端运行包](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.3-s1.4.3/FrameLab-WorldMod-765779-v1.4.3.zip) · [查看历史工坊实测和 CSV](https://github.com/dax-sg/DST-FrameLab/tree/main/docs/workshop-20261215)
 
 由房主或 Windows 专服启用，其他玩家无需安装。独立专服只需本版和前置。自己开房想同时改善画面，可搭配 [FrameLab 客户端](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180)。
+
+## 1.4.3 世界模拟稳定性
+
+- **移动与传送**　实体离开父对象时，局部坐标与世界坐标可能不同。`Transform:SetPosition` 和 `Physics:Teleport` 现按世界坐标判断移动距离。可能引起休眠或唤醒回调时交给游戏处理，目标坐标和碰撞精度不变。
+- **实体移除**　即使逻辑帧还没推进，`Entity:Retire` 在快速调用和交回游戏前都会核对实体 GUID，避免旧引用误操作其他实体。带过滤列表的组件后更新会跳过已失效的实体。
+
+保留默认物理精度、子步上限、AI 更新频率和补帧策略。远景网格合并由客户端单独控制。更新时请重启所有使用本模组的分片。
+
+[本版验证数据](results/verification.json) · [上一版验证数据](results/verification-1.4.2.json)
 
 ## 1.4.2 启动兼容性
 
@@ -70,8 +79,8 @@ ServerModSetup("3856217184")
 
 **手动 ZIP 版**　彻底关闭游戏和专服，将旧 `FrameLab` 目录移出 `mods`。把运行包解压到 `mods`，确认 `mods/FrameLab/modinfo.lua`、`plugin.json` 和 `FrameLabWorld.dll` 在同一层。按[本地版安装说明](模组版说明.md)用目录名启用，勿重复加载同端工坊版。
 
-**确认加载**　进入世界后，在服务端控制台执行 `c_framelab()`。普通版应见 `v=1.4.2 mod=1`、`VM=1 jit=true` 和 `mode=0`。若仍见 `jit=false`，先检查前置是否在该分片启用。约 10 秒后再执行，查看 TPS、物理耗时、跳步、补帧积压、碰撞树和行为树计数。
+**确认加载**　进入世界后，在服务端控制台执行 `c_framelab()`。普通版应见 `v=1.4.3 mod=1`、`VM=1 jit=true` 和 `mode=0`。若仍见 `jit=false`，先检查前置是否在该分片启用。约 10 秒后再执行，查看 TPS、物理耗时、跳步、补帧积压、碰撞树和行为树计数。
 
 [配置与诊断](模组版说明.md) · [构建](BUILD.txt) · [来源与许可](localmod/NOTICE.txt)
 
-运行包 SHA-256 为 `685a46e3ca7f478b92144147994aa777fab3261672068f3d3754604a1a6e39a4`。服务端 DLL 为 `8f05b38179aacd7c590bb4a735351a540948f2c458587d0a484af3ba235d2b92`。
+运行包 SHA-256 为 `942148d86ed208fc38fcb67fb6614b39caae2fa4a3beae2ec3956846267bee5d`。服务端 DLL 为 `33fcba7381ebbf625e4080fa9fbdd71dcda61df9885f4078b2938738b94c3a34`。

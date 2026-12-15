@@ -3,6 +3,7 @@
 static int fl_patches;
 static int fl_plan_all(int flags) {
     fl_flags=flags;
+    fl_scene_pose=0;
     if (flags<0 || (flags&~FL_ALL) || ((flags&64) && !(flags&1)) ||
         ((flags&32) && !(flags&16)) || ((flags&FL_DIRECT) && !(flags&FL_LUNA))) return -5;
     int client=g_srv_rvas->is_client;
@@ -83,6 +84,7 @@ static int fl_plan_all(int flags) {
         if (flags&FL_UNIFORM) {
             int bones=0;
             if (!sj_install_opt8_uniform_cache(&bones) || !bones) return -41;
+            if (fl_render_fast && (flags&FL_MATH))fl_scene_pose=fl_prepare_scenery();
         }
     }
     fl_patches=fl_count;

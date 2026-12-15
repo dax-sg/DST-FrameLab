@@ -265,9 +265,11 @@ static void test_stream_b_follower_abi_and_phys_opt64a(void)
   *(void **)(sim + 0x78)  = em;
   ent[0x1c9] = 1;  /* registered */
   em[0x268]  = 1;  /* sleep enabled */
-  *(float *)(tr + 0x38) = 10.0f;
-  *(float *)(tr + 0x3c) = 0.0f;
-  *(float *)(tr + 0x40) = 20.0f;
+  /* Local position is still zero after detaching. The small movement is
+     measured relative to the current world position. */
+  *(float *)(tr + 0x50) = 10.0f;
+  *(float *)(tr + 0x54) = 0.0f;
+  *(float *)(tr + 0x58) = 20.0f;
 
   g_sb_tp_pos_calls = 0;
   g_sb_tp_clr_calls = 0;

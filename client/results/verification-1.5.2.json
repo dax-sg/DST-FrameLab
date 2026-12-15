@@ -1,0 +1,93 @@
+{
+  "system": {
+    "os": "Windows 10 Pro x64, 19045",
+    "cpu": "Intel Core i7-12700F",
+    "logical": 20,
+    "vm": "DontStarveLuaJIT2 3.6.1 ordinary",
+    "game": "DST x64 765779",
+    "source_date": "2026-12-15",
+    "vm_file_sha256": "02b0e173c623950fc4d54fc5575d3d70adf8c41e31b438d3279ddc3047cca046"
+  },
+  "release": {
+    "zip": "FrameLab-ClientMod-765779-v1.5.2.zip",
+    "zip_sha256": "49164e84edfad5a896927333d29ed3d7e8bcf822933ea2c390d0f0b9767144ff",
+    "dll_sha256": "6dbeaf98db10cba1d0fb2d0483bf30cc3c2d0addac832969af038dc8f5507237"
+  },
+  "scope": "Windows x64 isolated offline run with staged Workshop payload and ordinary LuaJIT2. Digests identify test inputs and release artifacts only.",
+  "tests": {
+    "kernel_preflight_checks": 626345,
+    "failed": 0,
+    "tag_matrix_cases": 1572480,
+    "tag_matrix_mismatches": 0,
+    "physics_assertions": 98,
+    "packet_assertions": 981,
+    "stability_checks": 47,
+    "signature_regression": {
+      "sites": 119,
+      "one_bit_changes_rejected": 1120,
+      "bytes_tested": 1120,
+      "inert_image_unchanged": true,
+      "non_code_change_accepted": true,
+      "disabled_feature_change_accepted": true,
+      "unreadable_page_rejected": true,
+      "missing_method_table_rejected": true
+    },
+    "world": {
+      "connected": true,
+      "local_offline": true,
+      "role_separation": true,
+      "sites": 119,
+      "physics_mode": 0,
+      "guid_errors": 0,
+      "skipped": 0,
+      "exit_code": 0,
+      "duplicate_tag_cases": 16,
+      "distance_cases": 100,
+      "query_mismatches": 0
+    },
+    "menus": {
+      "base": {
+        "loaded": true,
+        "sites": 119,
+        "builds": 11,
+        "exit": 0
+      },
+      "fast": {
+        "loaded": true,
+        "sites": 119,
+        "builds": 11,
+        "exit": 0
+      },
+      "renamed": {
+        "loaded": true,
+        "sites": 119,
+        "builds": 11,
+        "exit": 0
+      }
+    },
+    "fast_loading": "1.3.1 native status 3",
+    "controller_checks_per_mode": 442,
+    "controller_modes": [
+      "JIT",
+      "interpreter"
+    ],
+    "archive_changes": {
+      "scripts_members": 4112,
+      "shader_members": 70,
+      "scripts_zip_hits": 2392,
+      "animation_mask": 2047
+    },
+    "animation": {
+      "archives": 23,
+      "builds": 11,
+      "frames_checked_offline": 8860,
+      "world_entities": 440,
+      "registrations": 24,
+      "fallback": 0
+    }
+  },
+  "limits": [
+    "DST 765779, LuaJIT2 3.6.1 ordinary, local Windows x64 only",
+    "No conclusion for untested builds, remote multiplayer, long sessions or arbitrary mod combinations. No performance comparison in this release."
+  ]
+}

@@ -10,7 +10,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / "localmod"
 OUT = ROOT / "release"
-VERSION = "1.4.2"
+VERSION = "1.4.3"
 BUILD = "765779"
 NAME = "FrameLab"
 DLL = "FrameLabWorld.dll"
@@ -66,7 +66,7 @@ def sources():
                  "localmod/NOTICE.txt", "localmod/FrameLab/*.lua", "localmod/FrameLab/*.json",
                  "tools/local_mod_pack.py", "tests/brain140.lua", "*.md", "BUILD.txt", "test.ps1", "tests/*.c",
                  "tests/*.inc", "tests/live/*.lua", "tests/live/*.md", "tests/live/*.py",
-                 "results/verification.json", "results/verification-1.4.1.json", "results/verification-1.4.0.json", "tests/stability117.inc", "tests/live/stability117.lua"):
+                 "results/verification.json", "results/verification-1.4.2.json", "results/verification-1.4.1.json", "results/verification-1.4.0.json", "tests/stability117.inc", "tests/stability124.inc", "tests/live/stability117.lua"):
         for p in ROOT.glob(glob):
             if p.name in ("bin64_entry.c", "single_entry.inc"):
                 continue
@@ -77,7 +77,7 @@ def sources():
                  "tests/brain140.lua","tests/treepairs140.inc","tests/group140.inc","BUILD.txt", "test.ps1", "tests/physics114.c", "tests/packet114.c",
                  "tests/upstream.inc", "tests/unit.c", "tests/spatial130.inc", "src/tag_index.inc",
                  "src/registered.inc", "src/arena.c", "src/framelab.c", "README.md", "模组版说明.md",
-                 "模组版优化对照.md", "兼容性核对.md", "results/verification.json", "results/verification-1.4.1.json", "results/verification-1.4.0.json", "tests/stability117.inc", "tests/live/stability117.lua"):
+                 "模组版优化对照.md", "兼容性核对.md", "results/verification.json", "results/verification-1.4.2.json", "results/verification-1.4.1.json", "results/verification-1.4.0.json", "tests/stability117.inc", "tests/stability124.inc", "tests/live/stability117.lua"):
         check(SOURCE + path in files, f"missing {path}")
     return files
 
@@ -87,7 +87,7 @@ def archive(title, files):
     check(dest.resolve().parent == OUT and not dest.is_symlink(), "archive path")
     with zipfile.ZipFile(dest, "w") as z:
         for path, data in sorted(files.items()):
-            item = zipfile.ZipInfo(path, (2026, 12, 15, 0, 0, 0))
+            item = zipfile.ZipInfo(path, (2026, 12, 16, 0, 0, 0))
             item.create_system = 0
             item.external_attr = 0x20
             z.writestr(item, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)

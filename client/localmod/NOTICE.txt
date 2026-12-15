@@ -1,6 +1,10 @@
-FrameLab 客户端 1.5.2  |  Windows x64  |  实测 DST 765779  |  LuaJIT2 3.6.1
+FrameLab 客户端 1.5.3  |  Windows x64  |  实测 DST 765779  |  LuaJIT2 3.6.1
 
-1.5.2 修复文件哈希不同导致的启动错误 -53。请先启用支持本地模组的 LuaJIT2。
+双端更新以世界坐标判断移动与传送，移除和过滤更新时跳过已失效的实体。
+R1 优化着色器参数与动画矩阵。R2 在 Vulkan 下按原顺序合并同一动画中符合条件的图层。
+“远景网格合并”默认从距离 76 开始尝试，超远景从 100 开始。关闭时保留 R1。修改后完全重启游戏。
+在本地控制台用 c_framelab() 观察 merged 和 saved 是否增长。可保留工坊订阅，请停用重复的本地预览版。
+保留按运行时特征码检查兼容性的启动方式。请先启用支持本地模组的 LuaJIT2。
 启动时按当前进程的补丁特征码、方法表和 VM 接口判断兼容性。无需替换游戏文件。
 若更新后必要特征码或内存布局发生变化，整组补丁不会提交。请保留 [FrameLab] 日志和游戏版本号。
 看到 state=1 和 sites 大于 0 表示成功。profile=765779 表示所用的地址表，实际游戏版本见主菜单。
@@ -53,7 +57,7 @@ LuaJIT 2.1 by Mike Pall and contributors, fesily's DS header revision
 1b2613636ed0a90677e73ccc5b860414e0a38294. See licenses/LuaJIT.txt.
 Only the headers needed to build the readers are included. No VM is distributed.
 
-FrameLab 1.5.2 uses the LuaJIT2 entry of the enabled client mod.
+FrameLab 1.5.3 uses the LuaJIT2 entry of the enabled client mod.
 The Lua entry files and package layout are original integration code.
 The shipped package starts only in the graphical client process. FrameLab adds a
 conservative spatial tag filter, exact HasTag argument reuse, shader slot hints,
@@ -74,3 +78,7 @@ Upstream blob 3e09a6d94e933da2c9e63a2d742140b8187348c1.
 FollowSymbol arguments and verification, SetHaunted float, entity, platform
 and physics wake guards. FrameLab uses its own LuaJIT2 state checks and
 keeps SetParent on the guarded proxy. No StarveJIT VM or crash reporter.
+
+Win64 world-space motion and entity lifetime checks adapted from StarveJIT 1.2.4 (MIT).
+Copyright (c) 2026 f1sherb0y (StarveJIT contributors). See licenses/StarveJIT.txt.
+https://github.com/f1sherb0y/StarveJIT/blob/v1.2.4/dst/sj_dst_opt_win64_server.c

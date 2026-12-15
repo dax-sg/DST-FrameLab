@@ -10,7 +10,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / "localmod"
 OUT = ROOT / "release"
-VERSION = "1.5.2"
+VERSION = "1.5.3"
 BUILD = "765779"
 NAME = "FrameLabClient"
 DLL = "FrameLabClient.dll"
@@ -64,9 +64,12 @@ def runtime():
 def sources():
     files = {}
     required = (
-        "tests/matchmatrix.c", "tests/live/duplicate.lua", "tests/live/ties.lua",
+        "src/material.inc", "src/scenery.inc", "src/mesh.inc", "src/mesh_api.inc",
+        "src/mesh_compose.inc", "src/mesh_elig.inc", "src/mesh_frame.inc", "src/mesh_geom.inc",
+        "src/mesh_shader.inc", "src/mesh_single.inc", "tests/mesh.inc", "tests/scenery.inc",
+        "tests/mesh_controller.lua", "tests/matchmatrix.c", "tests/live/duplicate.lua", "tests/live/ties.lua",
         "BUILD.txt", "test.ps1", "README.md", "模组版说明.md", "模组版优化对照.md", "兼容性核对.md",
-        "tools/local_mod_pack.py", "tools/check_assets.py", "tests/stability117.inc", "tests/live/stability117.lua",
+        "tools/local_mod_pack.py", "tools/check_assets.py", "tests/stability117.inc", "tests/stability124.inc", "tests/live/stability117.lua",
         "src/animation140.inc", "src/animation_files.inc", "src/client.inc", "src/entry.inc",
         "src/registered.inc", "src/arena.c", "src/framelab.c", "src/tag_index.inc",
         "src/bloom130.inc", "src/render130.inc", "src/client_tag.inc", "src/client_order.inc",
@@ -83,7 +86,7 @@ def sources():
         "tests/live/clock.c", "tests/live/clock.lua", "tests/live/capture.c",
         "tests/live/make_pixel.py", "tests/live/groupfinal.lua", "tests/live/groupfinal.inc",
         "tests/live/groupx.lua", "tests/live/groupblend.lua", "tests/live/make_time.py",
-        "results/animation-assets.json", "results/verification.json", "results/verification-1.5.1.json", "results/verification-1.5.0.json",
+        "results/animation-assets.json", "results/verification.json", "results/verification-1.5.2.json", "results/verification-1.5.1.json", "results/verification-1.5.0.json",
         "localmod/NOTICE.txt", "localmod/FrameLabClient/plugin.json",
         "localmod/FrameLabClient/plugin_main.lua", "localmod/FrameLabClient/modinfo.lua",
         "localmod/FrameLabClient/modmain.lua",
@@ -102,7 +105,7 @@ def archive(title, files):
     check(dest.resolve().parent == OUT and not dest.is_symlink(), "archive path")
     with zipfile.ZipFile(dest, "w") as z:
         for path, data in sorted(files.items()):
-            item = zipfile.ZipInfo(path, (2026, 12, 15, 0, 0, 0))
+            item = zipfile.ZipInfo(path, (2026, 12, 16, 0, 0, 0))
             item.create_system = 0
             item.external_attr = 0x20
             z.writestr(item, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
@@ -123,6 +126,8 @@ def package(runtime_only):
     lua = content[f"{NAME}/plugin_main.lua"]
     check(not any(k in lua for k in (b"QACompare", b"SetFastAnimsEnabled", b"FLProbe", b"QAClock", b"q(81)")), "test variant")
     check(b"FrameLab QA" not in content[f"{NAME}/modinfo.lua"], "diagnostic variant")
+    check(b"render=R2" in lua and b"render_preview" not in lua and
+          b"SceneryMesh" in content[f"{NAME}/modinfo.lua"], "release renderer")
     source_files = sources()
     report = json.loads(source_files[SOURCE + "results/verification.json"])
     if (report["release"]["dll_sha256"] != digest(content[f"{NAME}/{DLL}"]) or

@@ -2250,6 +2250,8 @@ static inline void sj_set_fastanim_bone_count(int count)
     TlsSetValue(g_fastanim_tls_idx, (LPVOID)(intptr_t)count);
 }
 
+#include "scenery.inc"
+#include "mesh.inc"
 static void sj_draw_anim_frame_hook(
   void *a1, const uint8_t *frame, uintptr_t a3, uintptr_t a4,
   uintptr_t a5,  uintptr_t a6,  uintptr_t a7,  uintptr_t a8,
@@ -2269,7 +2271,8 @@ static void sj_draw_anim_frame_hook(
     next = sj_fastanim_bone_vec4_count_from_n(n);
   }
   sj_set_fastanim_bone_count(next);
-  g_orig_draw_anim_frame(a1, frame, a3, a4,
+  if(!__atomic_load_n(&mx_enabled,__ATOMIC_ACQUIRE) || !mx_frame(1u,MX_PASS(frame)))
+    g_orig_draw_anim_frame(a1, frame, a3, a4,
                          a5, a6, a7, a8, a9, a10, a11, a12,
                          a13, a14, a15, a16, a17, a18, a19, a20,
                          a21, a22, a23, a24, a25, a26);
@@ -2523,6 +2526,7 @@ check_depth:
   }
 }
 
+#include "material.inc"
 static void sj_apply_uniforms_hook(void *shader, void *utable, void *render_state)
 {
   fl_render_count(&fl_uniforms);
@@ -2542,10 +2546,15 @@ static void sj_apply_uniforms_hook(void *shader, void *utable, void *render_stat
     *(uint32_t *)(rs + 0x18) = *(const uint32_t *)(rs + 0x1c);
   }
 
+  if(fl_anim_nesting && fl_render_fast &&
+     fl_material_stage(shader,gl_prog,s+8,s+0x60,s+0x158,utable,render_state))
+      goto mx_final_shader;
   sj_apply_uniform_list_opt(shader, gl_prog, s + 0x08, s + 0x158,
                             (uint8_t *)utable, render_state);
   sj_apply_uniform_list_opt(shader, gl_prog, s + 0x60, s + 0x158,
                             (uint8_t *)utable, render_state);
+mx_final_shader:
+  if(mx_state.want)mx_get_material(gl_prog,shader,*(const void**)(s+0x160));
 }
 
 static int sj_install_opt8_uniform_cache(int *out_bones_trim)

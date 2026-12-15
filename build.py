@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / "dist"
 TARGETS = {"client": ("FrameLabClient", "FrameLabClient.dll"),
            "server": ("FrameLab", "FrameLabWorld.dll")}
-BUNDLE = "FrameLab-Win64-765779-World1.4.2-Client1.5.2.zip"
-BUNDLE_SHA = "75660de8bda04c8ccfec3f031794e18d8bdba7faf917f7bf8378e182c249056e"
+BUNDLE = "FrameLab-Win64-765779-World1.4.3-Client1.5.3.zip"
+BUNDLE_SHA = "a7bf7c8c4a73545c8193165e4e5d70872567d53ca8550645cd40ccadbb1633bb"
 
 
 def digest(data):
@@ -51,7 +51,7 @@ def join(files, verify):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as bundle:
         for name, content in sorted(files.items()):
-            entry = zipfile.ZipInfo(name, (2026, 12, 15, 0, 0, 0))
+            entry = zipfile.ZipInfo(name, (2026, 12, 16, 0, 0, 0))
             entry.create_system = 0
             entry.external_attr = 0x20
             bundle.writestr(entry, content, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)

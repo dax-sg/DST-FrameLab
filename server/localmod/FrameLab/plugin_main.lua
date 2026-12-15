@@ -52,7 +52,7 @@ if G.type(q)~="function" then
 end
 local jit_status=require("jit").status
 local fmt = G.string.format
-print(fmt("[FrameLab] profile=765779 state=%d client=%d runtime=%d jit=%s features=%d sites=%d physics_mode=%d v=1.4.2 mod=1",
+print(fmt("[FrameLab] profile=765779 state=%d client=%d runtime=%d jit=%s features=%d sites=%d physics_mode=%d v=1.4.3 mod=1",
     q(0),q(16),q(36),G.tostring(jit_status()),q(14),q(15),q(58)))
 if q(0) ~= 1 then return end
 print(fmt("[FrameLab] BulletTree=%d TagGroups=%d",q(76),q(80)))
@@ -97,7 +97,7 @@ local function report()
     else
         print(fmt("[FrameLab] 开始采样，起始帧 %d。过几秒再执行 c_framelab() 查看结果。",s.tick))
     end
-    print(fmt("[FrameLab] VM=%d jit=%s mode=%d methods=%.0f/%.0f zip=%.0f GUID_errors=%.0f v=1.4.2 mod=1",
+    print(fmt("[FrameLab] VM=%d jit=%s mode=%d methods=%.0f/%.0f zip=%.0f GUID_errors=%.0f v=1.4.3 mod=1",
         s[36],G.tostring(s.jit),s[58],s[59],s[42],s[41],s[47]))
     prev=s
 end

@@ -452,7 +452,7 @@ static void sj_srv_post_update_components(void *mgr, const SjMsvcPtrVec *filter)
             int dup = 0;
             uint8_t *const *cb;
             uint8_t *const *ce;
-            if (!ent) continue;
+            if (!ent || *(const uint32_t *)(ent + 0x08) == UINT32_MAX) continue;
             for (dj = 0u; dj < fi; dj++) {
               if (fbegin[dj] == (void *)ent) { dup = 1; break; }
             }
@@ -544,7 +544,8 @@ static void sj_srv_post_update_components(void *mgr, const SjMsvcPtrVec *filter)
             }
           }
         }
-        if (!found)
+        /* Match the filtered entity loop when the pool scan is selected. */
+        if (!found || (ent && *(const uint32_t *)(ent + 0x08) == UINT32_MAX))
           continue;
       }
 
@@ -1938,6 +1939,33 @@ static int sj_srv_install_opt7_8_spatial(int *out_sh, int *out_fe)
 #define SJ_SRV_LUNA_NCLASSES 33
 
 static inline uint8_t *sj_srv_ent_resolve(void *proxy);
+
+/* StarveJIT 1.2.4 (MIT), STARVEJIT-2R. The tick can remain unchanged
+   while PostUpdate retires an entity or its slot is reused. Check the
+   identity only when retiring, including calls declined by FastMethods. */
+static inline uint8_t *fl_retire_target(void *proxy)
+{
+  uint8_t *ent = sj_srv_ent_resolve(proxy);
+  if (ent) {
+    uint32_t guid = *(const uint32_t *)(ent + 0x08);
+    if (guid == UINT32_MAX || guid != *(const uint32_t *)((const uint8_t *)proxy + 0x10)) {
+      *(void **)proxy = NULL;
+      return NULL;
+    }
+  }
+  return ent;
+}
+
+static inline int fl_retire_fallback(lua_State *L, void *obj, lua_CFunction original)
+{
+  if (!fl_retire_target(obj)) {
+    L->top = L->base;
+    return 0;
+  }
+  /* Keep self and all arguments rooted. DST owns the call and its result. */
+  return original(L);
+}
+
 static inline void     sj_srv_nv_mark_dirty(void *nv);
 
 SJ_SRV_API int sj_srv_luna_cached_mt_valid(const void *reg_tab,
@@ -2457,9 +2485,7 @@ static int sj_srv_luna_thunk_dispatch(lua_State *L, int idx)
                   }
                 }
               } else if (reg_rva == g_srv_luna_fast.ent_retire) {
-                /* Retire declined by Opt 10, or FastMethods off. The stack still
-                   contains self. Let DST perform the original dispatch once. */
-                return slot->orig_thunk(L);
+                return fl_retire_fallback(L, obj, slot->orig_thunk);
               }
             } else if (idx == 2 && reg_rva == g_srv_luna_fast.phys_set_cmask) {
               /* Opt 27 (Opt 74D-1): Zero-stack-shift Physics:SetCollisionMask in Luna thunk. */
@@ -3777,9 +3803,11 @@ static inline int sj_srv_setpos_safe(const uint8_t *tr, const uint8_t *phys,
   em  = sim ? *(const uint8_t *const *)(sim + 0x78) : NULL;
   em_sleep = em ? (em[0x268] != 0) : 1;
   has_parent = (*(void *const *)(ent + 0xa0) != NULL);
-  dx = nx - *(const float *)(tr + 0x38);
-  dy = ny - *(const float *)(tr + 0x3c);
-  dz = nz - *(const float *)(tr + 0x40);
+  /* StarveJIT 1.2.4 (MIT), STARVEJIT-63. Detaching a parent can leave
+     local and world positions different. The sleep test uses world space. */
+  dx = nx - *(const float *)(tr + 0x50);
+  dy = ny - *(const float *)(tr + 0x54);
+  dz = nz - *(const float *)(tr + 0x58);
 
   if (phys) {
     const uint8_t *body = *(const uint8_t *const *)(phys + 0x78);
@@ -5810,7 +5838,7 @@ SJ_SRV_API int sj_srv_setparent_decide_v3(const void *ent,
 static int32_t sj_srv_dir_ent_retire_r27(void *proxy)
 {
   typedef void (*fn_t)(void *ent);
-  uint8_t *ent = sj_srv_ent_resolve(proxy);
+  uint8_t *ent = fl_retire_target(proxy);
   const uint8_t *sim, *st;
   if (!ent) return 0;
   sim = *(const uint8_t *const *)((const uint8_t *)proxy + 0x08);

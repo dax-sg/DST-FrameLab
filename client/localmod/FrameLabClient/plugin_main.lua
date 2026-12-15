@@ -52,9 +52,59 @@ if G.type(q)~="function" then
 end
 local jit_status=require("jit").status
 local fmt = G.string.format
-print(fmt("[FrameLab] profile=765779 state=%d client=%d runtime=%d jit=%s features=%d sites=%d physics_mode=%d v=1.5.2 mod=1",
+print(fmt("[FrameLab] profile=765779 state=%d client=%d runtime=%d jit=%s features=%d sites=%d physics_mode=%d v=1.5.3 mod=1",
     q(0),q(16),q(36),G.tostring(jit_status()),q(14),q(15),q(58)))
 if q(0) ~= 1 then return end
+-- Mesh R2 is independent of the game's own animation resource option.
+-- Read the local camera, never write to camera, physics or bloom settings.
+local mesh_option,mesh_world,mesh_task,mesh_active=0,nil,nil,false
+local function mesh_enable(enable)
+    if mesh_active==enable then return end
+    mesh_active=enable
+    q(enable and 742 or 741)
+end
+local function mesh_tick()
+    if not mesh_world or G.TheWorld~=mesh_world or not G.ThePlayer or mesh_world.ismastersim then
+        mesh_enable(false)
+        return
+    end
+    local cam=G.TheCamera
+    local distance=cam and cam.distance
+    local min_distance=mesh_option==2 and 76 or 100
+    mesh_enable(mesh_option>0 and G.type(distance)=="number" and distance>=min_distance)
+end
+local function mesh_status()
+    G.print(fmt("[FrameLab] mesh_option=%d requested=%d backend_status=%d merged=%.0f saved=%.0f builds=%.0f built_KiB=%.1f",
+        mesh_option,q(743),q(744),q(745),q(746)-q(745),q(747),q(748)/1024))
+end
+local function mesh_install()
+    local w=G.TheWorld
+    if not w or w.ismastersim or mesh_world==w then return end
+    if mesh_task then mesh_task:Cancel() mesh_task=nil end
+    q(740)
+    mesh_active=false
+    mesh_world=w
+    w:ListenForEvent("onremove",function()
+        if mesh_world==w then
+            mesh_world=nil
+            mesh_task=nil
+            mesh_active=false
+            q(740)
+        end
+    end)
+    mesh_task=w:DoPeriodicTask(.25,mesh_tick,0)
+end
+q(740)
+local read_mesh=G.rawget(owner,"GetModConfigData")
+if q(749)==3 and G.type(read_mesh)=="function" then
+    local ok,value=G.pcall(read_mesh,"SceneryMesh",true)
+    if ok and (value==1 or value==2) then mesh_option=value end
+end
+if mesh_option>0 then
+    if G.type(AddSimPostInit)=="function" then AddSimPostInit(mesh_install) end
+    if G.type(AddPlayerPostInit)=="function" then AddPlayerPostInit(mesh_install) end
+end
+G.print(fmt("[FrameLab] render=R2 render_paths=%d mesh_option=%d",q(749),mesh_option))
 G.print(fmt("[FrameLab] heap_request=%d",q(91)))
 if q(91)<0 then G.print("[FrameLab] 省内存启动参数不完整或清理失败，请核对启动选项。") end
 if q(36)<1 then print("[FrameLab] VM check failed. Lua fast paths disabled.") end
@@ -174,6 +224,8 @@ G.print(fmt("[FrameLab] batch_mode=%d builds=%d mask=%d",batches.mode,batches.fi
 
 local function snapshot()
     local out={tick=G.TheSim:GetTick(),jit=jit_status(),trace_cache=trace_cache}
+    out.mesh_option,out.mesh_requested,out.mesh_status=mesh_option,q(743),q(744)
+    out.mesh_draws,out.mesh_replaced,out.mesh_builds,out.mesh_bytes=q(745),q(746),q(747),q(748)
     out.batch_mode,out.batch_files=batches.mode,batches.files
     out.batch_registered,out.batch_skipped=batches.registered,batches.skipped
     for k=0,79 do out[k]=q(k) end
@@ -193,6 +245,7 @@ local function memory_report()
     end
 end
 local function report()
+    mesh_status()
     memory_report()
     local s=snapshot()
     if prev then
@@ -209,7 +262,7 @@ local function report()
     else
         print("[FrameLab] 开始记录客户端计数。过几秒再执行 c_framelab() 查看变化。")
     end
-    print(fmt("[FrameLab] client=1 VM=%d jit=%s tag_index=%d trace_cache=%s mode=%d methods=%.0f/%.0f GUID_errors=%.0f v=1.5.2 mod=1",
+    print(fmt("[FrameLab] client=1 VM=%d jit=%s tag_index=%d trace_cache=%s mode=%d methods=%.0f/%.0f GUID_errors=%.0f v=1.5.3 mod=1",
         s[36],G.tostring(s.jit),s[61],G.tostring(s.trace_cache),s[58],s[59],s[42],s[47]))
     print(fmt("[FrameLab] batch_mode=%d builds=%d registrations=%d fallback=%d",
         s.batch_mode,s.batch_files,s.batch_registered,s.batch_skipped))

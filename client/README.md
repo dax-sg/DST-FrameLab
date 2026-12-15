@@ -1,10 +1,31 @@
-# FrameLab Client 1.5.2
+# FrameLab Client 1.5.3
 
 Windows x64 · 实测 DST 765779 · [DontStarveLuaJIT2 3.6.1 普通版](https://steamcommunity.com/sharedfiles/filedetails/?id=3444078585)
 
-[在 Steam 订阅客户端](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180) · [下载客户端运行包](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.2-s1.4.2/FrameLab-ClientMod-765779-v1.5.2.zip) · [查看历史工坊实测和 CSV](https://github.com/dax-sg/DST-FrameLab/tree/main/docs/workshop-20261215)
+[在 Steam 订阅客户端](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180) · [下载客户端运行包](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.3-s1.4.3/FrameLab-ClientMod-765779-v1.5.3.zip) · [查看历史工坊实测和 CSV](https://github.com/dax-sg/DST-FrameLab/tree/main/docs/workshop-20261215)
 
 加入其他玩家的房间也能单独使用。只影响本机，不改变远端服务器的物理、补帧和 TPS。自己开房还可搭配 [FrameLab 服务端](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184)。
+
+## 1.5.3 远景绘制与稳定性
+
+**客户端新增「远景网格合并」，与原有的「动画合批」独立。** R1 减少着色器参数绑定和动画矩阵计算的重复工作。R2 在 Vulkan 远景下，按原有顺序把同一动画中符合条件的图层合成网格，减少绘制调用。不同物体仍分别绘制，特殊材质、替换图层和未覆盖的组合保留游戏原路径。
+
+| 远景网格合并 | 开始尝试的条件 |
+| --- | --- |
+| 含 OB 高空（默认） | 镜头距离达到 76，覆盖 OB 的 F9 首档 80 |
+| 超远景 | 镜头距离达到 100 |
+| 关闭 | 保留 R1，停止远景网格合并 |
+
+无需安装 OB。镜头保持由游戏或视角模组控制。使用其他图形后端时不做网格合并。FrameLab 不会替你切换渲染后端、关闭泛光、修改视距或解除帧率上限。初次使用可能产生网格构建和着色器编译开销，实际收益随显卡和场景变化。
+
+**检查生效**　完整重启，进入世界。启动日志的 `render=R2 render_paths=3 mesh_option=2` 表示两项基础优化就绪并选中了默认档。用本地控制台执行两次 `c_framelab()`，中间隔几秒。`requested=1` 表示镜头条件满足，`backend_status=1` 表示后端就绪。`merged` 是累计合并提交数，`saved` 是累计节省的绘制调用。计数增长才能确认命中。拉回近景后计数保留并停止增长。`backend_status=-2` 表示当前图形接口不满足要求。
+
+如遇闪烁、错层或颜色异常，先关闭「远景网格合并」并完整重启。生物动画问题还可单独关闭「动画合批」。请停用旧的本地 R1、R2 预览版，避免重复加载。
+
+- **移动与传送**　实体离开父对象时，局部坐标与世界坐标可能不同。`Transform:SetPosition` 和 `Physics:Teleport` 现按世界坐标判断移动距离。可能引起休眠或唤醒回调时交给游戏处理，目标坐标和碰撞精度不变。
+- **实体移除**　即使逻辑帧还没推进，`Entity:Retire` 在快速调用和交回游戏前都会核对实体 GUID，避免旧引用误操作其他实体。带过滤列表的组件后更新会跳过已失效的实体。
+
+[本版验证数据](results/verification.json) · [上一版验证数据](results/verification-1.5.2.json)
 
 ## 1.5.2 启动兼容性
 
@@ -48,8 +69,8 @@ Windows 10 x64、i7-12700F，1920 × 1080 的后台窗口连接本机离线地�
 
 1. 按前置说明安装并启用 LuaJIT2，备份存档，退出游戏。把旧版 `FrameLabClient` 移出 `mods`，勿与独立 StarveJIT 或旧加载器同用。
 2. 选择工坊订阅或将运行包解压至游戏 `mods`。手动安装时确认 `mods/FrameLabClient/modinfo.lua`、`plugin.json` 和 `FrameLabClient.dll` 同层。在「客户端模组」中启用并完整重启。
-3. 进世界后在本地控制台执行 `c_framelab()`。确认 `client=1`、`v=1.5.2 mod=1`、`VM=1 jit=true`。间隔约 10 秒再执行，查看绘制、收包、查询计数和进程内存。`c_framelab_sample(10)` 可采集 10 秒更新间隔。
+3. 进世界后在本地控制台执行 `c_framelab()`。确认 `client=1`、`v=1.5.3 mod=1`、`VM=1 jit=true`。间隔约 10 秒再执行，查看绘制、收包、查询计数和进程内存。`c_framelab_sample(10)` 可采集 10 秒更新间隔。
 
 [构建](BUILD.txt) · [来源和许可](localmod/NOTICE.txt)
 
-运行包 SHA-256 为 `49164e84edfad5a896927333d29ed3d7e8bcf822933ea2c390d0f0b9767144ff`。客户端 DLL 为 `6dbeaf98db10cba1d0fb2d0483bf30cc3c2d0addac832969af038dc8f5507237`。
+运行包 SHA-256 为 `f219a18097249036ba1090de410c9ade151a742206d1fc0b682acfe1fc2997c8`。客户端 DLL 为 `190ce18e4fe32ae8b148704d5b7af8f8f89d6757dc80428fbfdfbb948c653ee4`。

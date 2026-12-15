@@ -1,74 +1,47 @@
 {
+  "version": "1.4.3",
   "system": {
-    "os": "Windows 10 Pro x64, 19045",
-    "cpu": "Intel Core i7-12700F",
-    "logical": 20,
+    "os": "Windows x64",
+    "game": "DST 765779",
     "vm": "DontStarveLuaJIT2 3.6.1 ordinary",
-    "game": "DST x64 765779",
-    "source_date": "2026-12-15",
-    "vm_file_sha256": "02b0e173c623950fc4d54fc5575d3d70adf8c41e31b438d3279ddc3047cca046"
+    "source_date": "2026-12-16"
   },
   "release": {
-    "zip": "FrameLab-WorldMod-765779-v1.4.2.zip",
-    "zip_sha256": "685a46e3ca7f478b92144147994aa777fab3261672068f3d3754604a1a6e39a4",
-    "dll_sha256": "8f05b38179aacd7c590bb4a735351a540948f2c458587d0a484af3ba235d2b92"
+    "zip": "FrameLab-WorldMod-765779-v1.4.3.zip",
+    "zip_sha256": "942148d86ed208fc38fcb67fb6614b39caae2fa4a3beae2ec3956846267bee5d",
+    "dll_sha256": "33fcba7381ebbf625e4080fa9fbdd71dcda61df9885f4078b2938738b94c3a34"
   },
-  "scope": "Windows x64 isolated offline run with staged Workshop payload and ordinary LuaJIT2. Digests identify test inputs and release artifacts only.",
-  "tests": {
-    "kernel_preflight_checks": 513241,
-    "failed": 0,
-    "tag_matrix_cases": 1572480,
-    "tag_matrix_mismatches": 0,
-    "physics_assertions": 98,
-    "packet_assertions": 981,
-    "stability_checks": 47,
-    "signature_regression": {
-      "sites": 107,
-      "one_bit_changes_rejected": 1023,
-      "bytes_tested": 1023,
-      "inert_image_unchanged": true,
-      "non_code_change_accepted": true,
-      "disabled_feature_change_accepted": true,
-      "unreadable_page_rejected": true,
-      "missing_method_table_rejected": true
-    },
-    "world": {
-      "connected": true,
-      "local_offline": true,
-      "role_separation": true,
-      "sites": 107,
-      "physics_mode": 0,
-      "guid_errors": 0,
-      "skipped": 0,
-      "exit_code": 0,
-      "duplicate_tag_cases": 16,
-      "distance_cases": 100,
-      "query_mismatches": 0
-    },
-    "behavior_comparisons_per_mode": 56400,
-    "behavior_modes": 2,
-    "official_executables": {
-      "same_pe_sections": 7,
-      "distinct_files": true,
-      "bundled": {
-        "version": "1.4.2",
-        "state": 1,
-        "sites": 107
-      },
-      "dedicated_server": {
-        "previous_version": "1.4.1",
-        "previous_start": -53,
-        "version": "1.4.2",
-        "state": 1,
-        "sites": 107,
-        "world_loaded": true,
-        "jit": true,
-        "script_cache": true
-      }
-    }
+  "regression": {
+    "kernel_preflight_checks": 513330,
+    "kernel_failed": 0,
+    "stability124_subset": 89,
+    "findentities_cases": 1572480,
+    "findentities_differences": 0,
+    "follower_physics_assertions": 98,
+    "network_tests": 10,
+    "network_assertions": 981,
+    "brain_comparisons_per_mode": 56400,
+    "lua_modes": [
+      "jit",
+      "interpreter"
+    ]
   },
-  "limits": [
-    "DST 765779, LuaJIT2 3.6.1 ordinary, local Windows x64 only",
-    "No conclusion for untested builds, remote multiplayer, long sessions or arbitrary mod combinations. No performance comparison in this release."
-  ]
+  "live": {
+    "paired": {
+      "checks": 25,
+      "client_exit": 0,
+      "server_exit": 0,
+      "client_sites": 121,
+      "server_sites": 107,
+      "mode": "isolated staged Workshop IDs with existing subscription metadata, mesh_option=0"
+    },
+    "standalone": {
+      "checks": 17,
+      "server_exit": 0
+    },
+    "camera_sessions_completed": [
+      "vulkan",
+      "d3d11"
+    ]
+  }
 }

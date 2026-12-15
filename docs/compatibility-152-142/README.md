@@ -31,4 +31,4 @@
 - 若仍显示 `-52` 或 `-53`，先完全退出进程，确认工坊已更新、本地没有重复的旧版目录。新日志会区分接口、物理步进、方法表和部分关键补丁点。
 - 地址、代码和内部布局都可能随更新变化。特征码通过不能证明任意新版本的行为都兼容。上述结果只覆盖本机实测组合，未涵盖跨机多人、长期存档或任意其他原生模组。
 
-[客户端测试记录](../../client/results/verification.json) · [服务端测试记录](../../server/results/verification.json) · [上个版本的查询对照](../findentities-151-141/README.md)
+[客户端测试记录](../../client/results/verification-1.5.2.json) · [服务端测试记录](../../server/results/verification-1.4.2.json) · [上个版本的查询对照](../findentities-151-141/README.md)

@@ -3,6 +3,7 @@
 #include "../src/framelab.c"
 #include "upstream.inc"
 #include "stability117.inc"
+#include "stability124.inc"
 #include "spatial130.inc"
 #include "order130.inc"
 #include "treepairs140.inc"
@@ -347,6 +348,7 @@ int wmain(int argc,wchar_t **argv) {
     test_treepairs();
     test_groups_140();
     test_stability117();
+    test_stability124();
     test_options();
     test_physics_modes();
     test_pace();

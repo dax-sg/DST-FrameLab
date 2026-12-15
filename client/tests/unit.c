@@ -3,11 +3,14 @@
 #include "../src/framelab.c"
 #include "upstream.inc"
 #include "stability117.inc"
+#include "stability124.inc"
 #include "spatial130.inc"
 #include "render130.inc"
 #include "tag_string.inc"
 #include "order130.inc"
 #include "animation140.inc"
+#include "scenery.inc"
+#include "mesh.inc"
 
 static void test_options(void) {
     wchar_t folder[MAX_PATH],file[MAX_PATH];
@@ -255,6 +258,7 @@ static int file_check(const wchar_t *path,int client) {
         CHECK(fl_plan_all(flags)==1 && fl_count>65,"default signature plan");
         FlChange sites[256];
         int count=fl_count,attempts=0;
+        CHECK(count==121 && fl_scene_pose==1,"optional pose plan present");
         memcpy(sites,fl_plan,sizeof(sites));
         fl_drop_plan();
         g_srv_log=NULL;
@@ -263,8 +267,11 @@ static int file_check(const wchar_t *path,int client) {
                 uint8_t *at=sites[j].address+off;
                 *at^=1;
                 int result=fl_plan_all(flags);
-                if (result>=0) fprintf(stderr,"Accepted changed site %d byte %zu\n",j,off);
-                CHECK(result<0,"modified site rejected");
+                if(j>=count-2){
+                    CHECK(result==1 && fl_count==count-2 && !fl_scene_pose,"optional pose conflict preserved base path");
+                }else{
+                    CHECK(result<0,"modified base site rejected");
+                }
                 fl_drop_plan();
                 *at^=1;
                 CHECK(!fl_count && !g_srv_island && g_fastanim_tls_idx==TLS_OUT_OF_INDEXES &&
@@ -380,10 +387,13 @@ int wmain(int argc,wchar_t **argv) {
     fl_upstream_tests();
     test_index_130();
     test_render130();
+    fl_test_pose();
+    mx_offline_tests();
     test_tag_string();
     test_order130();
     test_batch_files();
     test_stability117();
+    test_stability124();
     test_client_memory();
     test_options();
     test_physics_modes();

@@ -34,6 +34,10 @@ try {
     & $matrix
     if ($LASTEXITCODE -ne 0) {throw 'FindEntities matrix failed'}
     if ($LuaJIT) {
+        & $LuaJIT tests/mesh_controller.lua
+        if ($LASTEXITCODE -ne 0) {throw "Mesh controller tests failed"}
+        & $LuaJIT -joff tests/mesh_controller.lua
+        if ($LASTEXITCODE -ne 0) {throw "Mesh interpreted tests failed"}
         & $LuaJIT tests/controller.lua
         if ($LASTEXITCODE -ne 0) {throw 'Lua controller tests failed'}
         & $LuaJIT -joff tests/controller.lua

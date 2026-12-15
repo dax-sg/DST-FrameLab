@@ -1,7 +1,7 @@
-FrameLab 房主及专服 1.4.2 · Windows x64 · DST 765779
+FrameLab 房主及专服 1.4.3 · Windows x64 · DST 765779
 
 运行包可直接解压到 mods。以下命令只适用于源码复核和打包。
-在仓库的 server 目录或解压后的 FrameLab-Mods-1.4.2 目录用 PowerShell 7 运行。
+在仓库的 server 目录或解压后的 FrameLab-Mods-1.4.3 目录用 PowerShell 7 运行。
 实测使用 Zig 0.14.1、Python 3.13.9、PowerShell 7.7.0。打包脚本只使用 Python 标准库。
 
 $zig = (Get-Command zig.exe -ErrorAction Stop).Source

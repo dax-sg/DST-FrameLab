@@ -1,4 +1,26 @@
 static double fl_query(int32_t key) {
+    if(key>=740 && key<=749){
+        switch(key){
+            case 749: return (fl_client && fl_render_fast && (fl_flags&FL_UNIFORM)?1:0) + 2*fl_scene_pose;
+            case 740:
+                __atomic_store_n(&mx_enabled,0,__ATOMIC_RELEASE);
+                __atomic_add_fetch(&mx_epoch,1,__ATOMIC_RELEASE);
+                return 0;
+            case 741:
+                __atomic_store_n(&mx_enabled,0,__ATOMIC_RELEASE);
+                return 0;
+            case 742:
+                if(!fl_client||!fl_scene_pose||!fl_render_fast||fl_state!=1)return 0;
+                __atomic_store_n(&mx_enabled,1,__ATOMIC_RELEASE);
+                return 1;
+            case 743:return __atomic_load_n(&mx_enabled,__ATOMIC_ACQUIRE);
+            case 744:return __atomic_load_n(&mx_state_code,__ATOMIC_RELAXED);
+            case 745:return (double)__atomic_load_n(&mx_stats[16],__ATOMIC_RELAXED);
+            case 746:return (double)__atomic_load_n(&mx_stats[17],__ATOMIC_RELAXED);
+            case 747:return (double)__atomic_load_n(&mx_stats[22],__ATOMIC_RELAXED);
+            case 748:return (double)__atomic_load_n(&mx_stats[27],__ATOMIC_RELAXED);
+        }
+    }
     switch(key) {
         case 0: return fl_state;
         case 1: return fl_now()*fl_ms_per_count;
