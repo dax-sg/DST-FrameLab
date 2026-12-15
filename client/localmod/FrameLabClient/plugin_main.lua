@@ -32,10 +32,27 @@ if not pkg or G.type(pkg.loadlib)~="function" then return skip("当前 LuaJIT2 �
 local entry, reason = pkg.loadlib(root.."/FrameLabClient.dll", "luaopen_framelab_dst_765779")
 if G.type(entry)~="function" then return skip(reason or "缺少模组 DLL") end
 local q = entry(ctx.is_client)
-if G.type(q)~="function" then return skip("版本或启动检查未通过，代码 "..G.tostring(q)) end
+if G.type(q)~="function" then
+    local reasons={
+        [-1]="游戏映射范围不可读", [-5]="优化配置不兼容", [-8]="不支持当前多线程物理模式",
+        [-9]="Lua 方法表布局不兼容", [-10]="物理步进特征码或虚表不匹配",
+        [-14]="物理形状补丁点不匹配", [-17]="物理同步补丁点不匹配",
+        [-19]="逻辑帧更新补丁点不匹配", [-26]="空间查询补丁点不匹配",
+        [-28]="Lua 调用入口不匹配", [-29]="Lua 直调特征码不匹配",
+        [-30]="脚本加载或解压入口不匹配", [-41]="着色器或动画上传入口不匹配",
+        [-73]="服务端碰撞树调用点不匹配", [-18]="提交前补丁点发生变化或写入失败",
+        [-37]="无法读取系统时钟", [-42]="缺少 Lua 事件接口", [-43]="注册 Lua 事件失败",
+        [-44]="缺少 LuaJIT2 VM 接口", [-51]="已有其他 Lua 状态在使用本模组",
+        [-54]="缺少 LuaJIT2 服务接口", [-55]="检测到重复的 FrameLab 插件",
+        [-56]="缺少 Lua 事件订阅接口", [-57]="无法保留模组 DLL",
+        [-58]="引擎初始化失败", [-59]="客户端与服务端模组不匹配", [-60]="绑定 Lua VM 失败",
+    }
+    local why = reasons[q] or (G.type(q)=="number" and "补丁特征码或安装条件不匹配" or "LuaJIT2 接口或 VM 布局不兼容")
+    return skip(why..(q and "，代码 "..G.tostring(q) or ""))
+end
 local jit_status=require("jit").status
 local fmt = G.string.format
-print(fmt("[FrameLab] build=765779 state=%d client=%d runtime=%d jit=%s features=%d sites=%d physics_mode=%d v=1.5.1 mod=1",
+print(fmt("[FrameLab] profile=765779 state=%d client=%d runtime=%d jit=%s features=%d sites=%d physics_mode=%d v=1.5.2 mod=1",
     q(0),q(16),q(36),G.tostring(jit_status()),q(14),q(15),q(58)))
 if q(0) ~= 1 then return end
 G.print(fmt("[FrameLab] heap_request=%d",q(91)))
@@ -61,7 +78,7 @@ if q(60)==1 then
     if G.type(AddPlayerPostInit)=="function" then AddPlayerPostInit(set_cache) end
 end
 
--- Client animation builds, indexed by the digest mask in animation_files.inc.
+-- Client animation builds, indexed by the resource mask in animation_files.inc.
 -- Opt into the stock renderer at registration only. No new assets, frame
 -- callbacks, engine-wide mode changes, or persistent edits to prefab tables.
 local batches={mode=0,registered=0,files=0,skipped=0}
@@ -192,7 +209,7 @@ local function report()
     else
         print("[FrameLab] 开始记录客户端计数。过几秒再执行 c_framelab() 查看变化。")
     end
-    print(fmt("[FrameLab] client=1 VM=%d jit=%s tag_index=%d trace_cache=%s mode=%d methods=%.0f/%.0f GUID_errors=%.0f v=1.5.1 mod=1",
+    print(fmt("[FrameLab] client=1 VM=%d jit=%s tag_index=%d trace_cache=%s mode=%d methods=%.0f/%.0f GUID_errors=%.0f v=1.5.2 mod=1",
         s[36],G.tostring(s.jit),s[61],G.tostring(s.trace_cache),s[58],s[59],s[42],s[47]))
     print(fmt("[FrameLab] batch_mode=%d builds=%d registrations=%d fallback=%d",
         s.batch_mode,s.batch_files,s.batch_registered,s.batch_skipped))

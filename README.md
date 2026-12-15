@@ -6,24 +6,36 @@
 
 | 使用场景 | Steam 创意工坊 | GitHub 运行包 |
 | --- | --- | --- |
-| 加入别人的房间，改善自己电脑上的画面和响应 | [客户端 1.5.1](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180) | [客户端 ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.1-s1.4.1/FrameLab-ClientMod-765779-v1.5.1.zip) |
-| 自己开房或运行 Windows 专服，改善世界模拟 | [服务端 1.4.1](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184) | [服务端 ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.1-s1.4.1/FrameLab-WorldMod-765779-v1.4.1.zip) |
-| 同一台电脑开房并游玩 | 可分别订阅上面两项 | [双端合包 ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.1-s1.4.1/FrameLab-Win64-765779-World1.4.1-Client1.5.1.zip) |
+| 加入别人的房间，改善自己电脑上的画面和响应 | [客户端 1.5.2](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180) | [客户端 ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.2-s1.4.2/FrameLab-ClientMod-765779-v1.5.2.zip) |
+| 自己开房或运行 Windows 专服，改善世界模拟 | [服务端 1.4.2](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184) | [服务端 ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.2-s1.4.2/FrameLab-WorldMod-765779-v1.4.2.zip) |
+| 同一台电脑开房并游玩 | 可分别订阅上面两项 | [双端合包 ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.2-s1.4.2/FrameLab-Win64-765779-World1.4.2-Client1.5.2.zip) |
 
-[安装与检查](#安装与检查) · [客户端优化](#客户端优化) · [服务端优化](#服务端优化) · [共用优化](#两端共用的优化与兼容修复) · [上版逐轮数据](docs/workshop-20261215/README.md) · [发布说明](https://github.com/dax-sg/DST-FrameLab/releases/tag/win64-765779-c1.5.1-s1.4.1) · [SHA-256 清单](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.1-s1.4.1/SHA256SUMS.txt) · [构建](BUILD.md) · [来源与许可](NOTICE.md)
+[安装与检查](#安装与检查) · [客户端优化](#客户端优化) · [服务端优化](#服务端优化) · [共用优化](#两端共用的优化与兼容修复) · [历史性能数据](docs/workshop-20261215/README.md) · [发布说明](https://github.com/dax-sg/DST-FrameLab/releases/tag/win64-765779-c1.5.2-s1.4.2) · [SHA-256 清单](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.2-s1.4.2/SHA256SUMS.txt) · [构建](BUILD.md) · [来源与许可](NOTICE.md)
 
-## 本次修复
+## 1.5.2 / 1.4.2 修复启动错误 `-53`
+
+**更新后完全退出客户端和专服，再启动。** 原工坊编号和 LuaJIT2 加载方式不变。手动安装时请移出同端旧目录，无需替换游戏 EXE 或向 `bin64` 添加文件。
+
+旧版按整个文件的 SHA-256 判断能否启动。两份官方 Win64 专服即使代码相同，也可能因为数字签名数据不同而被拦下。现在按实际使用的补丁点和接口判断兼容性。
+
+- **游戏和前置**　不再比对 EXE、Winmm、Injector、核心插件或 Lua VM 的整文件哈希，也不限定 EXE 文件名、PE 时间戳、入口地址或映像总大小。仍需能提供正确接口和内存布局的 LuaJIT2。
+- **游戏更新后**　在现有地址表上检查所启用功能需要的指令特征码、调用目标、虚表和方法表。全部通过才提交。地址移动或必要条件改变时会停用并打印原因，仍可能需要适配新版本。
+- **脚本与动画**　取消资源包哈希限制。脚本缓存按 ZIP 结构和实际条目读取，遇到覆盖文件或不支持的条目时交回游戏。客户端按动画、着色器条目和资源路径选择合批范围。
+
+本机 Win64 实测中，原来返回 `-53` 的独立专服成功启用 107 个补丁点。客户端正常启动、与快速加载共用、测试副本改名三种情况均启用 119 个补丁点。默认物理精度、子步和补帧策略保持不变。
+
+[实测、特征码测试和日志说明](docs/compatibility-152-142/README.md) · [客户端记录](client/results/verification.json) · [服务端记录](server/results/verification.json)
+
+## 保留的查询修复
 
 | 受影响版本 | 过去可能遇到的情况 | 新版处理 |
 | --- | --- | --- |
 | 客户端 1.5.0、服务端 1.4.0 | 两个条件都要求同一标签时，`FindEntities` 可能漏掉本来符合条件的实体 | 1.5.1 和 1.4.1 允许同一标签满足重复条件，仍会检查所有不同的必需标签 |
 | 服务端 1.4.0 | 多个目标并列最近时，`FindEntity` 有时会选中与原版不同的那一个 | 1.4.1 对相同或极接近的距离使用游戏的排序结果。客户端已具备这一处理 |
 
-**更新后需要完整重启。** 工坊订阅编号不变。手动安装请先移出同端旧目录。两项修复均未调整物理精度、子步上限或补帧策略。
+[1.5.1 / 1.4.1 逐例对照](docs/findentities-151-141/README.md)
 
-[本版回归结果与逐例对照](docs/findentities-151-141/README.md) · [客户端验证数据](client/results/verification.json) · [服务端验证数据](server/results/verification.json)
-
-## 上一版工坊性能实测（客户端 1.5.0、服务端 1.4.0）
+## 历史工坊性能实测（客户端 1.5.0、服务端 1.4.0）
 
 2026 年 12 月 15 日，Windows 10 x64、i7-12700F、Windows 默认调度。使用从 Steam 下载的两份工坊模组，图形客户端连接本机离线地面专服并进入世界。**只启用客户端、只启用服务端和双端同时启用**均通过加载检查。下表取每组逐轮中位数。
 
@@ -52,11 +64,11 @@
 
 ## 客户端优化
 
-[FrameLab Client 1.5.1](client/README.md) 只作用于本机。房主和其他玩家无需跟装。远端服务器的物理、补帧和 TPS 由服务端决定。
+[FrameLab Client 1.5.2](client/README.md) 只作用于本机。房主和其他玩家无需跟装。远端服务器的物理、补帧和 TPS 由服务端决定。
 
 | 场景 | 具体处理 |
 | --- | --- |
-| 生物同屏 | 对通过校验的原版外观尝试动画合批，减少同一生物各图层重复设置参数的次数。不同实体仍分开绘制。复用动画与外观索引，按当前帧元素数精简骨骼数据上传。 |
+| 生物同屏 | 对资源路径和归档条目符合要求的外观尝试动画合批，减少同一生物各图层重复设置参数的次数。不同实体仍分开绘制。复用动画与外观索引，按当前帧元素数精简骨骼数据上传。 |
 | 着色器与泛光 | 缓存参数位置，比较矩阵内容，跳过重复颜色设置。用 SSE2 加速矩阵和投影边界计算，按范围重叠情况裁剪泛光，保留原画质、分辨率和镜头范围。 |
 | 查找附近对象 | 为空间网格建立标签摘要，提前排除没有目标的格子。复用短标签校验和有效位置数据，距离非常接近时交回游戏确定结果顺序。 |
 | 进入密集基地 | 涉及实体创建的收包处理默认按 **5 ms** 预算分摊，按原顺序继续取包，分批唤醒物理对象。单个大包仍可能超时，部分物体可能稍晚出现。 |
@@ -75,7 +87,7 @@
 
 ## 服务端优化
 
-[FrameLab 1.4.1](server/README.md) 在运行世界的房主或专服进程中加载。玩家无需跟装，独立专服无需客户端版。
+[FrameLab 1.4.2](server/README.md) 在运行世界的房主或专服进程中加载。玩家无需跟装，独立专服无需客户端版。
 
 | 环节 | 具体处理 |
 | --- | --- |
@@ -116,7 +128,7 @@
 
 - **Lua 与引擎调用**　优化 33 类调用入口，为 250 个方法建立直调映射，另有 9 个代理入口。覆盖实体创建、标签、动画、地图坐标、寻路查询、碰撞掩码和多返回值等操作。命中数量取决于场景与参数。
 - **实体更新与数据同步**　跳过空闲组件池，精简 `Update`、`WallUpdate`、`PostUpdate` 列表和小集合处理，按 GUID 二分查找实体。复用网络位流，跳过未变化的复制数据和重复字符串赋值。
-- **查询与脚本加载**　优化 `FindEntities` 和已注册的范围查询，确定无匹配时可提前返回空表。为校验通过的原版 `scripts.zip` 建立索引，复用解压器和字符串哈希。模组脚本和单独替换的文件仍走原加载器。
+- **查询与脚本加载**　优化 `FindEntities` 和已注册的范围查询，确定无匹配时可提前返回空表。为结构可读的 `scripts.zip` 建立索引，复用解压器和字符串哈希。模组脚本和单独替换的文件仍走原加载器。
 - **编译缓存**　进世界后尝试将 LuaJIT 编译轨迹与机器码上限调至 16,384 条和 32 MiB，减少反复编译。此设置会影响同一 Lua 环境中的其他模组，可能增加内存占用。`TraceCache=0` 可保留宿主设置。
 - **兼容修复**　适配 StarveJIT 1.1.6 和 1.1.7 的部分修复，涉及解除跟随、实体移除、平台上的移动与传送、父子绑定、物理唤醒、作祟动画、旋转和五种朝向模式。遇到不支持的参数、层级或回调时沿用原方法。
 
@@ -153,8 +165,8 @@ ServerModSetup("3856217184")
 
 | 控制台 | 加载标志 | 重点读数 |
 | --- | --- | --- |
-| 客户端本地 | `client=1`、`v=1.5.1 mod=1` | `builds`、`trimmed`、`bloom_culled`、`packets` 和进程内存。用 `c_framelab_sample(10)` 记录 10 秒更新间隔。 |
-| 服务端分片 | 启动日志 `client=0`，控制台 `v=1.4.1 mod=1` | `TPS`、`Bullet_ms/tick`、`skipped`、`deferred_ms`、`lost_ms`、`tree_walks`、`queries` 和 `status`。 |
+| 客户端本地 | `client=1`、`v=1.5.2 mod=1` | `builds`、`trimmed`、`bloom_culled`、`packets` 和进程内存。用 `c_framelab_sample(10)` 记录 10 秒更新间隔。 |
+| 服务端分片 | 启动日志 `client=0`，控制台 `v=1.4.2 mod=1` | `TPS`、`Bullet_ms/tick`、`skipped`、`deferred_ms`、`lost_ms`、`tree_walks`、`queries` 和 `status`。 |
 
 FrameLab 本身无需运行安装脚本、替换 `bin64` 文件或改动 LuaJIT2 工坊目录。切换来源时将同一端旧版移出 `mods`，勿与旧加载器或独立 StarveJIT 同用。更改设置、停用或升级后须完整重启，回主菜单不能卸载 DLL。
 

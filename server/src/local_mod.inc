@@ -27,12 +27,10 @@ DS_PLUGIN_EXPORT int luaopen_framelab_dst_765779(lua_State *L) {
     } else if (vm==2) {
         if (!fl_arena_entry(-2,NULL,L,0)) return 0;
     } else return 0;
-    int client=lua_toboolean(L,1);
+    if (lua_type(L,1)!=LUA_TBOOLEAN || lua_toboolean(L,1)) return fl_mod_error(L,-59);
+    const int client=0;
     if (fl_owner && fl_owner!=L) return fl_mod_error(L,-51);
     if (!fl_started) {
-        if (!fl_host_module(L"Winmm.dll","46f5bce12fc857996cc118888a01e09be51d4b8effa510808a84c93e393e5a4b"))
-            return fl_mod_error(L,-52);
-        if (fl_known_game(client)!=1) return fl_mod_error(L,-53);
         HMODULE inj=GetModuleHandleW(L"Injector.dll");
         FlModService lookup=inj?(FlModService)(void *)GetProcAddress(inj,"ds_host_lookup_service_typed"):NULL;
         if (!lookup) return fl_mod_error(L,-54);

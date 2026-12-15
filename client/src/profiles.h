@@ -8,9 +8,7 @@
 **
 ** Unifies all Phases 1-4 C++ engine optimization RVAs for BOTH:
 **   - dontstarve_dedicated_server_nullrenderer_x64.exe
-**       TimeDateStamp 0x6b0f53a4, SizeOfImage 0x006d4000, EntryPoint 0x0043a0ac
 **   - dontstarve_steam_x64.exe (client & single-process client-as-host / DSA)
-**       TimeDateStamp 0x6b0f537a, SizeOfImage 0x00773000, EntryPoint 0x004acb7c
 **
 ** All 230 per-method Luna<T>::RegType* RVAs are replaced by the 33
 ** NULL-terminated RegType[] table bases (18 proxy + 15 net_* classes)
@@ -176,6 +174,7 @@ typedef struct SjWin64Rvas_Bullet {
   uintptr_t uf_sort_islands;
   uintptr_t integ_transforms;
   uintptr_t proceed_to_tr;
+  uintptr_t set_mass_props;
   uintptr_t update_inertia;
   uintptr_t update_act_state;
   uintptr_t disable_deact_b;
@@ -423,9 +422,7 @@ typedef struct SjWin64Rvas_Rm3 {
 } SjWin64Rvas_Rm3;
 
 typedef struct SjWin64EngineRvas {
-  uint32_t            timestamp;
-  uint32_t            size_of_image;
-  uintptr_t           entry_point;
+  uint32_t            access_end; /* exclusive end of the last page used by the profile */
   int                 is_client;
   uintptr_t           island_anchor;
   uintptr_t           g_netmgr;
@@ -445,9 +442,7 @@ typedef struct SjWin64EngineRvas {
 } SjWin64EngineRvas;
 
 static const SjWin64EngineRvas g_sj_win64_rvas_srv_765779 = {
-  0x6b0f53a4u,
-  0x006d4000u,
-  0x43a0acUL,
+  0x5f7000u, /* includes g_overlapping */
   0,
   0x220000UL,
   0x564400UL,
@@ -533,6 +528,7 @@ static const SjWin64EngineRvas g_sj_win64_rvas_srv_765779 = {
     0x3c1b00UL, /* uf_sort_islands */
     0x376740UL, /* integ_transforms */
     0x375390UL, /* proceed_to_tr */
+    0x3739a0UL, /* set_mass_props */
     0x374720UL, /* update_inertia */
     0x376500UL, /* update_act_state */
     0x5f64b4UL, /* disable_deact_b */
@@ -813,9 +809,7 @@ static const SjWin64EngineRvas g_sj_win64_rvas_srv_765779 = {
 };
 
 static const SjWin64EngineRvas g_sj_win64_rvas_cli_765779 = {
-  0x6b0f537au,
-  0x00773000u,
-  0x4acb7cUL,
+  0x68d000u, /* includes g_overlapping */
   1,
   0x280000UL,
   0x5faaf0UL,
@@ -901,6 +895,7 @@ static const SjWin64EngineRvas g_sj_win64_rvas_cli_765779 = {
     0x4297d0UL, /* uf_sort_islands */
     0x3de4d0UL, /* integ_transforms */
     0x3dd130UL, /* proceed_to_tr */
+    0x3db740UL, /* set_mass_props */
     0x3dc4c0UL, /* update_inertia */
     0x3de260UL, /* update_act_state */
     0x68c514UL, /* disable_deact_b */
@@ -1200,16 +1195,6 @@ static inline uintptr_t sj_win64_find_luna_reg_rva(uintptr_t exe_base,
       return entry_rva;
   }
   return 0;
-}
-
-static inline const SjWin64EngineRvas *sj_dst_win64_rvas_for_timestamp(
-    uint32_t timestamp, int is_client)
-{
-  if (!is_client && timestamp == g_sj_win64_rvas_srv_765779.timestamp)
-    return &g_sj_win64_rvas_srv_765779;
-  if (is_client && timestamp == g_sj_win64_rvas_cli_765779.timestamp)
-    return &g_sj_win64_rvas_cli_765779;
-  return NULL;
 }
 
 #endif /* SJ_DST_WIN64_RVAS_H */

@@ -6333,7 +6333,7 @@ SJ_SRV_API int sj_srv_zip_parse(SjWinZipIndex *idx, const uint8_t *buf, size_t s
   cd_off   = sj_rd32le(buf + pos + 16);
   if (nentries == 0xffffU || cd_size == 0xffffffffU || cd_off == 0xffffffffU)
     return 0;
-  if ((uint64_t)cd_off + (uint64_t)cd_size > sz)
+  if (sj_rd16le(buf + pos + 8) != nentries || (uint64_t)cd_off + cd_size > pos)
     return 0;
 
   cap = 64U;
@@ -6347,6 +6347,7 @@ SJ_SRV_API int sj_srv_zip_parse(SjWinZipIndex *idx, const uint8_t *buf, size_t s
     return 0;
   idx->base = buf;
   idx->size = sz;
+  idx->data_end = cd_off;
   idx->cap  = cap;
   idx->mask = mask = cap - 1;
 
@@ -6373,16 +6374,32 @@ SJ_SRV_API int sj_srv_zip_parse(SjWinZipIndex *idx, const uint8_t *buf, size_t s
       sj_srv_zip_free(idx);
       return 0;
     }
-    if (nlen > 0 && csz != 0xffffffffU && usz != 0xffffffffU && lhoff != 0xffffffffU) {
+    /* Do not cache ambiguous entries, encryption, other disks or ZIP64. */
+    if (!nlen || csz == 0xffffffffU || usz == 0xffffffffU || lhoff >= cd_off ||
+        (sj_rd16le(buf + cur + 8) & ~0x080eU) || sj_rd16le(buf + cur + 34) ||
+        memchr(buf + cur + 46, 0, nlen)) {
+      sj_srv_zip_free(idx);
+      return 0;
+    }
+    {
       h = sj_zip_path_hash((const char *)(buf + cur + 46), nlen);
       slot = h & mask;
-      while (idx->slots[slot].hash != 0)
+      while (idx->slots[slot].hash != 0) {
+        const SjWinZipEntry *old = &idx->slots[slot];
+        if (old->hash == h &&
+            sj_zip_path_eq((const char *)(buf + old->name_off), old->name_len,
+                           (const char *)(buf + cur + 46), nlen)) {
+          sj_srv_zip_free(idx);
+          return 0;
+        }
         slot = (slot + 1) & mask;
+      }
       idx->slots[slot].hash          = h;
       idx->slots[slot].local_hdr_off = lhoff;
       idx->slots[slot].comp_size     = csz;
       idx->slots[slot].uncomp_size   = usz;
       idx->slots[slot].method        = method;
+      idx->slots[slot].flags         = sj_rd16le(buf + cur + 8);
       idx->slots[slot].name_len      = nlen;
       idx->slots[slot].name_off      = (uint32_t)(cur + 46);
       idx->count++;
@@ -6430,7 +6447,17 @@ SJ_SRV_API int sj_srv_zip_get_data_slice(const SjWinZipIndex *idx,
   nlen = sj_rd16le(idx->base + lh + 26);
   elen = sj_rd16le(idx->base + lh + 28);
   data_off = lh + 30 + nlen + elen;
-  if (data_off + ent->comp_size > idx->size)
+  /* A central directory record alone cannot authorize a local read. */
+  if (data_off + ent->comp_size > idx->data_end || nlen != ent->name_len ||
+      (ent->method != 0 && ent->method != 8) ||
+      (ent->method == 0 && ent->uncomp_size != ent->comp_size) ||
+      sj_rd16le(idx->base + lh + 8) != ent->method ||
+      sj_rd16le(idx->base + lh + 6) != ent->flags ||
+      memcmp(idx->base + lh + 30, idx->base + ent->name_off, nlen))
+    return 0;
+  if (!(sj_rd16le(idx->base + lh + 6) & 8u) &&
+      (sj_rd32le(idx->base + lh + 18) != ent->comp_size ||
+       sj_rd32le(idx->base + lh + 22) != ent->uncomp_size))
     return 0;
   *out_ptr = idx->base + data_off;
   *out_comp_size = ent->comp_size;
@@ -6480,11 +6507,7 @@ static int sj_srv_zip_try_open_scripts(void)
                             NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
     if (hf == INVALID_HANDLE_VALUE)
       continue;
-    wchar_t matched[2048];
-    DWORD pathlen=GetFinalPathNameByHandleW(hf,matched,2048,FILE_NAME_NORMALIZED);
-    if (!pathlen || pathlen>=2048 ||
-        fl_hash_file(matched,"c29a5b6965c713665eaee2fd24cc18a1c499ae5569a3d93fe4b71dec062f07ba")!=1 ||
-        !GetFileSizeEx(hf, &fsz) || fsz.QuadPart < 22 || fsz.QuadPart > (256LL << 20)) {
+    if (!GetFileSizeEx(hf, &fsz) || fsz.QuadPart < 22 || fsz.QuadPart > (256LL << 20)) {
       CloseHandle(hf);
       continue;
     }
@@ -6560,12 +6583,13 @@ static int sj_srv_kleiloadlua_hook(lua_State *L)
     size_t lua_len = 0;
     int ok = 0;
 
-    if (ent && sj_srv_zip_get_data_slice(&g_srv_scripts_zip, ent, &comp_ptr, &comp_sz)) {
+    if (ent && ent->uncomp_size <= (32U << 20) &&
+        sj_srv_zip_get_data_slice(&g_srv_scripts_zip, ent, &comp_ptr, &comp_sz)) {
       if (ent->method == 0 && comp_sz == ent->uncomp_size) {
         lua_buf = (const char *)comp_ptr;
         lua_len = ent->uncomp_size;
         ok = 1;
-      } else if (ent->method == 8 && g_srv_zlib_verified && ent->uncomp_size <= (32U << 20)) {
+      } else if (ent->method == 8 && g_srv_zlib_verified) {
         size_t need = (size_t)ent->uncomp_size + 1U;
         if (need > g_srv_inflate_cap) {
           size_t new_cap = g_srv_inflate_cap ? g_srv_inflate_cap : 65536U;
@@ -9492,23 +9516,12 @@ static int sj_srv_install_opt19_phys_setshape_fast(void)
     0x48, 0x8b, 0x4b, 0x78,                   /* mov rcx, [rbx+0x78] */
     0x4c, 0x8d, 0x44, 0x24, 0x20,             /* lea r8, [rsp+0x20] */
     0x0f, 0x28, 0xcf,                         /* movaps xmm1, xmm7 */
-    0xe8, 0x00, 0x00, 0x00, 0x00,             /* call btRigidBody::setMassProps (masked) */
+    0xe8, 0x00, 0x00, 0x00, 0x00,             /* call btRigidBody::setMassProps (computed) */
     0x48, 0x8b, 0x4b, 0x78,                   /* mov rcx, [rbx+0x78] */
     0xe8, 0x00, 0x00, 0x00, 0x00              /* call btRigidBody::updateInertiaTensor (computed) */
   };
-  static const uint8_t mask_dup[39] = {
-    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-    0xff, 0xff, 0xff,
-    0xff, 0xff, 0xff,
-    0xff, 0xff, 0xff, 0xff,
-    0xff, 0xff, 0xff, 0xff, 0xff,
-    0xff, 0xff, 0xff,
-    0xff, 0x00, 0x00, 0x00, 0x00,
-    0xff, 0xff, 0xff, 0xff,
-    0xff, 0xff, 0xff, 0xff, 0xff
-  };
   uint8_t exp_dup[39];
-  int32_t rel_upd_iner;
+  int32_t rel_mass, rel_upd_iner;
   static const uint8_t patch_dup[39] = {
     0x48, 0x8b, 0x4b, 0x78,                   /* mov rcx, [rbx+0x78] */
     0x8b, 0x81, 0xe8, 0x00, 0x00, 0x00,       /* mov eax, [rcx+0xe8] */
@@ -9524,12 +9537,16 @@ static int sj_srv_install_opt19_phys_setshape_fast(void)
   uintptr_t orig = 0;
   int n = 0;
 
+  /* Both rel32 destinations matter when replacing the entire sequence. */
   memcpy(exp_dup, exp_dup_tmpl, sizeof(exp_dup));
+  rel_mass = (int32_t)((intptr_t)g_srv_rvas->bullet.set_mass_props -
+                       (intptr_t)(g_srv_rvas->bullet.phys_setshape_dup + 30));
+  memcpy(exp_dup + 26, &rel_mass, 4);
   rel_upd_iner = (int32_t)((intptr_t)g_srv_rvas->bullet.update_inertia -
                            (intptr_t)(g_srv_rvas->bullet.phys_setshape_dup + 39));
   memcpy(exp_dup + 35, &rel_upd_iner, 4);
 
-  if (sj_srv_patch_bytes_masked(g_srv_rvas->bullet.phys_setshape_dup, exp_dup, mask_dup,
+  if (sj_srv_patch_bytes(g_srv_rvas->bullet.phys_setshape_dup, exp_dup,
                                 sizeof(exp_dup), 0, patch_dup, sizeof(patch_dup),
                                 "cPhysics::SetShape_dup"))
     n++;

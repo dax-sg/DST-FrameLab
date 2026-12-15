@@ -84,6 +84,7 @@ typedef struct SjWinZipEntry {
   uint32_t comp_size;
   uint32_t uncomp_size;
   uint16_t method;
+  uint16_t flags;
   uint16_t name_len;
   uint32_t name_off;
 } SjWinZipEntry;
@@ -91,6 +92,7 @@ typedef struct SjWinZipEntry {
 typedef struct SjWinZipIndex {
   const uint8_t *base;
   size_t         size;
+  size_t         data_end;
   SjWinZipEntry *slots;
   uint32_t       cap;
   uint32_t       mask;

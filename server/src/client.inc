@@ -2220,7 +2220,6 @@ static draw_anim_frame_fn    g_orig_draw_anim_frame = NULL;
 
 static SjUniformValCache  g_uc_val_cache;
 static SjUniformSlotCache g_uc_slot_cache;
-static DWORD              g_fastanim_tls_idx = TLS_OUT_OF_INDEXES;
 
 static inline int sj_get_fastanim_bone_count(void)
 {
@@ -2558,12 +2557,11 @@ static int sj_install_opt8_uniform_cache(int *out_bones_trim)
   }
   g_orig_apply_uniforms = (apply_uniforms_fn)o_apply;
 
-  /* Patch derived shader vtable sharing cShader::ApplyUniforms (0x53f9f0). */
-  if (sj_srv_verify_vtable_slot(0x53f9f0UL, 0, 0x387610UL, "cShader::ApplyUniforms_vt2")) {
-    sj_srv_patch_vtable_slot(0x53f9f0UL, 0, 0x387610UL,
-                             (uintptr_t)sj_apply_uniforms_hook, &o_apply2,
-                             "cShader::ApplyUniforms_vt2");
-  }
+  /* Both shader tables share the uniform cache. Require the complete pair. */
+  if (!sj_srv_patch_vtable_slot(0x53f9f0UL, 0, 0x387610UL,
+                                (uintptr_t)sj_apply_uniforms_hook, &o_apply2,
+                                "cShader::ApplyUniforms_vt2"))
+    return 0;
 
   /* Opt 8B: DrawAnimFrame prologue detour to trim fastanim_bones vec4 upload. */
   if (sj_srv_verify_bytes(0x0f30e0UL, sig_draw_anim, sizeof(sig_draw_anim), "DrawAnimFrame")) {

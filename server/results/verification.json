@@ -9,125 +9,66 @@
     "vm_file_sha256": "02b0e173c623950fc4d54fc5575d3d70adf8c41e31b438d3279ddc3047cca046"
   },
   "release": {
-    "zip": "FrameLab-WorldMod-765779-v1.4.1.zip",
-    "zip_sha256": "eb8e6dac980d4e28967f7b6a53be2de1d07fa904cc367536c08a4f809144face",
-    "dll_sha256": "6810b008c389be44fd2a165eb6dc8de4cdb9d3457f0a51ca036dae6f7e2c61ff"
+    "zip": "FrameLab-WorldMod-765779-v1.4.2.zip",
+    "zip_sha256": "685a46e3ca7f478b92144147994aa777fab3261672068f3d3754604a1a6e39a4",
+    "dll_sha256": "8f05b38179aacd7c590bb4a735351a540948f2c458587d0a484af3ba235d2b92"
   },
+  "scope": "Windows x64 isolated offline run with staged Workshop payload and ordinary LuaJIT2. Digests identify test inputs and release artifacts only.",
   "tests": {
-    "kernel_preflight_checks": 511164,
+    "kernel_preflight_checks": 513241,
     "failed": 0,
-    "scalar_queries_in_kernel": 10000,
-    "tag_matrix": {
-      "cases": 1572480,
-      "duplicates": 1497600,
-      "unique": 74880,
-      "mismatches": 0,
-      "false_positives": 0
+    "tag_matrix_cases": 1572480,
+    "tag_matrix_mismatches": 0,
+    "physics_assertions": 98,
+    "packet_assertions": 981,
+    "stability_checks": 47,
+    "signature_regression": {
+      "sites": 107,
+      "one_bit_changes_rejected": 1023,
+      "bytes_tested": 1023,
+      "inert_image_unchanged": true,
+      "non_code_change_accepted": true,
+      "disabled_feature_change_accepted": true,
+      "unreadable_page_rejected": true,
+      "missing_method_table_rejected": true
     },
-    "follower_physics_assertions": 98,
-    "network_assertions": 981,
-    "behavior_jit_on_off": [
-      56400,
-      56400
-    ],
-    "broadphase_pairs": 295722
-  },
-  "game": {
-    "scope": "Local Win64 offline test, staged Workshop payloads. No remote multiplayer.",
-    "version": "1.4.1",
-    "workshop_id": "3856217184",
-    "findentities": {
-      "tag_cases": 16,
-      "unexpected_matches": 0,
-      "order_cases": 100,
-      "query_order_differences": 0,
-      "findentity_selection_differences": 0,
-      "api_agreement": true,
-      "duplicate.lua_sha256": "c75eff1bc5b935c1472188073d2ff339f46075c183cbd69ed59f3c2ff98d48cc",
-      "ties.lua_sha256": "ac66ff70729839edef59d3ec111cebb4030c73acd2fb881dc2cc32e56fab735d"
+    "world": {
+      "connected": true,
+      "local_offline": true,
+      "role_separation": true,
+      "sites": 107,
+      "physics_mode": 0,
+      "guid_errors": 0,
+      "skipped": 0,
+      "exit_code": 0,
+      "duplicate_tag_cases": 16,
+      "distance_cases": 100,
+      "query_mismatches": 0
     },
-    "same_machine_graphics_and_dedicated": {
-      "client": "1.5.1",
-      "server": "1.4.1",
-      "normal_client_modindex": true,
-      "player_and_hud": true,
-      "follow_teleport": true,
-      "active_jit": true,
-      "exit_codes": [
-        0,
-        0
-      ]
-    },
-    "edge": {
-      "cases": 34,
-      "different_order": 0,
-      "different_first": 0,
-      "invalid": 0,
-      "membership": 0,
-      "guid_error": 0
-    },
-    "spatial": {
-      "calls": 200,
-      "compared": 75720,
-      "removed": 55,
-      "mismatch": 0,
-      "order": 0,
-      "guid_miss": 0
-    },
-    "synchronization": {
-      "sync_checks": 2748,
-      "sync_failures": 0,
-      "invalid_motion": 0,
-      "ticks": 60,
-      "steps": 120,
-      "skipped": 0
-    },
-    "dynamic_tags_and_stalls": {
-      "result_checks": 1026,
-      "result_mismatches": 0,
-      "stable_missed": 0,
-      "dynamic_misses": 0,
-      "stall_ms_1": 95.014200001955,
-      "stall_ms_2": 95.0231000036,
-      "stall_ms_3": 95.027099996805,
-      "burst": 0,
-      "backlog_ms": 0,
-      "lost_ms": 0,
-      "skips": 0,
-      "guid_errors": 0
-    },
-    "shards": {
-      "master_online_during_caves_restart": true,
-      "restored_flint_in_chest": 11,
-      "manual_shard_transfer_tested": false,
-      "process_exit_codes": [
-        0,
-        0,
-        0
-      ]
-    },
-    "spiders_one_run": {
-      "players": 0,
-      "count": 1000,
-      "start_active": 1000,
-      "start_awake": 1000,
-      "total_ticks": 1200,
-      "total_tps": 30,
-      "total_qpc_tps": 29.998052601422,
-      "total_step_requests": 2400,
-      "total_substeps": 2400,
-      "total_skips": 0,
-      "total_phys_ms_per_tick": 10.2869215,
-      "total_bursts": 0,
-      "total_lost_ms": 0,
-      "total_errors": 0,
-      "mode": 0,
-      "positions_changed_by_interval": [
-        996,
-        1000,
-        1000,
-        1000
-      ]
+    "behavior_comparisons_per_mode": 56400,
+    "behavior_modes": 2,
+    "official_executables": {
+      "same_pe_sections": 7,
+      "distinct_files": true,
+      "bundled": {
+        "version": "1.4.2",
+        "state": 1,
+        "sites": 107
+      },
+      "dedicated_server": {
+        "previous_version": "1.4.1",
+        "previous_start": -53,
+        "version": "1.4.2",
+        "state": 1,
+        "sites": 107,
+        "world_loaded": true,
+        "jit": true,
+        "script_cache": true
+      }
     }
-  }
+  },
+  "limits": [
+    "DST 765779, LuaJIT2 3.6.1 ordinary, local Windows x64 only",
+    "No conclusion for untested builds, remote multiplayer, long sessions or arbitrary mod combinations. No performance comparison in this release."
+  ]
 }

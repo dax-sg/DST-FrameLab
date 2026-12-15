@@ -10,7 +10,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / "localmod"
 OUT = ROOT / "release"
-VERSION = "1.5.1"
+VERSION = "1.5.2"
 BUILD = "765779"
 NAME = "FrameLabClient"
 DLL = "FrameLabClient.dll"
@@ -36,7 +36,7 @@ def compile_native(zig):
     subprocess.run([zig, "cc", "-std=c11", "-DFL_LOCAL_MOD=1", "-O3",
                     "-fno-strict-aliasing", "-ffp-contract=off", "-Wall", "-Wextra",
                     "-Werror", "-fno-ident", "-shared", "-s", "-o", str(target),
-                    "framelab.c", "arena.c", "-lbcrypt"], cwd=ROOT / "src", check=True)
+                    "framelab.c", "arena.c"], cwd=ROOT / "src", check=True)
     shutil.copyfile(target, LOCAL / NAME / DLL)
 
 
@@ -83,7 +83,7 @@ def sources():
         "tests/live/clock.c", "tests/live/clock.lua", "tests/live/capture.c",
         "tests/live/make_pixel.py", "tests/live/groupfinal.lua", "tests/live/groupfinal.inc",
         "tests/live/groupx.lua", "tests/live/groupblend.lua", "tests/live/make_time.py",
-        "results/animation-assets.json", "results/verification.json", "results/verification-1.5.0.json",
+        "results/animation-assets.json", "results/verification.json", "results/verification-1.5.1.json", "results/verification-1.5.0.json",
         "localmod/NOTICE.txt", "localmod/FrameLabClient/plugin.json",
         "localmod/FrameLabClient/plugin_main.lua", "localmod/FrameLabClient/modinfo.lua",
         "localmod/FrameLabClient/modmain.lua",

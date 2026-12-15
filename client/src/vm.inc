@@ -1,5 +1,5 @@
 /* Only the Lua VM that owns the current v1 SDK call can enable fast paths.
- * Both the runtime's SHA-256 and live layout checks must match first. */
+ * Resolve the active VM API and confirm the live Lua layout first. */
 FL_GLOBAL lua_State *fl_owner;
 FL_GLOBAL DWORD fl_owner_thread;
 FL_GLOBAL uint64_t fl_relocated_thread,fl_other_l;
@@ -30,7 +30,7 @@ static int fl_reg_valid(int idx,uintptr_t address) {
     return begin && rva>=begin && rva<fl_reg_end[idx] && !((rva-begin)%sizeof(SjLunaReg));
 }
 static int fl_tables(void) {
-    const uintptr_t size=g_srv_rvas->size_of_image;
+    const uintptr_t size=g_srv_rvas->access_end;
     for (unsigned i=0;i<SJ_DST_WIN64_LUNA_NCLASSES;i++) {
         uintptr_t start=g_srv_rvas->luna[i].reg_table_rva;
         if (!start) continue;
@@ -39,9 +39,12 @@ static int fl_tables(void) {
             if (r>size-sizeof(SjLunaReg) || r-start>sizeof(SjLunaReg)*2048u) return 0;
             const SjLunaReg *entry=(const SjLunaReg*)(g_srv_base+r);
             const char *name=*(const char *const*)entry;
-            if (!name) break;
+            if (!name) {
+                if (r==start) return 0;
+                break;
+            }
             uintptr_t delta=(uintptr_t)name-g_srv_base;
-            if (delta>=size || !memchr(name,0,size-delta)) return 0;
+            if (delta>=size || !memchr(name,0,size-delta<256 ? size-delta : 256)) return 0;
         }
         fl_reg_end[i]=r;
     }
@@ -92,16 +95,11 @@ static int fl_active_vm(void) {
 static int fl_open_vm(void) {
     if (fl_host_vm()!=1+LJ_HASGCARENA) return -5;
 #if LJ_HASGCARENA
-    static const char hash[]="57308b663b04ec1699ae631207abb41d320c6e9e1ece007212c6c9bd60eed19a";
     HMODULE m=GetModuleHandleW(L"lua51DS_gengc.dll");
 #else
-    static const char hash[]="02b0e173c623950fc4d54fc5575d3d70adf8c41e31b438d3279ddc3047cca046";
     HMODULE m=GetModuleHandleW(L"lua51DS.dll");
 #endif
-    wchar_t path[2048];
     if (!m) return -1;
-    DWORD n=GetModuleFileNameW(m,path,2048);
-    if (!n || n>=2048 || fl_hash_file(path,hash)!=1) return -2;
     if (!fl_resolve_api(m)) return -3;
     return 1+LJ_HASGCARENA;
 }

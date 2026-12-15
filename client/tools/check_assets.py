@@ -1,6 +1,5 @@
 """Read-only verification of the 765779 animation allowlist against a local installation."""
 import argparse
-import hashlib
 import io
 import math
 import re
@@ -26,11 +25,10 @@ def need(ok, description):
 
 def check_assets():
     src = read(ROOT/"src/animation_files.inc")
-    manifest = re.findall(r'\{0x([0-9a-f]+)u, L"([^"]+)", "([0-9a-f]{64})"\}', src)
-    need(len(manifest) == 24, "asset count")
-    mask = {s: (int(bits, 16), digest) for bits, s, digest in manifest}
-    for bundle in ("scripts", "shaders"):
-        need(mask["databundles/"+bundle+".zip"][0] == 2047, "shared dependency")
+    manifest = re.findall(r'\{0x([0-9a-f]+)u, L"([^"]+)", ([A-Z_|]+)\}', src)
+    need(len(manifest) == 23, "asset count")
+    mask = {s: (int(bits, 16), set(kinds.split("|"))) for bits, s, kinds in manifest}
+    need(mask["databundles/shaders.zip"] == (2047, {"FL_SHADERS"}), "shared shaders")
     lua = read(ROOT/"localmod/FrameLabClient/plugin_main.lua")
     allow = [re.findall(r'"(anim/[^\"]+)\.zip"', x) for x in lua.splitlines()
              if x.strip().startswith('{"anim/')]
@@ -44,9 +42,12 @@ def check_assets():
         need(1 <= info["textures"] <= 2 and not info["oversize"] and 0 < info["maxe"] <= 32, "limits")
         need(not info["matherr"] and not info["empty"] and info["drawn"] > 0, "animation elements")
         need(all(-.249 < lo <= hi < 1.249 for lo, hi in info["uv"][:2]), "UV range")
-        for n, digest in ({build: info["sha"]} | info["sources"]).items():
+        for n in {build, *info["sources"]}:
             file = "anim/"+n+".zip"
-            need(mask[file][1] == digest, "asset digest")
+            if n == build:
+                need("FL_BUILD_FILE" in mask[file][1], "build member")
+            if n in info["sources"]:
+                need("FL_ANIM_FILE" in mask[file][1], "animation member")
             combined[file] |= 1 << i
     need(len(combined) == 22 and all(mask[k][0] == v for k, v in combined.items()), "asset mask")
     return assets
@@ -147,10 +148,15 @@ def main():
     args = parser.parse_args()
     checked = check_assets()
     folder = args.game.resolve(strict=True)/"data"
-    records = re.findall(r'L"([^"]+)", "([0-9a-f]{64})"', read(ROOT/"src/animation_files.inc"))
-    for name, expected in records:
-        with (folder/name).open("rb") as fp:
-            need(hashlib.file_digest(fp, "sha256").hexdigest() == expected, name+" changed")
+    records = re.findall(r'L"([^"]+)", ([A-Z_|]+)\}', read(ROOT/"src/animation_files.inc"))
+    members = {"FL_BUILD_FILE": ["build.bin"], "FL_ANIM_FILE": ["anim.bin"],
+               "FL_SHADERS": ["shaders/anim.ksh", "shaders/anim_skinned.ksh",
+                              "shaders/anim_bloom.ksh", "shaders/anim_bloom_skinned.ksh"]}
+    for name, kinds in records:
+        with zipfile.ZipFile(folder/name) as z:
+            for kind in kinds.split("|"):
+                for member in members[kind]:
+                    need(z.getinfo(member).file_size > 0, (name, member))
     count = sum(inspect(folder/"anim", build, item) for build, item in checked.items())
     print(len(records), "verified files,", len(checked), "builds,", count, "animation frame records")
 

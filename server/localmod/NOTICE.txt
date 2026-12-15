@@ -1,4 +1,9 @@
-FrameLab 1.4.1 · Windows x64 · DST 765779 · LuaJIT2 3.6.1 普通版
+FrameLab 1.4.2 · Windows x64 · 实测 DST 765779 · LuaJIT2 3.6.1 普通版
+
+1.4.2 修复文件哈希不同导致的启动错误 -53。请先启用支持本地模组的 LuaJIT2。
+启动时按当前进程的补丁特征码、方法表和 VM 接口判断兼容性。无需替换游戏文件。
+若更新后必要特征码或内存布局发生变化，整组补丁不会提交。请保留 [FrameLab] 日志和游戏版本号。
+看到 state=1 和 sites 大于 0 表示成功。profile=765779 表示所用的地址表，实际游戏版本见主菜单。
 
 解压到游戏目录的 mods 中。保留英文目录名 FrameLab。启用世界模组后完整重启地面和洞穴分片。
 不要与 StarveJIT、旧版 FrameLab 或旧加载器同时使用。无需 BAT 或更换 bin64 文件。
@@ -15,7 +20,7 @@ BehaviourStatus=0
 以上后三行分别关闭碰撞树遍历、标签分组和行为树状态保存优化。删除相应行可恢复默认。
 遇到更新或不兼容时退出游戏和专服，停用模组并移出目录。
 
-FrameLab for DontStarveLuaJIT2, Windows x64, game build 765779
+FrameLab for DontStarveLuaJIT2, Windows x64, tested on game build 765779
 This is an independent compatibility port. No affiliation with Klei, fesily,
 the LuaJIT project or the StarveJIT project is implied.
 
@@ -23,7 +28,7 @@ StarveJIT engine optimizations, tables and portions of the engine tests
 Copyright (c) 2026 f1sherb0y (StarveJIT contributors)
 https://github.com/f1sherb0y/StarveJIT/tree/6f3672ba80689bf317a1b156c2c976e070f6906d
 MIT, see licenses/StarveJIT.txt. The original Win64 modules have been modified.
-The port uses a single staged startup, different VM layout and hash handling,
+The port uses a single staged startup, live VM layout and signature checks,
 native C dispatch inside Luna, changes to the GC boundaries, ZIP file selection,
 client pacing integration and diagnostics. The Windows fixed-update limiter is
 a separate implementation inspired by the scheduling work in that project.
@@ -37,7 +42,7 @@ LuaJIT 2.1 by Mike Pall and contributors, fesily's DS header revision
 1b2613636ed0a90677e73ccc5b860414e0a38294. See licenses/LuaJIT.txt.
 Only the headers needed to build the readers are included. No VM is distributed.
 
-FrameLab 1.4.1 uses the LuaJIT2 entry of the enabled server mod.
+FrameLab 1.4.2 uses the LuaJIT2 entry of the enabled server mod.
 The Lua entry files and package layout are original integration code.
 The shipped package starts only in the server process. FrameLab adds a
 conservative spatial tag filter and server-side trace cache settings via
@@ -55,7 +60,7 @@ FollowSymbol arguments and verification, SetHaunted float, entity, platform
 and physics wake guards. FrameLab uses its own LuaJIT2 state checks and
 keeps SetParent on the guarded proxy. No StarveJIT VM or crash reporter.
 
-FrameLab 1.4.1 uses an independently adapted, order-preserving variant
+FrameLab 1.4.2 uses an independently adapted, order-preserving variant
 of Bullet's btDbvt tree-pair traversal. The reference traversal is from
 https://github.com/bulletphysics/bullet3/blob/3.25/src/BulletCollision/BroadphaseCollision/btDbvt.h
 Copyright (c) 2003-2007 Erwin Coumans, https://bulletphysics.org

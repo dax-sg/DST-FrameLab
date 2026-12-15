@@ -26,23 +26,25 @@ python .\build.py --zig "C:\Tools\zig\zig.exe"
 
 | 目录 | 构建结果 |
 | --- | --- |
-| `client/release/` | 客户端 1.5.1 运行包、单端源码包、`SHA256SUMS.txt` |
-| `server/release/` | 服务端 1.4.1 运行包、单端源码包、`SHA256SUMS.txt` |
+| `client/release/` | 客户端 1.5.2 运行包、单端源码包、`SHA256SUMS.txt` |
+| `server/release/` | 服务端 1.4.2 运行包、单端源码包、`SHA256SUMS.txt` |
 | `dist/` | 两端一起构建时生成的运行合包和 `SHA256SUMS.txt` |
 
 编译会在对应工程的 `build/` 和 `localmod/` 下写入 DLL。请用 `release/` 或 `dist/` 中的运行包安装，保留随包的声明与许可。只构建一端不会刷新已有合包。构建失败时，先检查错误信息，避免误用上次的输出。
 
 `--verify` 校验运行文件与本次基准的 SHA-256。编译器、压缩库、源文件或构建选项的变化都可能使摘要不同。自行修改代码时用 `python .\build.py` 重新打包，并按实际结果另行测试。单端源码包只包含对应工程，不包含仓库根目录文件。
 
+下面的 SHA-256 只用于发布包比对。模组启动时不读取这些摘要，也不要求游戏和前置文件与测试机逐字节相同。
+
 ## 发布基准
 
 | 文件 | SHA-256 |
 | --- | --- |
-| `FrameLabClient.dll` | `7bda0f695148bc48174ca35f031886fe4f6c6bb25335d744ef0f4431a77c1714` |
-| `FrameLabWorld.dll` | `6810b008c389be44fd2a165eb6dc8de4cdb9d3457f0a51ca036dae6f7e2c61ff` |
-| `FrameLab-ClientMod-765779-v1.5.1.zip` | `e941bfe13be6530339dd87bb49891b889978b8d134ec8ccd0ebc9414e868d881` |
-| `FrameLab-WorldMod-765779-v1.4.1.zip` | `eb8e6dac980d4e28967f7b6a53be2de1d07fa904cc367536c08a4f809144face` |
-| `FrameLab-Win64-765779-World1.4.1-Client1.5.1.zip` | `7045aa4bc2f6a4342b51b1ac3bb8be625decb94ec40211cc7bed4d3d6ce928fc` |
+| `FrameLabClient.dll` | `6dbeaf98db10cba1d0fb2d0483bf30cc3c2d0addac832969af038dc8f5507237` |
+| `FrameLabWorld.dll` | `8f05b38179aacd7c590bb4a735351a540948f2c458587d0a484af3ba235d2b92` |
+| `FrameLab-ClientMod-765779-v1.5.2.zip` | `49164e84edfad5a896927333d29ed3d7e8bcf822933ea2c390d0f0b9767144ff` |
+| `FrameLab-WorldMod-765779-v1.4.2.zip` | `685a46e3ca7f478b92144147994aa777fab3261672068f3d3754604a1a6e39a4` |
+| `FrameLab-Win64-765779-World1.4.2-Client1.5.2.zip` | `75660de8bda04c8ccfec3f031794e18d8bdba7faf917f7bf8378e182c249056e` |
 
 ## 可选复核
 
@@ -55,7 +57,7 @@ python -B .\server\tests\live\inputs140.py
 
 两端的 `test.ps1` 均包含 1,572,480 组标签匹配对照，覆盖重复必需标签、禁止标签、任选标签和两种索引设置。服务端也检查等距和近距离时的排序回退。游戏内验证方法见[客户端](client/tests/live/README.md)与[服务端](server/tests/live/README.md)。
 
-本地单元测试需要构建 765779 的客户端、专服和 `scripts.zip`。将下面的 `$steam` 指向实际 Steam 库的 `steamapps` 目录。工坊库不在同盘时，请单独调整 `$vm`。`-LuaRuntime` 使用普通版 3.6.1 的 `lua51DS.dll`。独立的 `luajit.exe` 用于客户端控制器测试。
+本地单元测试需要可信的 Win64 客户端、专服和 `scripts.zip`。将下面的 `$steam` 指向实际 Steam 库的 `steamapps` 目录。工坊库不在同盘时，请单独调整 `$vm`。实测为 DST 765779。`-LuaRuntime` 使用普通版 3.6.1 的 `lua51DS.dll`。独立的 `luajit.exe` 用于客户端控制器测试。
 
 ```powershell
 $steam = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Steam\steamapps'
@@ -67,6 +69,10 @@ python .\client\tools\check_assets.py "$game"
 ```
 
 这些检查不会启动游戏。省略 `-LuaRuntime` 会跳过实际运行库检查，省略 `-LuaJIT` 会跳过客户端 Lua 控制器检查。历史图形计时工具 `client/tests/live/capture.c` 只接受 `C:\FrameLabTests\one\` 下的隔离测试副本，不参与构建。`tests/live/` 中部分场景会改变世界或退出游戏，仅用于独立临时存档。
+
+### 启动兼容性回归
+
+测试按本地 PE 分节构造不可执行的内存副本，执行同一套补丁规划函数。依次对默认计划覆盖的每个字节翻转一位，检查规划失败、原图不变和临时资源释放。另测元数据变化、禁用功能及缺页情况。需要看到 `Compatibility regression`、两种角色的 `preflight=1` 和 `0 failed`。详细步骤见[回归记录](docs/compatibility-152-142/README.md)。
 
 ## 目录与版本管理
 

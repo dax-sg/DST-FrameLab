@@ -54,7 +54,7 @@ local function run(opt)
         check(handler==previous and probes==(opt.mask~=nil and 1 or 0),"disabled or incompatible")
         return
     end
-    check(handler~=previous and probes==1,"one digest request per context")
+    check(handler~=previous and probes==1,"one asset selection per context")
     local function asset(file,t,v) return {file="anim/"..file..".zip",type=t or "ANIM",param=v} end
     local a,b,c=asset("spider_build"),asset("spider_warrior_build"),asset("bee_build")
     local d,e,f=asset("spider_build","ATLAS"),asset("frog","ANIM",0),asset("modded")

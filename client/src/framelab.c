@@ -60,7 +60,6 @@ extern void lua_setfuncchunkname(lua_State*,int,const char*);
 #include "pairs.inc"
 #if !LJ_HASGCARENA
 #include "config.inc"
-#include "animation140.inc"
 #endif
 #include "meter.inc"
 #include "timing.inc"
@@ -93,6 +92,7 @@ int fl_gen_jit_flag(lua_State *L);
 #endif
 #endif
 #if !LJ_HASGCARENA
+#include "animation140.inc"
 #include "plan.inc"
 #include "query.inc"
 #include "entry.inc"

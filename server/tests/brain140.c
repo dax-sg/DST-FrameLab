@@ -1,4 +1,4 @@
-/* Use the pinned ordinary VM in a standalone unit process. */
+/* Use a trusted ordinary VM in a standalone unit process. */
 #define FL_UNIT 1
 #include "../src/framelab.c"
 static lua_State *(*lab_new)(void);
@@ -6,7 +6,6 @@ static void (*lab_close)(lua_State *);
 static void (*lab_libs)(lua_State *);
 static int (*lab_loadstring)(lua_State *,const char *);
 static int setup_vm(const wchar_t *path){
-  if (fl_hash_file(path,"02b0e173c623950fc4d54fc5575d3d70adf8c41e31b438d3279ddc3047cca046")!=1) return 0;
   HMODULE h=LoadLibraryExW(path,NULL,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
   if(!h || !fl_resolve_api(h)) return 0;
   lab_new=(void*)GetProcAddress(h,"luaL_newstate");

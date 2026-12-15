@@ -1,7 +1,12 @@
 /* Game main thread, at world bootstrap, before the first simulated step.
  * No published engine pointer refers to writable stub storage.
  */
+static DWORD g_fastanim_tls_idx = TLS_OUT_OF_INDEXES;
 static void fl_drop_plan(void) {
+    if (g_fastanim_tls_idx!=TLS_OUT_OF_INDEXES) {
+        TlsFree(g_fastanim_tls_idx);
+        g_fastanim_tls_idx=TLS_OUT_OF_INDEXES;
+    }
     if (g_srv_island) VirtualFree(g_srv_island,0,MEM_RELEASE);
     g_srv_island=NULL;
     g_srv_island_used=g_srv_island_cap=0;

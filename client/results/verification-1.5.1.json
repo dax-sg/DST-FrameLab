@@ -1,0 +1,80 @@
+{
+  "system": {
+    "os": "Windows 10 Pro x64, 19045",
+    "cpu": "Intel Core i7-12700F",
+    "logical": 20,
+    "vm": "DontStarveLuaJIT2 3.6.1 ordinary",
+    "game": "DST x64 765779",
+    "source_date": "2026-12-15",
+    "vm_file_sha256": "02b0e173c623950fc4d54fc5575d3d70adf8c41e31b438d3279ddc3047cca046"
+  },
+  "release": {
+    "zip": "FrameLab-ClientMod-765779-v1.5.1.zip",
+    "zip_sha256": "e941bfe13be6530339dd87bb49891b889978b8d134ec8ccd0ebc9414e868d881",
+    "dll_sha256": "7bda0f695148bc48174ca35f031886fe4f6c6bb25335d744ef0f4431a77c1714"
+  },
+  "tests": {
+    "kernel_preflight_checks": 624074,
+    "failed": 0,
+    "scalar_queries_in_kernel": 10000,
+    "tag_matrix": {
+      "cases": 1572480,
+      "duplicates": 1497600,
+      "unique": 74880,
+      "mismatches": 0,
+      "false_positives": 0
+    },
+    "follower_physics_assertions": 98,
+    "network_assertions": 981,
+    "controller_jit_on_off": [
+      442,
+      442
+    ],
+    "animation_files": 24,
+    "animation_builds": 11,
+    "animation_frame_records": 8860
+  },
+  "game": {
+    "scope": "Local Win64 offline test, staged Workshop payloads. No remote multiplayer.",
+    "version": "1.5.1",
+    "workshop_id": "3856217180",
+    "findentities": {
+      "tag_cases": 16,
+      "unexpected_matches": 0,
+      "order_cases": 100,
+      "query_order_differences": 0,
+      "findentity_selection_differences": 0,
+      "api_agreement": true,
+      "duplicate.lua_sha256": "c75eff1bc5b935c1472188073d2ff339f46075c183cbd69ed59f3c2ff98d48cc",
+      "ties.lua_sha256": "ac66ff70729839edef59d3ec111cebb4030c73acd2fb881dc2cc32e56fab735d"
+    },
+    "same_machine_graphics_and_dedicated": {
+      "client": "1.5.1",
+      "server": "1.4.1",
+      "normal_client_modindex": true,
+      "player_and_hud": true,
+      "follow_teleport": true,
+      "active_jit": true,
+      "exit_codes": [
+        0,
+        0
+      ]
+    },
+    "animation_scene": {
+      "local_entities": 440,
+      "resolution": [
+        1920,
+        1080
+      ],
+      "active_counters": [
+        "animation",
+        "queries",
+        "direct",
+        "packets",
+        "uniforms",
+        "trimmed"
+      ],
+      "memory_readout": true
+    }
+  }
+}

@@ -1,18 +1,24 @@
-# FrameLab Client 1.5.1
+# FrameLab Client 1.5.2
 
-Windows x64 · DST 765779 · [DontStarveLuaJIT2 3.6.1 普通版](https://steamcommunity.com/sharedfiles/filedetails/?id=3444078585)
+Windows x64 · 实测 DST 765779 · [DontStarveLuaJIT2 3.6.1 普通版](https://steamcommunity.com/sharedfiles/filedetails/?id=3444078585)
 
-[在 Steam 订阅客户端](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180) · [下载客户端运行包](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.1-s1.4.1/FrameLab-ClientMod-765779-v1.5.1.zip) · [查看上版工坊实测和 CSV](https://github.com/dax-sg/DST-FrameLab/tree/main/docs/workshop-20261215)
+[在 Steam 订阅客户端](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180) · [下载客户端运行包](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-765779-c1.5.2-s1.4.2/FrameLab-ClientMod-765779-v1.5.2.zip) · [查看历史工坊实测和 CSV](https://github.com/dax-sg/DST-FrameLab/tree/main/docs/workshop-20261215)
 
 加入其他玩家的房间也能单独使用。只影响本机，不改变远端服务器的物理、补帧和 TPS。自己开房还可搭配 [FrameLab 服务端](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184)。
 
-## 1.5.1 修复了什么
+## 1.5.2 启动兼容性
+
+启动不再绑定 EXE 或 LuaJIT2 各 DLL 的文件哈希。游戏更新后，按现有地址表检查已启用功能的指令特征码、虚表、方法表和运行时接口。必要条件不匹配时整组补丁不提交，日志会显示对应原因。地址或内部布局变化时仍可能需要新版。
+
+客户端普通启动、与快速加载 1.3.1 同开、改名测试副本均正常进入主菜单。脚本包不再控制动画合批，22 个动画包和 1 个着色器包按实际条目选择。资源被其他模组重定向时仍会回退。
+
+## 保留 1.5.1 的修复
 
 `FindEntities` 的必需标签列表中，同一标签可以出现多次。例如只带一个 `A` 标签的实体也能匹配 `{"A", "A"}`。旧版按条目总数过早排除了这个实体。
 
-客户端原有的等距排序处理继续保留。动画合批设置和内存分配器选项不变。远端房间的选目标修复需要房主更新到服务端 1.4.1。
+客户端原有的等距排序处理继续保留。动画合批设置和内存分配器选项不变。远端房间的选目标修复需要房主更新到服务端 1.4.1 或更高版本。
 
-[本版检查结果](results/verification.json) · [复现步骤](tests/live/README.md)
+[当前版本检查结果](results/verification.json) · [复现步骤](tests/live/README.md)
 
 ## 画面、查询和收包
 
@@ -42,8 +48,8 @@ Windows 10 x64、i7-12700F，1920 × 1080 的后台窗口连接本机离线地�
 
 1. 按前置说明安装并启用 LuaJIT2，备份存档，退出游戏。把旧版 `FrameLabClient` 移出 `mods`，勿与独立 StarveJIT 或旧加载器同用。
 2. 选择工坊订阅或将运行包解压至游戏 `mods`。手动安装时确认 `mods/FrameLabClient/modinfo.lua`、`plugin.json` 和 `FrameLabClient.dll` 同层。在「客户端模组」中启用并完整重启。
-3. 进世界后在本地控制台执行 `c_framelab()`。确认 `client=1`、`v=1.5.1 mod=1`、`VM=1 jit=true`。间隔约 10 秒再执行，查看绘制、收包、查询计数和进程内存。`c_framelab_sample(10)` 可采集 10 秒更新间隔。
+3. 进世界后在本地控制台执行 `c_framelab()`。确认 `client=1`、`v=1.5.2 mod=1`、`VM=1 jit=true`。间隔约 10 秒再执行，查看绘制、收包、查询计数和进程内存。`c_framelab_sample(10)` 可采集 10 秒更新间隔。
 
 [构建](BUILD.txt) · [来源和许可](localmod/NOTICE.txt)
 
-运行包 SHA-256 为 `e941bfe13be6530339dd87bb49891b889978b8d134ec8ccd0ebc9414e868d881`。客户端 DLL 为 `7bda0f695148bc48174ca35f031886fe4f6c6bb25335d744ef0f4431a77c1714`。
+运行包 SHA-256 为 `49164e84edfad5a896927333d29ed3d7e8bcf822933ea2c390d0f0b9767144ff`。客户端 DLL 为 `6dbeaf98db10cba1d0fb2d0483bf30cc3c2d0addac832969af038dc8f5507237`。

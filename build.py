@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / "dist"
 TARGETS = {"client": ("FrameLabClient", "FrameLabClient.dll"),
            "server": ("FrameLab", "FrameLabWorld.dll")}
-BUNDLE = "FrameLab-Win64-765779-World1.4.1-Client1.5.1.zip"
-BUNDLE_SHA = "7045aa4bc2f6a4342b51b1ac3bb8be625decb94ec40211cc7bed4d3d6ce928fc"
+BUNDLE = "FrameLab-Win64-765779-World1.4.2-Client1.5.2.zip"
+BUNDLE_SHA = "75660de8bda04c8ccfec3f031794e18d8bdba7faf917f7bf8378e182c249056e"
 
 
 def digest(data):

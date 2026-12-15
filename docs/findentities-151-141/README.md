@@ -2,7 +2,7 @@
 
 2026 年 12 月 15 日 · Windows 10 x64 · i7-12700F · DST 765779 · DontStarveLuaJIT2 3.6.1 普通版
 
-[返回首页](../../README.md) · [标签命中数](duplicates.csv) · [实际选中的目标及排序摘要](targets.csv) · [客户端记录](../../client/results/verification.json) · [服务端记录](../../server/results/verification.json)
+[返回首页](../../README.md) · [标签命中数](duplicates.csv) · [实际选中的目标及排序摘要](targets.csv) · [客户端记录](../../client/results/verification-1.5.1.json) · [服务端记录](../../server/results/verification-1.4.1.json)
 
 ## 两个问题修复前后
 

@@ -349,6 +349,35 @@ static void test_win32_zip_index(void)
   CHECK(sj_srv_zip_find(&idx, "scripts/nope.lua") == NULL, "missing entry returns NULL");
   sj_srv_zip_free(&idx);
 
+  /* A repack with a new ZIP comment and changed content still works. */
+  wr16le(zipbuf+off-2,1);
+  zipbuf[off]='x';
+  zipbuf[30+nlen+7]='7';
+  CHECK(sj_srv_zip_parse(&idx, zipbuf, off+1), "repacked ZIP");
+  e=sj_srv_zip_find(&idx,fname);
+  CHECK(e && sj_srv_zip_get_data_slice(&idx,e,&slice,&csz) && slice[7]=='7',"changed content is read");
+  zipbuf[30]^=1;
+  CHECK(!sj_srv_zip_get_data_slice(&idx,e,&slice,&csz),"reject wrong local name");
+  zipbuf[30]^=1;
+  zipbuf[8]=8;
+  CHECK(!sj_srv_zip_get_data_slice(&idx,e,&slice,&csz),"reject inconsistent method");
+  zipbuf[8]=0;
+  zipbuf[18]++;
+  CHECK(!sj_srv_zip_get_data_slice(&idx,e,&slice,&csz),"reject inconsistent compressed size");
+  zipbuf[18]--;
+  sj_srv_zip_free(&idx);
+  wr16le(zipbuf+off-2,0);
+  zipbuf[cd_off+8]=1;
+  CHECK(!sj_srv_zip_parse(&idx,zipbuf,off),"reject encryption");
+  zipbuf[cd_off+8]=0;
+  memmove(zipbuf+cd_off+2*cd_sz,zipbuf+cd_off+cd_sz,22);
+  memcpy(zipbuf+cd_off+cd_sz,zipbuf+cd_off,cd_sz);
+  zipbuf[cd_off+cd_sz+46]='S';
+  wr16le(zipbuf+off+cd_sz-14,2);
+  wr16le(zipbuf+off+cd_sz-12,2);
+  wr32le(zipbuf+off+cd_sz-10,(uint32_t)(2*cd_sz));
+  CHECK(!sj_srv_zip_parse(&idx,zipbuf,off+cd_sz),"reject duplicate normalized names");
+
   /* Corrupt/truncated rejection */
   CHECK(sj_srv_zip_parse(&idx, zipbuf, 10) == 0, "reject truncated ZIP");
 

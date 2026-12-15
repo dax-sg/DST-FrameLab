@@ -48,7 +48,7 @@ static uint8_t fl_update(void *sim,float dt,uint8_t mode) {
     return ok;
 }
 static int fl_prepare_timing(void) {
-    /* Only the two SHA-256-pinned DST 765779 builds. Both use the same layout.
+    /* The two Win64 profiles share a fixed-tick layout.
        Validate the fixed tick update, both accumulators and its tick counter. */
     /* Keep the original function entry.
        The sole call in Simulation::Update has the same register arguments on

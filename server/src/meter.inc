@@ -53,10 +53,24 @@ static int fl_step(void *world,float dt,int max_steps,float fixed_dt) {
     }
     return steps;
 }
-static int fl_prepare_meter(void) {
+/* This signature and its vtable slot are mandatory even in meter-only mode.
+ * Check them before reading the threaded-physics flag or walking Lua tables.
+ * The complete plan rechecks the same site before staging it. */
+static int fl_meter_signature(void) {
     const uint8_t sig[16]={0x48,0x89,0x5c,0x24,0x10,0x48,0x89,0x74,0x24,0x18,0x57,0x48,0x83,0xec,0x30,0x33};
+    return sj_srv_verify_bytes(g_srv_rvas->bullet.step_sim,sig,sizeof(sig),"Bullet::stepSimulation") &&
+           sj_srv_verify_vtable_slot(g_srv_rvas->bullet.ddw_vtable,0,g_srv_rvas->bullet.step_sim,
+                                     "Bullet::stepSimulation");
+}
+static int fl_known_game(int client) {
+    g_srv_base=(uintptr_t)GetModuleHandleW(NULL);
+    g_srv_rvas=client?&g_sj_win64_rvas_cli_765779:&g_sj_win64_rvas_srv_765779;
+    if (!fl_map_readable(g_srv_base,g_srv_rvas->access_end)) return -1;
+    return fl_meter_signature()?1:-10;
+}
+static int fl_prepare_meter(void) {
     uintptr_t old=0;
-    if (!sj_srv_verify_bytes(g_srv_rvas->bullet.step_sim,sig,sizeof(sig),"Bullet::stepSimulation") ||
+    if (!fl_meter_signature() ||
         !sj_srv_patch_vtable_slot(g_srv_rvas->bullet.ddw_vtable,0,g_srv_rvas->bullet.step_sim,
                                    (uintptr_t)fl_step,&old,"Bullet::stepSimulation")) return 0;
     fl_orig_step=(FlStep)old;

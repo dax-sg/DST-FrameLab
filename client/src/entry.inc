@@ -47,9 +47,9 @@ static int fl_activate_engine(int client,FlSubscribe subscribe,const char **deta
 #endif
     if (fl_state==1 && !fl_commit()) fl_state=-18;
     if (fl_state<0) fl_drop_plan();
-    fl_log("build=765779 client=%d state=%d features=%d sites=%d",fl_client,fl_state,fl_flags,fl_count);
+    fl_log("profile=765779 client=%d state=%d features=%d sites=%d",fl_client,fl_state,fl_flags,fl_count);
     /* The SDK may release failed starts. An inactive package keeps its tiny
-       status endpoint available, even when an unknown game build is refused. */
+       status endpoint available, even when a required signature has changed. */
     return DS_PLUGIN_STARTED;
 }
 #if defined(FL_LINKED)

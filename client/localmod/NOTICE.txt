@@ -1,4 +1,9 @@
-FrameLab 客户端 1.5.1  |  Windows x64  |  DST 765779  |  LuaJIT2 3.6.1
+FrameLab 客户端 1.5.2  |  Windows x64  |  实测 DST 765779  |  LuaJIT2 3.6.1
+
+1.5.2 修复文件哈希不同导致的启动错误 -53。请先启用支持本地模组的 LuaJIT2。
+启动时按当前进程的补丁特征码、方法表和 VM 接口判断兼容性。无需替换游戏文件。
+若更新后必要特征码或内存布局发生变化，整组补丁不会提交。请保留 [FrameLab] 日志和游戏版本号。
+看到 state=1 和 sites 大于 0 表示成功。profile=765779 表示所用的地址表，实际游戏版本见主菜单。
 
 1.5.1 修复 FindEntities 重复必需标签可能漏查的问题。保留等距时由游戏排序的处理。
 客户端单独启用。解压到 mods 后保留 FrameLabClient 文件夹。彻底重启游戏。
@@ -26,7 +31,7 @@ heap_request=1 表示本次启动请求已识别，临时值已移除。0 表示
 私有提交量和工作集是两种不同口径，Lua 堆包含在进程内，两者不能相加。
 此功能不强制清理工作集，不修改图像质量、分辨率、动画范围或宿主的垃圾回收策略。
 
-FrameLab for DontStarveLuaJIT2, Windows x64, game build 765779
+FrameLab for DontStarveLuaJIT2, Windows x64, tested on game build 765779
 This is an independent compatibility port. No affiliation with Klei, fesily,
 the LuaJIT project or the StarveJIT project is implied.
 
@@ -34,7 +39,7 @@ StarveJIT engine optimizations, tables and portions of the engine tests
 Copyright (c) 2026 f1sherb0y (StarveJIT contributors)
 https://github.com/f1sherb0y/StarveJIT/tree/6f3672ba80689bf317a1b156c2c976e070f6906d
 MIT, see licenses/StarveJIT.txt. The original Win64 modules have been modified.
-The port uses a single staged startup, different VM layout and hash handling,
+The port uses a single staged startup, live VM layout and signature checks,
 native C dispatch inside Luna, changes to the GC boundaries, ZIP file selection,
 client pacing integration and diagnostics. The Windows fixed-update limiter is
 a separate implementation inspired by the scheduling work in that project.
@@ -48,7 +53,7 @@ LuaJIT 2.1 by Mike Pall and contributors, fesily's DS header revision
 1b2613636ed0a90677e73ccc5b860414e0a38294. See licenses/LuaJIT.txt.
 Only the headers needed to build the readers are included. No VM is distributed.
 
-FrameLab 1.5.1 uses the LuaJIT2 entry of the enabled client mod.
+FrameLab 1.5.2 uses the LuaJIT2 entry of the enabled client mod.
 The Lua entry files and package layout are original integration code.
 The shipped package starts only in the graphical client process. FrameLab adds a
 conservative spatial tag filter, exact HasTag argument reuse, shader slot hints,
@@ -59,7 +64,7 @@ save files, workshop credentials or third-party Lua virtual machine are included
 Zig 0.14.1 toolchain, see licenses/Zig.txt.
 Updated Win64 Follower argument handling, wake checks, and packet pacing to StarveJIT v1.1.4.
 The wake checks use the current LuaJIT2 owner and dispatch the matching VM layout.
-New in 1.4.0: optional stock animation batching for digest-checked client builds.
+New in 1.4.0: optional stock animation batching for selected animation builds.
 FrameLab supplies no textures, animation files or shaders. The client can use
 the original rendering path by setting the animation option to Off and restarting.
 
