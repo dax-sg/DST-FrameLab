@@ -11,10 +11,12 @@ Use the client mod when joining other worlds. Use the server mod on the host or 
 | [Client 1.10.0](client/README.en.md) | Client Mods on your PC | RAM prefetch, fast joining and cave transfers, R1 / R2 / R3 rendering, packet pacing | [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180&l=english) |
 | [Server 1.8.0](server/README.en.md) | The host or each dedicated shard | Large save recovery, physics, spatial queries, AI and network sync | [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184&l=english) |
 
+**[Download for DST 768513](https://github.com/dax-sg/DST-FrameLab/releases/tag/win64-768513-c1.10.0-s1.8.0)**　[Client ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768513-c1.10.0-s1.8.0/FrameLab-ClientMod-768513-v1.10.0.zip) · [Server ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768513-c1.10.0-s1.8.0/FrameLab-WorldMod-768513-v1.8.0.zip) · [Both mods](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768513-c1.10.0-s1.8.0/FrameLab-Win64-768513-World1.8.0-Client1.10.0.zip) · [SHA-256](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768513-c1.10.0-s1.8.0/SHA256SUMS.txt)
+
 ## Install or update
 
 1. Install and enable the standard edition of **DontStarveLuaJIT2** wherever FrameLab will run. It loads an unsigned native DLL from each mod folder. Use trusted distributions and keep the whole folder together. Leave `bin64` alone.
-2. Existing subscribers can wait for Steam to finish updating. For manual builds, [compile this repository](BUILD.md) and copy `FrameLabClient` or `FrameLab` from `out/stage/mods` into the relevant `mods` directory. The source archive requires compilation. Check the game build and both version numbers before using any [older release](https://github.com/dax-sg/DST-FrameLab/releases).
+2. Existing subscribers can wait for Steam to finish updating. For manual installation, extract the appropriate runtime ZIP above into `mods`. Look for `FrameLabClient/modinfo.lua` or `FrameLab/modinfo.lua`. To build from the Source code archive, follow the [build guide](BUILD.md).
 3. Enable only one copy per role. Disable earlier standalone loaders, duplicate FrameLab packages and StarveJIT. Back up the world first, then enable the server mod on the surface and cave shards. Players can join without installing the server mod. See the [dedicated server example](server/README.en.md#windows-dedicated-server-setup).
 4. Keep your existing settings, then fully restart the game and affected shards. Returning to the menu may leave the previous DLL loaded. Locale codes `zh`, `zhr` and `zht` select Chinese. All other locales select English.
 

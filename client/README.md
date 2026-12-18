@@ -1,6 +1,6 @@
 # FrameLab 客户端 1.10.0
 
-[English](README.en.md) · [项目首页](../README.md) · [更新日志](../CHANGELOG.md) · [创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180&l=schinese)
+[English](README.en.md) · [项目首页](../README.md) · [更新日志](../CHANGELOG.md) · [创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180&l=schinese) · [下载运行包](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768513-c1.10.0-s1.8.0/FrameLab-ClientMod-768513-v1.10.0.zip)
 
 **作者**　大雄(山哥)
 

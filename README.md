@@ -11,10 +11,12 @@ FrameLab 有两个可以独立使用的模组。加入别人的世界，用客�
 | [客户端 1.10.0](client/README.md) | 本机「客户端模组」 | 纯内存预取、进服与下洞、R1 / R2 / R3 渲染、分帧收包 | [Steam 工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180&l=schinese) |
 | [服务端 1.8.0](server/README.md) | 房主或专服的每个分片 | 大型存档读取、碰撞与物理、空间查询、生物 AI、网络同步 | [Steam 工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184&l=schinese) |
 
+**[下载 DST 768513 运行包](https://github.com/dax-sg/DST-FrameLab/releases/tag/win64-768513-c1.10.0-s1.8.0)**　[客户端](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768513-c1.10.0-s1.8.0/FrameLab-ClientMod-768513-v1.10.0.zip) · [服务端](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768513-c1.10.0-s1.8.0/FrameLab-WorldMod-768513-v1.8.0.zip) · [双端合包](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768513-c1.10.0-s1.8.0/FrameLab-Win64-768513-World1.8.0-Client1.10.0.zip) · [SHA-256 校验清单](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768513-c1.10.0-s1.8.0/SHA256SUMS.txt)
+
 ## 安装与升级
 
 1. 在要运行 FrameLab 的进程安装并启用 **DontStarveLuaJIT2 普通版**。前置从模组目录加载未签名的原生 DLL。只使用可信来源，保留完整目录，无需将 FrameLab 的 DLL 复制到 `bin64`。
-2. 已订阅的玩家等待 Steam 更新即可。手动安装时请先[从源码编译](BUILD.md)，将 `out/stage/mods` 里的 `FrameLabClient` 或 `FrameLab` 复制到 `mods`。GitHub 的 Source code 需要编译。[历史发行包](https://github.com/dax-sg/DST-FrameLab/releases)请按游戏版本和双端版本号选择，765779 的包仅供旧版使用。
+2. 已订阅的玩家等待 Steam 更新即可。手动安装时，把上方对应的运行包解压到 `mods`，确认里面有 `FrameLabClient/modinfo.lua` 或 `FrameLab/modinfo.lua`。GitHub 的 Source code 是[需要编译的源码](BUILD.md)。
 3. 同一端只启用一份。停用同端旧版、独立旧加载 DLL 和 StarveJIT。服务端升级前备份世界，分别启用地面与洞穴。玩家无需安装服务端模组。详见[专服配置示例](server/README.md#windows-专服配置示例)。
 4. 旧配置键继续有效。完全退出游戏并重启对应分片。只回到主菜单可能沿用旧 DLL。`zh`、`zhr`、`zht` 使用中文介绍与选项，其余语言使用英文。
 
