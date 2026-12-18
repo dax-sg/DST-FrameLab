@@ -34,15 +34,19 @@ local function run(opt)
             if file==opt.shadow then return "other/"..file end
             if file==opt.missing then return nil end
             return file
-        end,package={loadlib=function() return function() return query end end}},{__index=_G})
+        end,package={loadlib=function(_,symbol)
+            if symbol=="luaopen_framelab_loading" then return function()return "fixture" end end
+            return function() return query end
+        end}},{__index=_G})
     local owner={modname="FrameLabClient",GetModConfigData=function(key,client)
+        if key:match("^Fast") or key=="CpuSplit" then return nil end
         check(key=="AnimationBatch" and client==true,"read only local setting")
         if opt.bad then error("no config") end
         return opt.mode
     end}
     if opt.unknown then owner.GetModConfigData=nil end
     local function plugin()
-        local fn=assert(loadfile(path))
+        local fn=dofile("tests/package_entry.lua")(path)
         setfenv(fn,setmetatable({GLOBAL=g,print=noop},{__index=_G}))
         fn({has_luajit=true,is_windows=true,is_client=not opt.server,mod_env=owner})
     end

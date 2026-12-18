@@ -11,7 +11,13 @@ typedef void *(*MxCurrent)(void);
 static MxCurrent mx_context_fn;
 static void *mx_context;
 static DWORD mx_tid;
-static unsigned mx_epoch,mx_last_epoch;
+static unsigned mx_epoch,mx_last_epoch,mx_active_program;
+/* Run only from the graphics thread with its original context current. */
+static void mx_on_present(void){
+    if(!mx_ready||mx_fullstop||!mx_used||mx_tid!=GetCurrentThreadId()||
+       !mx_context_fn||mx_context_fn()!=mx_context)return;
+    mx_reap(GetTickCount64());
+}
 static int mx_state_code;
 static MxCurrent mx_current_egl(void) {
     const wchar_t *names[]={L"ds_libEGL.dll",L"libEGL.dll"};
@@ -51,6 +57,7 @@ static int mx_session(void){
             }
             mg.DeleteProgram(mx_shader.program);
         }
+        __atomic_store_n(&mx_active_program,0,__ATOMIC_RELEASE);
         memset(&mx_shader,0,sizeof(mx_shader));
         memset(mx_geometries,0,sizeof(mx_geometries));
         mx_used=mx_bytes=0;
@@ -82,6 +89,7 @@ static int mx_emit(const MxBatch *b,uintptr_t build,uintptr_t world,uintptr_t pa
     if((unsigned)verb!=p||!buf||!tex||active!=0x84c0){MCNT(19);return 0;}
     if(!mx_shader.program){
         if(!mx_make_shader(p)){MCNT(20);mx_status(-5);mx_fullstop=1;return 0;}
+        __atomic_store_n(&mx_active_program,p,__ATOMIC_RELEASE);
     }
     if(mx_shader.original!=p){MCNT(21);return 0;}
     float m[MX_MAX][16];

@@ -1,4 +1,23 @@
 static double fl_query(int32_t key) {
+    if(key==949){r3_leave_world();return 0;}
+    if(key>=950&&key<1000)return r3_query(key);
+    if (key==930) return fl_compat;
+    if (key==932) return 11000;
+    /* Keep q(75) in DrawAnimFrame units for existing diagnostics. When the
+       tween or R3 owns that path, use forwarded AnimRender calls, after
+       culling and before layer expansion. Never count R3 submissions here. */
+    if (key==933) {
+        if ((fl_flags&FL_UNIFORM) && g_orig_draw_anim_frame &&
+            !r3_selected && !(fl_compat&(FL_COMPAT_TWEEN|FL_COMPAT_DRAW))) return 0;
+        return (fl_flags&FL_BLOOM) ? 1 : -1;
+    }
+    if (key==934) return r3_selected;
+    if (key==935) {
+        const uint64_t skipped=__atomic_load_n(&fl_bloom_skip,__ATOMIC_RELAXED);
+        const uint64_t renders=__atomic_load_n(&fl_bloom_draw,__ATOMIC_RELAXED);
+        return renders>skipped ? (double)(renders-skipped) : 0.;
+    }
+    if (key==931) return (double)fl_same_frame_packets;
     if(key>=740 && key<=749){
         switch(key){
             case 749: return (fl_client && fl_render_fast && (fl_flags&FL_UNIFORM)?1:0) + 2*fl_scene_pose;
@@ -10,6 +29,9 @@ static double fl_query(int32_t key) {
                 __atomic_store_n(&mx_enabled,0,__ATOMIC_RELEASE);
                 return 0;
             case 742:
+#if defined(FL_LOCAL_MOD) && !defined(FL_UNIT)
+                if(!mx_watching||r3_selected)return 0;
+#endif
                 if(!fl_client||!fl_scene_pose||!fl_render_fast||fl_state!=1)return 0;
                 __atomic_store_n(&mx_enabled,1,__ATOMIC_RELEASE);
                 return 1;

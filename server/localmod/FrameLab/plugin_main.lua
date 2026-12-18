@@ -1,24 +1,38 @@
--- Lua entry for the external mod API of DontStarveLuaJIT2 3.6.1.
+-- Lua entry for the external mod API of DontStarveLuaJIT2 3.7.0.
 -- Opens only the module bundled with the enabled owner. No files are installed.
 local ctx = ...
 local G = GLOBAL
 local function skip(why)
-    G.print("[FrameLab] 本地模组未启动，" .. G.tostring(why))
+    G.print("[FrameLab] 模组未启动，" .. G.tostring(why))
 end
 if not ctx or not ctx.has_luajit or not ctx.is_windows then return skip("需要 Windows x64 和 LuaJIT2") end
 if ctx.is_client ~= false then return end
 if G.rawget(G,"WORLDGEN_MAIN") ~= nil then return end
-if G.rawget(G,"FrameLabSnapshot") or G.rawget(G,"c_framelab") then return skip("检测到已运行的 FrameLab") end
+if G.rawget(G,"FrameLabSnapshot") or G.rawget(G,"c_framelab") then return skip("检测到已运行的 FrameLab，已跳过重复加载") end
 local owner = ctx.mod_env
-local folder = owner and G.rawget(owner, "modname")
+local folder = G.type(owner) == "table" and G.rawget(owner, "modname")
 if G.type(folder) ~= "string" or not folder:match("^[%w_%-]+$") then return skip("请保留英文模组文件夹名") end
 local root
 local workshop_id = folder:match("^workshop%-(%d+)$")
-if workshop_id then
+if folder:lower():match("^workshop%-") then
+    -- DST's MODROOT can be a virtual ../mods/workshop-* path. Only the
+    -- host knows the active Steam library or the server's -ugc_directory.
+    if not workshop_id or #workshop_id > 20 or workshop_id:sub(1,1)=="0" then
+        return skip("无效的创意工坊编号")
+    end
     local host = ctx.injector
     local getter = host and host.DS_LUAJIT_get_workshop_dir
-    local workshop = G.type(getter)=="function" and getter()
-    if G.type(workshop)=="string" and #workshop>0 then root=workshop:gsub("[/\\]+$","") .. "/" .. workshop_id end
+    if G.type(getter) == "function" then
+        local ok, path = G.pcall(getter)
+        if ok and G.type(path) == "string" then
+            path = path:gsub("\\","/"):gsub("/+$","")
+            local tail = path:match("^%a:/(.+)$")
+            if tail and not tail:find('[%c:*?"<>|]') and not path:find("//",1,true)
+                and not (path.."/"):find("[%. ]/") then
+                root = path.."/"..workshop_id
+            end
+        end
+    end
 else
     local cwd = G.rawget(G,"CWD")
     if G.type(cwd)=="string" then
@@ -29,127 +43,101 @@ end
 if not root then return skip("无法识别当前模组目录") end
 local pkg = G.rawget(G,"package")
 if not pkg or G.type(pkg.loadlib)~="function" then return skip("当前 LuaJIT2 未提供 package.loadlib") end
-local entry, reason = pkg.loadlib(root.."/FrameLabWorld.dll", "luaopen_framelab_dst_765779")
-if G.type(entry)~="function" then return skip(reason or "缺少模组 DLL") end
-local q = entry(ctx.is_client)
-if G.type(q)~="function" then
-    local reasons={
-        [-1]="游戏映射范围不可读", [-5]="优化配置不兼容", [-8]="不支持当前多线程物理模式",
-        [-9]="Lua 方法表布局不兼容", [-10]="物理步进特征码或虚表不匹配",
-        [-14]="物理形状补丁点不匹配", [-17]="物理同步补丁点不匹配",
-        [-19]="逻辑帧更新补丁点不匹配", [-26]="空间查询补丁点不匹配",
-        [-28]="Lua 调用入口不匹配", [-29]="Lua 直调特征码不匹配",
-        [-30]="脚本加载或解压入口不匹配", [-41]="着色器或动画上传入口不匹配",
-        [-73]="服务端碰撞树调用点不匹配", [-18]="提交前补丁点发生变化或写入失败",
-        [-37]="无法读取系统时钟", [-42]="缺少 Lua 事件接口", [-43]="注册 Lua 事件失败",
-        [-44]="缺少 LuaJIT2 VM 接口", [-51]="已有其他 Lua 状态在使用本模组",
-        [-54]="缺少 LuaJIT2 服务接口", [-55]="检测到重复的 FrameLab 插件",
-        [-56]="缺少 Lua 事件订阅接口", [-57]="无法保留模组 DLL",
-        [-58]="引擎初始化失败", [-59]="客户端与服务端模组不匹配", [-60]="绑定 Lua VM 失败",
-    }
-    local why = reasons[q] or (G.type(q)=="number" and "补丁特征码或安装条件不匹配" or "LuaJIT2 接口或 VM 布局不兼容")
-    return skip(why..(q and "，代码 "..G.tostring(q) or ""))
+local dll = root.."/FrameLabWorld.dll"
+if G.type(ctx.import) ~= "function" then return skip("前置缺少插件脚本加载接口") end
+-- Inspect the active roster once. Merely subscribing to a package is inert.
+-- In particular the StarveJIT and FastJoin workshop companions can be empty
+-- installers, so only a live API or already loaded native module owns a hook.
+local compat={tween=false, external=false}
+local sj=G.rawget(G,"starvejit")
+if G.type(sj)=="table" and G.rawget(sj,"version")~=nil then
+    return skip("StarveJIT 已运行，请只保留一套引擎优化并重启游戏")
 end
-local jit_status=require("jit").status
-local fmt = G.string.format
-print(fmt("[FrameLab] profile=765779 state=%d client=%d runtime=%d jit=%s features=%d sites=%d physics_mode=%d v=1.4.3 mod=1",
-    q(0),q(16),q(36),G.tostring(jit_status()),q(14),q(15),q(58)))
-if q(0) ~= 1 then return end
-print(fmt("[FrameLab] BulletTree=%d TagGroups=%d",q(76),q(80)))
-if q(36)<1 then print("[FrameLab] VM check failed. Lua fast paths disabled.") end
-if q(58)==2 then print("[FrameLab] Strict Bullet cap active. Motion and collision fidelity may change.") end
--- LuaJIT2 applies its normal options after discovering external packages.
--- Apply only the two storage ceilings on the live server after that pass.
--- Leave JIT enablement, code generation flags, hotness, and GC to the host.
-local trace_cache=false
-if q(60)==1 and G.type(AddSimPostInit)=="function" then
-    local function set_cache()
-        if trace_cache or q(0)~=1 or q(36)~=q(48) or not (G.TheWorld and G.TheWorld.ismastersim) then return end
-        local loaded, opt=G.pcall(require,"jit.opt")
-        if loaded and G.type(opt)=="table" and G.type(opt.start)=="function" then
-            trace_cache=G.pcall(opt.start,"maxtrace=16384","maxmcode=32768")
+local loader,jumper=G.rawget(G,"DSTFastLoading"),G.rawget(G,"DSTFastJump")
+-- The bundled early callback can create these APIs in the new world VM
+-- before plugin_main is called again. Reattach its policy and jump callbacks.
+local function external(api)
+    return G.type(api)=="table" and G.type(G.rawget(api,"Status"))=="function"
+        and G.rawget(api,"FrameLabOwner")~="framelab.windows.v6"
+end
+compat.external=external(loader) or external(jumper)
+compat.tween=ctx.is_client and not not G.rawget(G,"DST_ANIMATION_TWEEN")
+local function active_mods()
+    local manager,index=G.rawget(G,"ModManager"),G.rawget(G,"KnownModIndex")
+    if G.type(manager)~="table" then return end
+    local checked={}
+    local function inspect(id,info)
+        if G.type(id)~="string" or id==folder then return end
+        if not checked[id] and G.type(info)~="table" and index and G.type(index.GetModInfo)=="function" then
+            local ok,found=G.pcall(index.GetModInfo,index,id)
+            if ok then info=found end
         end
-        print("[FrameLab] trace_cache="..(trace_cache and "16384/32768KiB" or "host"))
-    end
-    AddSimPostInit(set_cache)
-end
-local function snapshot()
-    local out={tick=G.TheSim:GetTick(), jit=jit_status(),trace_cache=trace_cache}
-    for k=0,80 do out[k]=q(k) end
-    return out
-end
-local prev
-local function report()
-    local s=snapshot()
-    if prev then
-        local ticks=s.tick-prev.tick
-        local ms=s[1]-prev[1]
-        print(fmt("[FrameLab] ticks=%d TPS=%.2f Bullet_ms/tick=%.3f steps=%.0f skipped=%.0f bursts=%.0f deferred_ms=%.2f lost_ms=%.2f queries=%.0f direct=%.0f",
-            ticks,ms>0 and 1000*ticks/ms or 0,ticks>0 and (s[3]-prev[3])/ticks or 0,
-            s[5]-prev[5],s[7]-prev[7],s[20]-prev[20],s[28],s[29]-prev[29],s[37]-prev[37],s[40]-prev[40]))
-        print(fmt("[FrameLab] tag_groups=%d scans=%.0f rejected=%.0f/%.0f",
-            s[80],s[77]-prev[77],s[79]-prev[79],s[78]-prev[78]))
-        print(fmt("[FrameLab] tree_walks=%.0f pairs=%.0f tree_fallback=%.0f status=%.0f/%.0f nodes=%.0f changes=%.0f",
-            s[72]-prev[72],s[73]-prev[73],s[74]-prev[74],s[69]-prev[69],s[68]-prev[68],
-            s[70]-prev[70],s[71]-prev[71]))
-        print(fmt("[FrameLab] trace_cache=%s tag_index=%d registered_empty=%.0f/%.0f skipped_candidates=%.0f/%.0f",
-            G.tostring(s.trace_cache),s[61],s[63]-prev[63],s[62]-prev[62],s[67]-prev[67],s[66]-prev[66]))
-    else
-        print(fmt("[FrameLab] 开始采样，起始帧 %d。过几秒再执行 c_framelab() 查看结果。",s.tick))
-    end
-    print(fmt("[FrameLab] VM=%d jit=%s mode=%d methods=%.0f/%.0f zip=%.0f GUID_errors=%.0f v=1.4.3 mod=1",
-        s[36],G.tostring(s.jit),s[58],s[59],s[42],s[41],s[47]))
-    prev=s
-end
-G.rawset(G,"FrameLabSnapshot",snapshot)
-G.rawset(G,"c_framelab",report)
-
--- Publish the stock behavior tree's state only after a complete check.
--- Visit, Step, forceupdate and every fallback are left on the Lua side.
--- Replacing a core method or running a different script build disables it.
-do
-    local function install()
-        if q(75)~=1 or q(36)~=1 then return end
-        local util=require("jit.util")
-        local function matches(f,first,last,code,keys)
-            if G.type(f)~="function" or G.getfenv(f)~=G then return false end
-            local info=util.funcinfo(f)
-            if not info or info.linedefined~=first or info.lastlinedefined~=last or
-               info.upvalues~=0 or info.gcconsts~=#keys or info.params~=1 or
-               info.bytecodes~=1+#code or info.source~="scripts/behaviourtree.lua" then return false end
-            for i=1,#code do if util.funcbc(f,i)~=code[i] then return false end end
-            for i=1,#keys do if util.funck(f,-i)~=keys[i] then return false end end
-            return true
+        checked[id]=true
+        local name=G.type(info)=="table" and G.rawget(info,"name")
+        local key=id:lower()
+        local title=G.type(name)=="string" and name:lower():gsub("%s","") or ""
+        local flat=key:gsub("[_%-%s]","")
+        local owner_id=ctx.is_client and "workshop-3856217180" or "workshop-3856217184"
+        local owner_name=ctx.is_client and "framelabclient" or "framelab"
+        local role=ctx.is_client and "framelab·客户端优化" or "framelab·服务端优化"
+        if key==owner_id or key==owner_name or title:find(role,1,true) then compat.duplicate=true end
+        if key=="workshop-3853257361" or title=="starvejit" or flat=="starvejit" then compat.sj=true end
+        if key=="workshop-3846243786" or title:find("快速进服与快速跳转",1,true) then compat.installer=true end
+        if not ctx.is_client then return end
+        if key=="workshop-3844633071" or flat=="dstanimationtween" or title=="dst动画补帧" then
+            compat.tween=true
         end
-        local tree=G.rawget(G,"BT")
-        local node=G.rawget(G,"BehaviourNode")
-        if G.type(tree)~="table" or G.type(node)~="table" then return end
-        local original=G.rawget(tree,"Update")
-        local save=G.rawget(node,"SaveStatus")
-        local pairs=G.rawget(G,"pairs")
-        if G.type(pairs)~="function" or util.funcinfo(pairs).ffid~=5 or
-           not matches(original,20,27,
-               {313,66322,16843065,16908610,313,66322,16908601,16908610,313,66322,16974137,16908610,65835,262461,65611},
-               {"root","Visit","SaveStatus","Step","forceupdate"}) or
-           not matches(save,152,159,
-               {65849,317,131385,65551,-2146893224,196918,131897,67240258,-2147285944,329746,84149817,16909890,50529350,2147157074,65611},
-               {"lastresult","status","children","pairs","SaveStatus"}) then return end
-        tree.Update=function(self)
-            self.root:Visit()
-            local root=self.root
-            if pairs~=G.pairs or q(900,root,save,"status","lastresult","children","SaveStatus","__index")~=1 then
-                root:SaveStatus()
-            end
-            self.root:Step()
-            self.forceupdate=false
+        if flat:find("hypersmooth",1,true) or flat:find("240fps",1,true) or
+           title:find("hypersmooth",1,true) or title:find("240fps",1,true) or title:find("240补帧",1,true) then
+            compat.legacy=true
         end
-        return true
     end
-    if q(75)==1 and q(36)==1 then
-        AddSimPostInit(function()
-            local ok,installed=G.pcall(install)
-            G.print("[FrameLab] BehaviourStatus="..(ok and installed and "1" or "0"))
-        end)
+    local function scan(list)
+        if G.type(list)~="table" then return end
+        for k,item in G.pairs(list) do
+            if G.type(item)=="string" then inspect(item)
+            elseif G.type(item)=="table" then inspect(G.rawget(item,"modname"),G.rawget(item,"modinfo"))
+            elseif item==true then inspect(k) end
+        end
+    end
+    if G.type(manager.GetEnabledModNames)=="function" then
+        local ok,items=G.pcall(manager.GetEnabledModNames,manager)
+        if ok then scan(items) end
+    end
+    scan(G.rawget(manager,"enabledmods"))
+    scan(G.rawget(manager,"modnames"))
+    scan(G.rawget(manager,"mods"))
+end
+local roster_ok=G.pcall(active_mods)
+local function notice(message) G.print("[FrameLabCompat] "..message) end
+if not roster_ok then notice("无法完整读取启用列表，仍会校验原生入口") end
+if compat.duplicate then notice("同一端有多份 FrameLab，只有先启动的一份生效，请关闭多余副本") end
+if compat.sj then notice("已启用 StarveJIT 配套模组，请勿同时安装两套引擎优化") end
+if compat.installer and not compat.external then notice("已启用快速进服安装包，独立 DLL 已加载时将让出加载入口") end
+if compat.legacy then notice("发现 240FPS / HyperSmooth，请避免同时使用多套补帧工具") end
+-- Resolve the settings once, in the owner scope, before any optional I/O.
+local get = G.rawget(owner, "GetModConfigData")
+local function option(name, default, min, max)
+    if G.type(get) == "function" then
+        local ok, value = G.pcall(get, name, ctx.is_client)
+        if ok and G.type(value) == "number" and value >= (min or 0)
+            and value <= (max or 1) and value % 1 == 0 then return value end
+    end
+    return default
+end
+local join = option("FastJoin", 1)
+-- Start asynchronous I/O before the host reads and compiles the main
+-- controller. The optional export must never gate normal initialization.
+if workshop_id and join == 1 and not compat.external then
+    local ok, requested = G.pcall(function()
+        local open = pkg.loadlib(dll, "luaopen_framelab_prewarm")
+        if G.type(open) == "function" then return open(2) end
+    end)
+    if ok and requested == true then
+        G.print("[FrameLabLoading] V6 workshop prewarm requested id="..workshop_id)
     end
 end
-
+local profile = option("FastProfile", 0)
+compat.save_mode = option("LargeSaveMode", 1, 0, 2)
+local start = ctx.import("framelab_runtime.lua")
+return start(pkg, dll, skip, join, profile, compat)

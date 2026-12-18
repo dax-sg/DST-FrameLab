@@ -353,8 +353,8 @@ static int64_t           g_qpc_freq = 0;
 
 static inline int sj_is_pure_client(void)
 {
-  /* cNetworkManager *g_net_mgr = *(uint8_t**)(exe + 0x5faaf0); isServer = [0x309] */
-  uint8_t *net_mgr = *(uint8_t *const *)(g_opt_exe_base + 0x5faaf0UL);
+  /* cNetworkManager *g_net_mgr = *(uint8_t**)(exe + 0x600b30); isServer = [0x309] */
+  uint8_t *net_mgr = *(uint8_t *const *)(g_opt_exe_base + 0x600b30UL);
   return (net_mgr != NULL && net_mgr[0x309] == 0);
 }
 
@@ -362,7 +362,7 @@ static inline int sj_client_done_loading_map(void)
 {
   /* cNetworkManager::m_doneLoadingMap = [0x500] (set by TheNet:DoneLoadingMap
      at 0x1401c8605; cleared on ctor/reset/disconnect at 0x1401c7cc8 & 0x1401c9758). */
-  uint8_t *net_mgr = *(uint8_t *const *)(g_opt_exe_base + 0x5faaf0UL);
+  uint8_t *net_mgr = *(uint8_t *const *)(g_opt_exe_base + 0x600b30UL);
   return (net_mgr != NULL && net_mgr[0x500] != 0);
 }
 
@@ -730,21 +730,21 @@ static void *sj_deferred_phys_pop(void)
 /* Exact mirror of PhysicsComponent::UpdateWorldMembership (0x1400a5850..0x1400a58a4). */
 static int sj_phys_should_be_in_world(const uint8_t *phys)
 {
-  const uint8_t *body = *(const uint8_t *const *)(phys + 0x78);
+  const uint8_t *body = *(const uint8_t *const *)(phys + FL_PH_BODY);
   const uint8_t *ent;
 
   if (!body)
     return 0;
   if (*(void *const *)(body + 0xc8) != NULL)
     return 0; /* already has m_broadphaseHandle */
-  if (phys[0xa4] == 0)
+  if (phys[FL_PH_ACTIVE] == 0)
     return 0; /* m_active == false */
   ent = *(const uint8_t *const *)(phys + 0x18);
   if (!ent)
     return 0;
-  if (*(const uint16_t *)(phys + 0xa6) == 0 &&
+  if (*(const uint16_t *)(phys + FL_PH_WAKE_COUNT) == 0 &&
       ent[0x1c4] != 0 &&
-      phys[0xa5] == 0)
+      phys[FL_PH_KEEP_ON_SLEEP] == 0)
     return 0; /* entity sleeping and not force-active / dontRemoveOnSleep */
   if (*(void *const *)(ent + 0xa0) != NULL)
     return 0; /* entity attached to parent (e.g. inventory/container) */
@@ -758,7 +758,7 @@ static int sj_phys_should_be_in_world(const uint8_t *phys)
    m_broadphaseHandle == NULL; this guards any direct Transform::SetPosition. */
 static void sj_phys_sync_transform_if_needed(uint8_t *phys, uint8_t *body)
 {
-  const uint8_t *trans = *(const uint8_t *const *)(phys + 0x28);
+  const uint8_t *trans = *(const uint8_t *const *)(phys + FL_PH_TRANSFORM);
   const float *tpos;
   const float *bpos;
 
@@ -767,7 +767,7 @@ static void sj_phys_sync_transform_if_needed(uint8_t *phys, uint8_t *body)
   tpos = (const float *)(trans + 0x38);
   bpos = (const float *)(body + 0x40);
   if (bpos[0] != tpos[0] || bpos[1] != tpos[1] || bpos[2] != tpos[2]) {
-    uint8_t *motion = *(uint8_t *const *)(phys + 0x98);
+    uint8_t *motion = *(uint8_t *const *)(phys + FL_PH_MOTION);
 #ifdef _MSC_VER
     __declspec(align(16)) float xform[16];
 #else
@@ -793,7 +793,7 @@ static void sj_phys_add_rigid_body_hook(void *phys)
 {
   if (g_opt3_phys_defer && g_pending.active && phys != NULL) {
     if (g_in_paced_construct) {
-      const uint8_t *body = *(const uint8_t *const *)((const uint8_t *)phys + 0x78);
+      const uint8_t *body = *(const uint8_t *const *)((const uint8_t *)phys + FL_PH_BODY);
       if (body != NULL && *(void *const *)(body + 0xc8) == NULL) {
         if (sj_deferred_phys_add(phys))
           return;
@@ -802,7 +802,7 @@ static void sj_phys_add_rigid_body_hook(void *phys)
       /* NetworkComponent::Deserialize (0x1400a9270) runs Transform::Deserialize
          before PhysicsComponent::Deserialize, so entity is already at real (x,y,z). */
       if (g_pending.deferred_cnt > 0 && sj_deferred_phys_remove(phys)) {
-        uint8_t *body = *(uint8_t *const *)((uint8_t *)phys + 0x78);
+        uint8_t *body = *(uint8_t *const *)((uint8_t *)phys + FL_PH_BODY);
         if (body != NULL)
           sj_phys_sync_transform_if_needed((uint8_t *)phys, body);
       }
@@ -813,7 +813,7 @@ static void sj_phys_add_rigid_body_hook(void *phys)
            still-deferred body now, erase it from deferred_phys, sync its
            transform if needed, and let Bullet add it immediately. */
         if (sj_deferred_phys_remove(phys)) {
-          uint8_t *body = *(uint8_t *const *)((uint8_t *)phys + 0x78);
+          uint8_t *body = *(uint8_t *const *)((uint8_t *)phys + FL_PH_BODY);
           if (body != NULL)
             sj_phys_sync_transform_if_needed((uint8_t *)phys, body);
         }
@@ -1273,8 +1273,8 @@ static int sj_pending_drain(int ignore_budget, int64_t prior_ticks)
       while (g_pending.active && g_pending.deferred_cnt > 0 && batch < 16) {
         uint8_t *phys = (uint8_t *)sj_deferred_phys_pop();
         if (phys && sj_phys_should_be_in_world(phys)) {
-          uint8_t *body = *(uint8_t *const *)(phys + 0x78);
-          uint8_t *pw   = *(uint8_t *const *)(phys + 0x40);
+          uint8_t *body = *(uint8_t *const *)(phys + FL_PH_BODY);
+          uint8_t *pw   = *(uint8_t *const *)(phys + FL_PH_WORLD);
           if (body && pw && *(void *const *)(pw + 0x30) != NULL) {
             sj_phys_sync_transform_if_needed(phys, body);
             g_orig_phys_add_body(phys);
@@ -1657,12 +1657,6 @@ static void *sj_rakpeer_receive_hook(void *peer)
     return NULL;
   }
 
-  /* Keep RakNet plugins / heartbeats / client outgoing updates alive. */
-  sj_rakpeer_run_plugin_updates(peer);
-
-  if (!g_pending.active)
-    return NULL;
-
   /* Validate world, connection, mode, map & live Lua simulation state before resuming drain. */
   {
     SjRM3World *cur_world =
@@ -1674,7 +1668,7 @@ static void *sj_rakpeer_receive_hook(void *peer)
       sj_pace_clear_sim_ref();
       sj_pace_reset_join_state();
       sj_pending_release(1);
-      return NULL;
+      goto heartbeat;
     }
   }
 
@@ -1687,12 +1681,39 @@ static void *sj_rakpeer_receive_hook(void *peer)
     if (g_pending.active)
       sj_pending_release(1);
     sj_pace_reset_join_state();
-    return NULL;
+    goto heartbeat;
   }
 
-  if (sj_pending_drain(0, 0) && g_pending.active)
-    sj_pending_release(1);
-
+  /* A resumed packet must finish and be released before Receive can touch
+     the FIFO. Carry its cost into the same receive loop, including teardown. */
+  {
+    int64_t start = sj_qpc_now();
+    if (sj_pending_drain(0, 0) && g_pending.active) {
+      int64_t done, spent;
+      sj_pending_release(1);
+      done = sj_qpc_now();
+      spent = done - start;
+      if (spent >= 0 && spent < sj_pace_budget_ticks() &&
+          !g_pending.active && g_pace_join_complete && sj_rakpeer_is_active(peer) &&
+          sj_is_pure_client() && sj_client_done_loading_map() && sj_client_has_local_player()) {
+        void *pkt;
+        g_pace_recv_loop_active = 1;
+        g_pace_recv_loop_peer = peer;
+        g_pace_recv_loop_ticks = spent;
+        g_pace_recv_loop_last_qpc = done;
+        pkt = g_orig_rakpeer_receive(peer); /* also pumps plugins once */
+        if (!pkt) sj_pace_reset_frame_budget();
+        else {
+          ++fl_same_frame_packets;
+          if (g_pace_recv_loop_active && g_pace_recv_loop_peer == peer)
+            g_pace_recv_loop_last_qpc = sj_qpc_now();
+        }
+        return pkt;
+      }
+    }
+  }
+heartbeat:
+  if (sj_rakpeer_is_active(peer)) sj_rakpeer_run_plugin_updates(peer);
   return NULL;
 }
 
@@ -1734,19 +1755,19 @@ static int sj_install_opt3_net_pacing(int *out_phys_defer)
   };
   static const uint8_t sig_rm3_dtor[16] = {
     0x40, 0x57, 0x48, 0x83, 0xec, 0x20, 0x48, 0x89,
-    0x74, 0x24, 0x40, 0x48, 0x8d, 0x05, 0x6e, 0xdb
+    0x74, 0x24, 0x40, 0x48, 0x8d, 0x05, 0x0e, 0xf7
   };
   static const uint8_t sig_phys_add[16] = {
     0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b,
-    0x51, 0x78, 0x48, 0x8b, 0xd9, 0x48, 0x85, 0xd2
+    0x91, 0xb8, 0x00, 0x00, 0x00, 0x48, 0x8b, 0xd9
   };
   static const uint8_t sig_phys_remove[16] = {
     0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b,
-    0x41, 0x78, 0x48, 0x8b, 0xd9, 0x48, 0x85, 0xc0
+    0x81, 0xb8, 0x00, 0x00, 0x00, 0x48, 0x8b, 0xd9
   };
   static const uint8_t sig_phys_dtor[16] = {
-    0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b,
-    0x91, 0x90, 0x00, 0x00, 0x00, 0x48, 0x8d, 0x05
+    0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8d,
+    0x05, 0xb3, 0x57, 0x42, 0x00, 0x48, 0x8b, 0xd9
   };
   static const uint8_t sig_bt_set_com[8] = {
     0x8b, 0x81, 0xe8, 0x00, 0x00, 0x00, 0xd1, 0xe8
@@ -1759,28 +1780,28 @@ static int sj_install_opt3_net_pacing(int *out_phys_defer)
     size_t    len;
     const char *name;
   } helpers[] = {
-    { 0x38d990UL, {0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x83}, 8, "rm3_check_flow" },
-    { 0x38acb0UL, {0xb8, 0xff, 0xff, 0x00, 0x00, 0x66, 0x89, 0x41}, 8, "raknet_guid_init" },
-    { 0x38c3b0UL, {0x33, 0xc0, 0xc7, 0x41, 0x04, 0x00, 0x08, 0x00}, 8, "bs_init_default" },
-    { 0x38c450UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x74}, 8, "bs_init_buf" },
-    { 0x38c510UL, {0x48, 0x83, 0xec, 0x28, 0x80, 0x79, 0x18, 0x00}, 8, "bs_dtor" },
-    { 0x38c540UL, {0x33, 0xc0, 0x89, 0x01, 0x89, 0x41, 0x08, 0xc3}, 8, "bs_reset" },
-    { 0x38c570UL, {0x44, 0x8b, 0x49, 0x08, 0x8b, 0x01, 0x4c, 0x8b}, 8, "bs_read_bit" },
-    { 0x38c630UL, {0x48, 0x89, 0x5c, 0x24, 0x10, 0x48, 0x89, 0x74}, 8, "bs_read_bits" },
-    { 0x38ccc0UL, {0x01, 0x51, 0x08, 0xc3, 0x00, 0x00, 0x00, 0x00}, 4, "bs_ignore_bits" },
-    { 0x38ccd0UL, {0x8d, 0x04, 0xd5, 0x00, 0x00, 0x00, 0x00, 0x01}, 8, "bs_ignore_bytes" },
-    { 0x38cfa0UL, {0x48, 0x83, 0xec, 0x28, 0x44, 0x8b, 0x49, 0x08}, 8, "bs_read_bs" },
-    { 0x03e100UL, {0x8b, 0x51, 0x08, 0x8b, 0x01, 0x3b, 0xd0, 0x76}, 8, "bs_unread_bits" },
-    { 0x03e5f0UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83}, 8, "bs_read_u32" },
-    { 0x09e670UL, {0x48, 0x89, 0x5c, 0x24, 0x18, 0x57, 0x48, 0x83}, 8, "bs_read_u64" },
-    { 0x3a6a80UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83}, 8, "netid_get_obj" },
-    { 0x3903f0UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x74}, 8, "conn_set_constr" },
-    { 0x38e760UL, {0x48, 0x89, 0x5c, 0x24, 0x18, 0x48, 0x89, 0x54}, 8, "rm3_ref_internal" },
-    { 0x38fa70UL, {0x48, 0x89, 0x5c, 0x24, 0x18, 0x48, 0x89, 0x74}, 8, "conn_add_constr" },
-    { 0x38f980UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x6c}, 8, "conn_add_query" },
-    { 0x38ed40UL, {0x4c, 0x8b, 0xdc, 0x56, 0x41, 0x54, 0x41, 0x55}, 8, "rm3_bcast_destr" },
-    { 0x392330UL, {0x48, 0x89, 0x5c, 0x24, 0x10, 0x48, 0x89, 0x6c}, 8, "rm3_deref" },
-    { 0x38e9d0UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x55, 0x56, 0x57}, 8, "rm3_on_serialize" }
+    { 0x391750UL, {0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x83}, 8, "rm3_check_flow" },
+    { 0x38ea70UL, {0xb8, 0xff, 0xff, 0x00, 0x00, 0x66, 0x89, 0x41}, 8, "raknet_guid_init" },
+    { 0x390170UL, {0x33, 0xc0, 0xc7, 0x41, 0x04, 0x00, 0x08, 0x00}, 8, "bs_init_default" },
+    { 0x390210UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x74}, 8, "bs_init_buf" },
+    { 0x3902d0UL, {0x48, 0x83, 0xec, 0x28, 0x80, 0x79, 0x18, 0x00}, 8, "bs_dtor" },
+    { 0x390300UL, {0x33, 0xc0, 0x89, 0x01, 0x89, 0x41, 0x08, 0xc3}, 8, "bs_reset" },
+    { 0x390330UL, {0x44, 0x8b, 0x49, 0x08, 0x8b, 0x01, 0x4c, 0x8b}, 8, "bs_read_bit" },
+    { 0x3903f0UL, {0x48, 0x89, 0x5c, 0x24, 0x10, 0x48, 0x89, 0x74}, 8, "bs_read_bits" },
+    { 0x390990UL, {0x01, 0x51, 0x08, 0xc3, 0x00, 0x00, 0x00, 0x00}, 4, "bs_ignore_bits" },
+    { 0x3909a0UL, {0x8d, 0x04, 0xd5, 0x00, 0x00, 0x00, 0x00, 0x01}, 8, "bs_ignore_bytes" },
+    { 0x390c70UL, {0x48, 0x83, 0xec, 0x28, 0x44, 0x8b, 0x49, 0x08}, 8, "bs_read_bs" },
+    { 0x03f070UL, {0x8b, 0x51, 0x08, 0x8b, 0x01, 0x3b, 0xd0, 0x76}, 8, "bs_unread_bits" },
+    { 0x042380UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83}, 8, "bs_read_u32" },
+    { 0x042420UL, {0x48, 0x89, 0x5c, 0x24, 0x18, 0x57, 0x48, 0x83}, 8, "bs_read_u64" },
+    { 0x3aa920UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83}, 8, "netid_get_obj" },
+    { 0x3941b0UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x74}, 8, "conn_set_constr" },
+    { 0x392520UL, {0x48, 0x89, 0x5c, 0x24, 0x18, 0x48, 0x89, 0x54}, 8, "rm3_ref_internal" },
+    { 0x393830UL, {0x48, 0x89, 0x5c, 0x24, 0x18, 0x48, 0x89, 0x74}, 8, "conn_add_constr" },
+    { 0x393740UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x6c}, 8, "conn_add_query" },
+    { 0x392b00UL, {0x4c, 0x8b, 0xdc, 0x56, 0x41, 0x54, 0x41, 0x55}, 8, "rm3_bcast_destr" },
+    { 0x3960f0UL, {0x48, 0x89, 0x5c, 0x24, 0x10, 0x48, 0x89, 0x6c}, 8, "rm3_deref" },
+    { 0x392790UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x55, 0x56, 0x57}, 8, "rm3_on_serialize" }
   };
 
   size_t i;
@@ -1790,16 +1811,16 @@ static int sj_install_opt3_net_pacing(int *out_phys_defer)
   *out_phys_defer = 0;
 
   /* Verify all 4 hook sites and all 22 helper RVAs BEFORE patching anything. */
-  if (!sj_srv_verify_bytes(0x393ad0UL, sig_on_frame, sizeof(sig_on_frame), "RM3::OnFramePacket") ||
-      !sj_srv_verify_bytes(0x392220UL, sig_rm3_dtor, sizeof(sig_rm3_dtor), "RM3::dtor") ||
-      !sj_srv_verify_vtable_slot(0x540680UL, 0xb8 / 8, 0x39cbd0UL, "RakPeer::Receive") ||
-      !sj_srv_verify_vtable_slot(0x4f4ad0UL, 0x38 / 8, 0x240350UL, "cNetworkRM::OnClosedConn")) {
+  if (!sj_srv_verify_bytes(0x397890UL, sig_on_frame, sizeof(sig_on_frame), "RM3::OnFramePacket") ||
+      !sj_srv_verify_bytes(0x395fe0UL, sig_rm3_dtor, sizeof(sig_rm3_dtor), "RM3::dtor") ||
+      !sj_srv_verify_vtable_slot(0x545fe0UL, 0xb8 / 8, 0x3a0a70UL, "RakPeer::Receive") ||
+      !sj_srv_verify_vtable_slot(0x4fa0a0UL, 0x38 / 8, 0x244d60UL, "cNetworkRM::OnClosedConn")) {
     return 0;
   }
   for (i = 0; i < sizeof(helpers) / sizeof(helpers[0]); i++) {
     /* Unified engine Opt 31 already verified & detoured rm3_bcast_destr / rm3_deref
        before sj_dst_opt_win64_install runs; skip redundant raw-prologue check. */
-    if ((helpers[i].rva == 0x38ed40UL || helpers[i].rva == 0x392330UL) &&
+    if ((helpers[i].rva == 0x392b00UL || helpers[i].rva == 0x3960f0UL) &&
         sj_dst_opt_win64_server_rm3_deref_hooks_active()) {
       continue;
     }
@@ -1807,52 +1828,52 @@ static int sj_install_opt3_net_pacing(int *out_phys_defer)
       return 0;
   }
 
-  g_rm3_check_flow        = (rm3_check_flow_fn)(g_opt_exe_base + 0x38d990UL);
-  g_raknet_guid_init      = (raknet_guid_init_fn)(g_opt_exe_base + 0x38acb0UL);
-  g_bs_init_default       = (bs_init_default_fn)(g_opt_exe_base + 0x38c3b0UL);
-  g_bs_init_buf           = (bs_init_buf_fn)(g_opt_exe_base + 0x38c450UL);
-  g_bs_dtor               = (bs_dtor_fn)(g_opt_exe_base + 0x38c510UL);
-  g_bs_reset              = (bs_reset_fn)(g_opt_exe_base + 0x38c540UL);
-  g_bs_read_bit           = (bs_read_bit_fn)(g_opt_exe_base + 0x38c570UL);
-  g_bs_read_bits          = (bs_read_bits_fn)(g_opt_exe_base + 0x38c630UL);
-  g_bs_ignore_bits        = (bs_ignore_bits_fn)(g_opt_exe_base + 0x38ccc0UL);
-  g_bs_ignore_bytes       = (bs_ignore_bytes_fn)(g_opt_exe_base + 0x38ccd0UL);
-  g_bs_read_bs            = (bs_read_bs_fn)(g_opt_exe_base + 0x38cfa0UL);
-  g_bs_unread_bits        = (bs_unread_bits_fn)(g_opt_exe_base + 0x03e100UL);
-  g_bs_read_u32           = (bs_read_u32_fn)(g_opt_exe_base + 0x03e5f0UL);
-  g_bs_read_u64           = (bs_read_u64_fn)(g_opt_exe_base + 0x09e670UL);
-  g_netid_get_obj         = (netid_get_obj_fn)(g_opt_exe_base + 0x3a6a80UL);
-  g_conn_set_constr       = (conn_set_constr_fn)(g_opt_exe_base + 0x3903f0UL);
-  g_rm3_ref_internal      = (rm3_ref_internal_fn)(g_opt_exe_base + 0x38e760UL);
-  g_conn_add_constr       = (conn_add_constr_fn)(g_opt_exe_base + 0x38fa70UL);
-  g_conn_add_query        = (conn_add_query_fn)(g_opt_exe_base + 0x38f980UL);
-  g_rm3_bcast_destr       = (rm3_bcast_destr_fn)(g_opt_exe_base + 0x38ed40UL);
-  g_rm3_deref             = (rm3_deref_fn)(g_opt_exe_base + 0x392330UL);
-  g_rm3_on_serialize      = (rm3_on_serialize_fn)(g_opt_exe_base + 0x38e9d0UL);
-  g_destruct_min_bits_ptr = (uint32_t *)(g_opt_exe_base + 0x5f8f30UL);
+  g_rm3_check_flow        = (rm3_check_flow_fn)(g_opt_exe_base + 0x391750UL);
+  g_raknet_guid_init      = (raknet_guid_init_fn)(g_opt_exe_base + 0x38ea70UL);
+  g_bs_init_default       = (bs_init_default_fn)(g_opt_exe_base + 0x390170UL);
+  g_bs_init_buf           = (bs_init_buf_fn)(g_opt_exe_base + 0x390210UL);
+  g_bs_dtor               = (bs_dtor_fn)(g_opt_exe_base + 0x3902d0UL);
+  g_bs_reset              = (bs_reset_fn)(g_opt_exe_base + 0x390300UL);
+  g_bs_read_bit           = (bs_read_bit_fn)(g_opt_exe_base + 0x390330UL);
+  g_bs_read_bits          = (bs_read_bits_fn)(g_opt_exe_base + 0x3903f0UL);
+  g_bs_ignore_bits        = (bs_ignore_bits_fn)(g_opt_exe_base + 0x390990UL);
+  g_bs_ignore_bytes       = (bs_ignore_bytes_fn)(g_opt_exe_base + 0x3909a0UL);
+  g_bs_read_bs            = (bs_read_bs_fn)(g_opt_exe_base + 0x390c70UL);
+  g_bs_unread_bits        = (bs_unread_bits_fn)(g_opt_exe_base + 0x03f070UL);
+  g_bs_read_u32           = (bs_read_u32_fn)(g_opt_exe_base + 0x042380UL);
+  g_bs_read_u64           = (bs_read_u64_fn)(g_opt_exe_base + 0x042420UL);
+  g_netid_get_obj         = (netid_get_obj_fn)(g_opt_exe_base + 0x3aa920UL);
+  g_conn_set_constr       = (conn_set_constr_fn)(g_opt_exe_base + 0x3941b0UL);
+  g_rm3_ref_internal      = (rm3_ref_internal_fn)(g_opt_exe_base + 0x392520UL);
+  g_conn_add_constr       = (conn_add_constr_fn)(g_opt_exe_base + 0x393830UL);
+  g_conn_add_query        = (conn_add_query_fn)(g_opt_exe_base + 0x393740UL);
+  g_rm3_bcast_destr       = (rm3_bcast_destr_fn)(g_opt_exe_base + 0x392b00UL);
+  g_rm3_deref             = (rm3_deref_fn)(g_opt_exe_base + 0x3960f0UL);
+  g_rm3_on_serialize      = (rm3_on_serialize_fn)(g_opt_exe_base + 0x392790UL);
+  g_destruct_min_bits_ptr = (uint32_t *)(g_opt_exe_base + 0x5fef70UL);
 
-  if (!sj_srv_install_detour(0x393ad0UL, sig_on_frame, sizeof(sig_on_frame), 5,
+  if (!sj_srv_install_detour(0x397890UL, sig_on_frame, sizeof(sig_on_frame), 5,
                              (uintptr_t)sj_on_frame_packet_hook, &o_frame,
                              "RM3::OnFramePacket")) {
     return 0;
   }
   g_orig_on_frame_packet = (rm3_on_frame_packet_fn)o_frame;
 
-  if (!sj_srv_install_detour(0x392220UL, sig_rm3_dtor, sizeof(sig_rm3_dtor), 6,
+  if (!sj_srv_install_detour(0x395fe0UL, sig_rm3_dtor, sizeof(sig_rm3_dtor), 6,
                              (uintptr_t)sj_rm3_dtor_hook, &o_dtor,
                              "RM3::dtor")) {
     return 0;
   }
   g_orig_rm3_dtor = (rm3_dtor_fn)o_dtor;
 
-  if (!sj_srv_patch_vtable_slot(0x540680UL, 0xb8 / 8, 0x39cbd0UL,
+  if (!sj_srv_patch_vtable_slot(0x545fe0UL, 0xb8 / 8, 0x3a0a70UL,
                                 (uintptr_t)sj_rakpeer_receive_hook, &o_recv,
                                 "RakPeer::Receive")) {
     return 0;
   }
   g_orig_rakpeer_receive = (rakpeer_receive_fn)o_recv;
 
-  if (!sj_srv_patch_vtable_slot(0x4f4ad0UL, 0x38 / 8, 0x240350UL,
+  if (!sj_srv_patch_vtable_slot(0x4fa0a0UL, 0x38 / 8, 0x244d60UL,
                                 (uintptr_t)sj_on_closed_conn_hook, &o_closed,
                                 "cNetworkRM::OnClosedConn")) {
     return 0;
@@ -1865,20 +1886,20 @@ static int sj_install_opt3_net_pacing(int *out_phys_defer)
      (0,0,0) during multi-frame PHASE_CONSTRUCT don't stack in Bullet before
      PHASE_SERIALIZE positions them. Cleanup hooks (~PhysicsComponent inlines
      RemoveRigidBody!) are installed BEFORE AddRigidBody. */
-  if (sj_srv_verify_bytes(0x0a4e90UL, sig_phys_add, sizeof(sig_phys_add), "Physics::AddRigidBody") &&
-      sj_srv_verify_bytes(0x0a4f00UL, sig_phys_remove, sizeof(sig_phys_remove), "Physics::RemoveRigidBody") &&
-      sj_srv_verify_bytes(0x0a53a0UL, sig_phys_dtor, sizeof(sig_phys_dtor), "Physics::~PhysicsComponent") &&
-      sj_srv_verify_bytes(0x3dcb40UL, sig_bt_set_com, sizeof(sig_bt_set_com), "btRigidBody::setComXform")) {
-    g_bt_set_com_xform = (bt_set_com_xform_fn)(g_opt_exe_base + 0x3dcb40UL);
-    if (sj_srv_install_detour(0x0a4f00UL, sig_phys_remove, sizeof(sig_phys_remove), 6,
+  if (sj_srv_verify_bytes(0x0a7ee0UL, sig_phys_add, sizeof(sig_phys_add), "Physics::AddRigidBody") &&
+      sj_srv_verify_bytes(0x0a7f60UL, sig_phys_remove, sizeof(sig_phys_remove), "Physics::RemoveRigidBody") &&
+      sj_srv_verify_bytes(0x0ab4d0UL, sig_phys_dtor, sizeof(sig_phys_dtor), "Physics::~PhysicsComponent") &&
+      sj_srv_verify_bytes(0x3e0830UL, sig_bt_set_com, sizeof(sig_bt_set_com), "btRigidBody::setComXform")) {
+    g_bt_set_com_xform = (bt_set_com_xform_fn)(g_opt_exe_base + 0x3e0830UL);
+    if (sj_srv_install_detour(0x0a7f60UL, sig_phys_remove, sizeof(sig_phys_remove), 6,
                               (uintptr_t)sj_phys_remove_rigid_body_hook, &o_phys_rem,
                               "Physics::RemoveRigidBody")) {
       g_orig_phys_remove_body = (phys_rigid_body_fn)o_phys_rem;
-      if (sj_srv_install_detour(0x0a53a0UL, sig_phys_dtor, sizeof(sig_phys_dtor), 6,
+      if (sj_srv_install_detour(0x0ab4d0UL, sig_phys_dtor, sizeof(sig_phys_dtor), 6,
                                 (uintptr_t)sj_phys_dtor_hook, &o_phys_dtor,
                                 "Physics::~PhysicsComponent")) {
         g_orig_phys_dtor = (phys_dtor_fn)o_phys_dtor;
-        if (sj_srv_install_detour(0x0a4e90UL, sig_phys_add, sizeof(sig_phys_add), 6,
+        if (sj_srv_install_detour(0x0a7ee0UL, sig_phys_add, sizeof(sig_phys_add), 6,
                                   (uintptr_t)sj_phys_add_rigid_body_hook, &o_phys_add,
                                   "Physics::AddRigidBody")) {
           g_orig_phys_add_body = (phys_rigid_body_fn)o_phys_add;
@@ -2152,41 +2173,41 @@ static int sj_install_opt7_bloom_cull(void)
   };
   uintptr_t o_rt = 0, o_anim = 0, o_vfx = 0, o_img = 0;
 
-  if (!sj_srv_verify_bytes(0x379fb0UL, sig_set_rt, sizeof(sig_set_rt), "SetRenderTarget") ||
-      !sj_srv_verify_bytes(0x01e6e0UL, sig_get_mat, sizeof(sig_get_mat), "GetMatrix") ||
-      !sj_srv_verify_bytes(0x0f2f80UL, sig_bloom_sym, sizeof(sig_bloom_sym), "DoesAnimHaveAnyBloomingSymbol") ||
-      !sj_srv_verify_vtable_slot(0x4d1350UL, 0, 0x0f4080UL, "cRenderAnimData::Render") ||
-      !sj_srv_verify_vtable_slot(0x4ccfe0UL, 0, 0x0b4910UL, "cVFXEffect::Render") ||
-      !sj_srv_verify_vtable_slot(0x4cff90UL, 0, 0x0e4700UL, "cImageDrawable::Render")) {
+  if (!sj_srv_verify_bytes(0x37dc10UL, sig_set_rt, sizeof(sig_set_rt), "SetRenderTarget") ||
+      !sj_srv_verify_bytes(0x01e760UL, sig_get_mat, sizeof(sig_get_mat), "GetMatrix") ||
+      !sj_srv_verify_bytes(0x0dc860UL, sig_bloom_sym, sizeof(sig_bloom_sym), "DoesAnimHaveAnyBloomingSymbol") ||
+      !sj_srv_verify_vtable_slot(0x4d5110UL, 0, 0x0ddb90UL, "cRenderAnimData::Render") ||
+      !sj_srv_verify_vtable_slot(0x4d22c0UL, 0, 0x0b7e90UL, "cVFXEffect::Render") ||
+      !sj_srv_verify_vtable_slot(0x4d5530UL, 0, 0x0f0650UL, "cImageDrawable::Render")) {
     return 0;
   }
 
   sj_bloom_reset(&g_bloom);
-  g_get_matrix      = (get_matrix_fn)(g_opt_exe_base + 0x01e6e0UL);
-  g_does_anim_bloom = (does_anim_bloom_fn)(g_opt_exe_base + 0x0f2f80UL);
+  g_get_matrix      = (get_matrix_fn)(g_opt_exe_base + 0x01e760UL);
+  g_does_anim_bloom = (does_anim_bloom_fn)(g_opt_exe_base + 0x0dc860UL);
 
-  if (!sj_srv_install_detour(0x379fb0UL, sig_set_rt, sizeof(sig_set_rt), 5,
+  if (!sj_srv_install_detour(0x37dc10UL, sig_set_rt, sizeof(sig_set_rt), 5,
                              (uintptr_t)sj_set_render_target_hook, &o_rt,
                              "SetRenderTarget")) {
     return 0;
   }
   g_orig_set_render_target = (set_render_target_fn)o_rt;
 
-  if (!sj_srv_patch_vtable_slot(0x4ccfe0UL, 0, 0x0b4910UL,
+  if (!sj_srv_patch_vtable_slot(0x4d22c0UL, 0, 0x0b7e90UL,
                                 (uintptr_t)sj_vfx_render_bloom_hook, &o_vfx,
                                 "cVFXEffect::Render")) {
     return 0;
   }
   g_orig_vfx_render = (drawable_render_fn)o_vfx;
 
-  if (!sj_srv_patch_vtable_slot(0x4cff90UL, 0, 0x0e4700UL,
+  if (!sj_srv_patch_vtable_slot(0x4d5530UL, 0, 0x0f0650UL,
                                 (uintptr_t)sj_image_render_bloom_hook, &o_img,
                                 "cImageDrawable::Render")) {
     return 0;
   }
   g_orig_image_render = (drawable_render_fn)o_img;
 
-  if (!sj_srv_patch_vtable_slot(0x4d1350UL, 0, 0x0f4080UL,
+  if (!sj_srv_patch_vtable_slot(0x4d5110UL, 0, 0x0ddb90UL,
                                 (uintptr_t)sj_anim_render_bloom_hook, &o_anim,
                                 "cRenderAnimData::Render")) {
     return 0;
@@ -2575,21 +2596,21 @@ static int sj_install_opt8_uniform_cache(int *out_bones_trim)
 
   *out_bones_trim = 0;
 
-  if (!sj_srv_verify_bytes(0x387610UL, sig_apply_uniforms, sizeof(sig_apply_uniforms), "cShader::ApplyUniforms") ||
-      !sj_srv_verify_bytes(0x386f90UL, sig_apply_list, sizeof(sig_apply_list), "cShader::ApplyUniformList") ||
-      !sj_srv_verify_vtable_slot(0x53f988UL, 0, 0x387610UL, "cShader::ApplyUniforms_vt1")) {
+  if (!sj_srv_verify_bytes(0x38b100UL, sig_apply_uniforms, sizeof(sig_apply_uniforms), "cShader::ApplyUniforms") ||
+      !sj_srv_verify_bytes(0x38aa80UL, sig_apply_list, sizeof(sig_apply_list), "cShader::ApplyUniformList") ||
+      !sj_srv_verify_vtable_slot(0x5452e8UL, 0, 0x38b100UL, "cShader::ApplyUniforms_vt1")) {
     return 0;
   }
 
-  g_iat_glUniform1f        = (gl_uniform1f_fn *)(g_opt_exe_base + 0x4bb590UL);
-  g_iat_glUniform2fv       = (gl_uniform_fv_fn *)(g_opt_exe_base + 0x4bb598UL);
-  g_iat_glUniform3fv       = (gl_uniform_fv_fn *)(g_opt_exe_base + 0x4bb5a0UL);
-  g_iat_glUniform4fv       = (gl_uniform_fv_fn *)(g_opt_exe_base + 0x4bb5a8UL);
-  g_iat_glUniformMatrix2fv = (gl_uniform_mat_fv_fn *)(g_opt_exe_base + 0x4bb5b0UL);
-  g_iat_glUniformMatrix3fv = (gl_uniform_mat_fv_fn *)(g_opt_exe_base + 0x4bb5b8UL);
-  g_iat_glUniformMatrix4fv = (gl_uniform_mat_fv_fn *)(g_opt_exe_base + 0x4bb5c0UL);
-  g_iat_glUniform1fv       = (gl_uniform_fv_fn *)(g_opt_exe_base + 0x4bb5c8UL);
-  g_iat_glUseProgram       = (gl_use_program_fn *)(g_opt_exe_base + 0x4bb628UL);
+  g_iat_glUniform1f        = (gl_uniform1f_fn *)(g_opt_exe_base + 0x4c0588UL);
+  g_iat_glUniform2fv       = (gl_uniform_fv_fn *)(g_opt_exe_base + 0x4c0590UL);
+  g_iat_glUniform3fv       = (gl_uniform_fv_fn *)(g_opt_exe_base + 0x4c0598UL);
+  g_iat_glUniform4fv       = (gl_uniform_fv_fn *)(g_opt_exe_base + 0x4c05a0UL);
+  g_iat_glUniformMatrix2fv = (gl_uniform_mat_fv_fn *)(g_opt_exe_base + 0x4c05a8UL);
+  g_iat_glUniformMatrix3fv = (gl_uniform_mat_fv_fn *)(g_opt_exe_base + 0x4c05b0UL);
+  g_iat_glUniformMatrix4fv = (gl_uniform_mat_fv_fn *)(g_opt_exe_base + 0x4c05b8UL);
+  g_iat_glUniform1fv       = (gl_uniform_fv_fn *)(g_opt_exe_base + 0x4c05c0UL);
+  g_iat_glUseProgram       = (gl_use_program_fn *)(g_opt_exe_base + 0x4c0620UL);
 
   if (!*g_iat_glUniform1f || !*g_iat_glUniform2fv || !*g_iat_glUniform3fv ||
       !*g_iat_glUniform4fv || !*g_iat_glUniformMatrix2fv || !*g_iat_glUniformMatrix3fv ||
@@ -2601,9 +2622,9 @@ static int sj_install_opt8_uniform_cache(int *out_bones_trim)
 
   memset(&g_uc_val_cache, 0, sizeof(g_uc_val_cache));
   memset(&g_uc_slot_cache, 0, sizeof(g_uc_slot_cache));
-  g_orig_apply_uniform_list = (apply_uniform_list_fn)(g_opt_exe_base + 0x386f90UL);
+  g_orig_apply_uniform_list = (apply_uniform_list_fn)(g_opt_exe_base + 0x38aa80UL);
 
-  if (!sj_srv_patch_vtable_slot(0x53f988UL, 0, 0x387610UL,
+  if (!sj_srv_patch_vtable_slot(0x5452e8UL, 0, 0x38b100UL,
                                 (uintptr_t)sj_apply_uniforms_hook, &o_apply,
                                 "cShader::ApplyUniforms_vt1")) {
     return 0;
@@ -2611,20 +2632,24 @@ static int sj_install_opt8_uniform_cache(int *out_bones_trim)
   g_orig_apply_uniforms = (apply_uniforms_fn)o_apply;
 
   /* Both shader tables share the uniform cache. Require the complete pair. */
-  if (!sj_srv_patch_vtable_slot(0x53f9f0UL, 0, 0x387610UL,
+  if (!sj_srv_patch_vtable_slot(0x545350UL, 0, 0x38b100UL,
                                 (uintptr_t)sj_apply_uniforms_hook, &o_apply2,
                                 "cShader::ApplyUniforms_vt2"))
     return 0;
 
   /* Opt 8B: DrawAnimFrame prologue detour to trim fastanim_bones vec4 upload. */
-  if (sj_srv_verify_bytes(0x0f30e0UL, sig_draw_anim, sizeof(sig_draw_anim), "DrawAnimFrame")) {
+  if (!r3_selected && !(fl_compat&FL_COMPAT_TWEEN) &&
+      sj_srv_verify_bytes(0x0dcbf0UL, sig_draw_anim, sizeof(sig_draw_anim), "DrawAnimFrame")) {
     g_fastanim_tls_idx = TlsAlloc();
     if (g_fastanim_tls_idx != TLS_OUT_OF_INDEXES) {
-      if (sj_srv_install_detour(0x0f30e0UL, sig_draw_anim, sizeof(sig_draw_anim), 5,
+      if (sj_srv_install_detour(0x0dcbf0UL, sig_draw_anim, sizeof(sig_draw_anim), 5,
                                 (uintptr_t)sj_draw_anim_frame_hook, &o_draw,
                                 "DrawAnimFrame")) {
         g_orig_draw_anim_frame = (draw_anim_frame_fn)o_draw;
         *out_bones_trim = 1;
+      } else {
+        TlsFree(g_fastanim_tls_idx);
+        g_fastanim_tls_idx = TLS_OUT_OF_INDEXES;
       }
     }
   }

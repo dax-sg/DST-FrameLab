@@ -1,13 +1,39 @@
-FrameLab 1.4.3 · Windows x64 · 实测 DST 765779 · LuaJIT2 3.6.1 普通版
+FrameLab 1.8.0 · Windows x64 · DST 768513 · LuaJIT2 3.7.0 普通版
 
-双端更新以世界坐标判断移动与传送，移除和过滤更新时跳过已失效的实体。
-保留按运行时特征码检查兼容性的启动方式。请先启用支持本地模组的 LuaJIT2。
+大型存档兼容默认自动。世界数据触发 65,536 常量编译上限时，尝试直接解析受支持的存档表。只在内存中操作，不写缓存或更改存档格式。
+无法确认结构时保留游戏的错误处理。控制台执行 c_framelab_save() 查看最近一次解析，详细档可额外记录每次结果。切换后请重启。
+请在地面和洞穴各自启用。玩家无需安装客户端版即可使用服务端读档恢复。
+
+Large save support defaults to Automatic. A world chunk that hits the 65,536-constant compiler limit can be read as supported data in RAM. No cache files or save format changes.
+Unrecognized data retains the game's error path. Use c_framelab_save() to inspect the last parse, or Auto + details to log each result. Restart after changing modes.
+Enable on both shards. Server-side recovery does not require players to install the client mod.
+
+快速加载默认开启。地表和洞穴分片各自初始化脚本缓存，不改变存档格式和物理步数。
+服务端只运行加载与模拟相关功能。客户端的快速跳转在客户端配置。
+服务端加载部分使用 miniz 和 libdeflate，许可文件见 licenses 目录。
+加载缓存仅保存在内存中。请勿同时启用快速进服与快速跳转独立版，修改选项后需完全重启。
+进入世界后可用 print(FrameLabLoadingStatus()) 查看状态。
+
+CPU 分核默认关闭。在客户端和房主版的模组设置中同时选择“同机自动”，完整重启游戏及专服。
+仅同一 Windows 会话中进入同一世界的本机双端可以配对。普通远程玩家无须安装或修改设置。
+进入世界后用 c_framelab() 查看 cpu_split。active 已分核，waiting 等待对端，off 关闭，idle 未入场。
+原有进程亲和性受限、多个处理器组、性能核心不足或接口不可用时跳过。退出世界时释放自己的设置。
+如果卡顿加重，关闭任意一端并重启。
+
+工坊版，用于 Windows x64 房主及专服。其他玩家无需安装。升级前请备份存档并停用同端旧版。
+移动与网格更新减少重复计算。空间查询分离位置和标签刷新，合并多标签候选，再做逐实体检查。
+优化大量查询结果的排序与 Lua 表读取、行为树状态写入、碰撞候选提交。保留回调、步数与 AI 更新频率。
+新增诊断 motion_joined、cell_reuse、xyz_cells/items、retagged、tag_and、tag_any、dense_scan、native_order。
+本次针对原版兔子觅食、蜘蛛判断威胁、等距结果排序、行为树保存和生物更新队列。
+只对能识别的默认处理加速。找食物或判断威胁时，从首个可能命中或触发外部代码的对象起由 Lua 继续检查。
+队列沿用每帧的实时成员、有效性、唤醒状态和顺序。每次 OnUpdate、休眠决策与回调仍由 Lua 执行。
+先启用DontStarveLuaJIT2 普通版（3444078585）。
 启动时按当前进程的补丁特征码、方法表和 VM 接口判断兼容性。无需替换游戏文件。
 若更新后必要特征码或内存布局发生变化，整组补丁不会提交。请保留 [FrameLab] 日志和游戏版本号。
-看到 state=1 和 sites 大于 0 表示成功。profile=765779 表示所用的地址表，实际游戏版本见主菜单。
+启动日志中应见 v=1.8.0 mod=1、client=0、state=1 和大于 0 的 sites。profile=768513 表示所用的地址表，实际游戏版本见主菜单。
 
-解压到游戏目录的 mods 中。保留英文目录名 FrameLab。启用世界模组后完整重启地面和洞穴分片。
-不要与 StarveJIT、旧版 FrameLab 或旧加载器同时使用。无需 BAT 或更换 bin64 文件。
+订阅服务端 3856217184，房主在世界模组列表启用。专服按分片启用前置和本模组，更新后完整重启地面和洞穴分片。
+本地版与同端工坊服务端（3856217184）只启用一个。不要与 StarveJIT 或旧加载器同时使用。无需 BAT 或更换 bin64 文件。
 不要把客户端的省内存参数加在专服上。请移出旧版目录备份，避免遗留的 INI 覆写默认值。
 默认使用 BulletStepMode=0。保持引擎要求的物理子步上限，不改变碰撞精度。
 1.4.1 修复重复必需标签漏查。候选等距或距离极接近时由原版引擎决定顺序，避免改变首选目标。
@@ -18,10 +44,18 @@ BulletStepMode=0
 BulletTree=0
 TagGroups=0
 BehaviourStatus=0
-以上后三行分别关闭碰撞树遍历、标签分组和行为树状态保存优化。删除相应行可恢复默认。
+FindEntityFilter=0
+BrainQueue=0
+以上为排查示例。保留需要关闭的项目即可。最后两项分别关闭目标过滤和生物队列加速，默认均为 1。
+控制台 FindEntity 与 BrainQueue 表示脚本路径是否装载。food_rejects、spider_rejects 统计快速排除的槽位，
+batches 统计进入原生队列的更新批数，lua_fallback 表示整批回到 Lua。order_hints 只影响排序方式的选择。
+1.8.0 平摊短时卡顿。持续过载时让游戏按原版时间步处理，每次最多额外偿还一个时间步，仍遵守原版单次上限。
+两次 c_framelab() 之间，deferred_ms 为当前待补时间，lost_ms 为额外丢时，stock_capped_ms 为原版上限外的时间，reset_ms 为暂停或重置时清除的积压。不能保证任意负载下保持 30 TPS。
+改加载选项后请重启相应分片。FrameLabCompatibility().restart_options 显示待重启的配置。
+Short spikes are smoothed. Sustained load uses the original fixed-step loop, with at most one extra tick of debt repaid per call within the stock cap. Restart each affected shard after changing loader settings.
 遇到更新或不兼容时退出游戏和专服，停用模组并移出目录。
 
-FrameLab for DontStarveLuaJIT2, Windows x64, tested on game build 765779
+FrameLab for DontStarveLuaJIT2, Windows x64, tested on game build 768513
 This is an independent compatibility port. No affiliation with Klei, fesily,
 the LuaJIT project or the StarveJIT project is implied.
 
@@ -43,7 +77,7 @@ LuaJIT 2.1 by Mike Pall and contributors, fesily's DS header revision
 1b2613636ed0a90677e73ccc5b860414e0a38294. See licenses/LuaJIT.txt.
 Only the headers needed to build the readers are included. No VM is distributed.
 
-FrameLab 1.4.3 uses the LuaJIT2 entry of the enabled server mod.
+FrameLab 1.8.0 uses the LuaJIT2 entry of the enabled server mod.
 The Lua entry files and package layout are original integration code.
 The shipped package starts only in the server process. FrameLab adds a
 conservative spatial tag filter and server-side trace cache settings via
@@ -61,7 +95,7 @@ FollowSymbol arguments and verification, SetHaunted float, entity, platform
 and physics wake guards. FrameLab uses its own LuaJIT2 state checks and
 keeps SetParent on the guarded proxy. No StarveJIT VM or crash reporter.
 
-FrameLab 1.4.3 uses an independently adapted, order-preserving variant
+FrameLab 1.8.0 uses an independently adapted, order-preserving variant
 of Bullet's btDbvt tree-pair traversal. The reference traversal is from
 https://github.com/bulletphysics/bullet3/blob/3.25/src/BulletCollision/BroadphaseCollision/btDbvt.h
 Copyright (c) 2003-2007 Erwin Coumans, https://bulletphysics.org
@@ -72,3 +106,21 @@ No Bullet replacement library is included.
 Win64 world-space motion and entity lifetime checks adapted from StarveJIT 1.2.4 (MIT).
 Copyright (c) 2026 f1sherb0y (StarveJIT contributors). See licenses/StarveJIT.txt.
 https://github.com/f1sherb0y/StarveJIT/blob/v1.2.4/dst/sj_dst_opt_win64_server.c
+
+纯内存 V6
+工坊版在 LuaJIT2 提供订阅目录后、读取主功能脚本前提交预热请求。关闭快速加载时不会预热。快速进服控制脚本、路径、翻译及模组目录读取。仅在同一 Lua 环境返回未执行过的预编译函数，保留游戏的加载许可。关闭后重启即可走原流程。不要同时启用 DSTFast 独立版或工坊快速进服组件。诊断可读取 FrameLabLoadingDiagnostics()。
+
+V6 仅在本分片进程内复用已校验的模组资源。目录、版本及内容变化会触发重新检查。未添加客户端渲染功能。
+脚本包解压使用 libdeflate 和 miniz，许可见 licenses 目录。不会保存持久化加速缓存。
+
+本版兼容性和诊断
+遇到跟随回调、动态替换的唤醒函数、复杂属性表或循环引用，会把相应调用交回游戏。生成实体失败时只报告一次，不重新创建实体。
+物理默认使用原版步数。旧配置的可选限步模式也不再截断累计时间，倍速和物理积压时保留原有步数。
+只运行一套 FrameLab 和引擎优化。启动日志中的 [FrameLabCompat] 提示冲突，不会移动或替换其他模组、系统 DLL 或前置文件。
+游戏中执行 c_framelab() 可核对脚本版本、原生版本编号和兼容状态。FrameLabCompatibility() 提供详细标记。启动后更改补帧或加载模组请完整重启游戏。
+
+FrameLab compatibility update (2026-12-18)
+Transform, OnPhysicsWake and Sim::CallLua guards, and the client NetPace
+continuation adapt selected changes from StarveJIT v1.2.6 / v1.2.7.
+Copyright (c) 2026 f1sherb0y (StarveJIT contributors). MIT, see licenses/StarveJIT.txt.
+https://github.com/f1sherb0y/StarveJIT/tree/v1.2.7

@@ -4,10 +4,63 @@
 typedef struct MxGeometry {
     unsigned vao,buf,source,handle,nv,m,base,vert;
     uintptr_t asset;
+    uint64_t touched,ordinal;
+    unsigned revision;
     uint32_t pairs[MX_MAX][2];
 } MxGeometry;
 static MxGeometry mx_geometries[MX_GCAP];
 static unsigned mx_used,mx_bytes;
+static uint64_t mx_order,mx_next_reap;
+static unsigned mx_hand,mx_revisions[1024];
+static unsigned mx_revision(unsigned vbo) {
+    return __atomic_load_n(&mx_revisions[vbo&1023],__ATOMIC_ACQUIRE);
+}
+/* A collision can invalidate an extra entry, never keep an older upload alive. */
+static void mx_uploaded(unsigned vbo) {
+    if (vbo) __atomic_add_fetch(&mx_revisions[vbo&1023],1,__ATOMIC_RELEASE);
+}
+static void mx_discard(MxGeometry *g,unsigned reason){
+    if(!g->vao)return;
+    mg.DeleteVertexArrays(1,&g->vao);
+    mg.DeleteBuffers(1,&g->buf);
+    mx_used--;mx_bytes-=g->vert*20u;
+    memset(g,0,sizeof(*g));
+    MCNT(reason);
+}
+static void mx_reap(uint64_t now){
+    if(now<mx_next_reap)return;
+    mx_next_reap=now+50;
+    for(unsigned j=0;j<8;j++){
+        MxGeometry *g=mx_geometries+(mx_hand++&(MX_GCAP-1));
+        if(!g->vao)continue;
+        if(mx_revision(g->source)!=g->revision)mx_discard(g,10);
+        else if(now-g->touched>=60000)mx_discard(g,9);
+    }
+}
+static MxGeometry *mx_oldest(MxGeometry *set,unsigned count){
+    MxGeometry *old=set;
+    for(unsigned i=0;i<count;i++){
+        MxGeometry *g=set+i;
+        if(!g->vao)return g;
+        if(g->ordinal<old->ordinal)old=g;
+    }
+    return old;
+}
+/* Four independent ways keep lookup bounded even when every slot is occupied. */
+static int mx_reserve(MxGeometry *g,unsigned need){
+    if(need>MX_BYTES)return 0;
+    if(g->vao)mx_discard(g,8);
+    while(mx_bytes>MX_BYTES-need){
+        MxGeometry *old=NULL;
+        for(unsigned i=0;i<MX_GCAP;i++){
+            MxGeometry *q=mx_geometries+i;
+            if(q->vao&&(!old||q->ordinal<old->ordinal))old=q;
+        }
+        if(!old)return 0;
+        mx_discard(old,8);
+    }
+    return 1;
+}
 static int mx_buffer_ok(int bound,const MxBatch *b,int *offset){
     int active=0,size=0,type=0,stride=0,vbo=0,bytes=0,mapped=0,divisor=0;
     void *p=NULL;
@@ -35,16 +88,21 @@ static MxGeometry *mx_mesh(const MxBatch *b,uintptr_t build,unsigned vb,unsigned
         vert+=b->v[i].length;
     }
     if(vert<3||vert>8192||vert%3)return NULL;
-    MxGeometry *g=NULL;
-    for(unsigned iter=0;iter<MX_GCAP;iter++){
-        MxGeometry *q=mx_geometries+((h+iter)&(MX_GCAP-1));
-        if(!q->vao){g=q;break;}
+    uint64_t now=GetTickCount64();
+    mx_reap(now);
+    MxGeometry *set=mx_geometries+(((h^(h>>16))&(MX_GCAP/4-1))*4);
+    unsigned revision=mx_revision(vb);
+    for(unsigned iter=0;iter<4;iter++){
+        MxGeometry *q=set+iter;
+        if(!q->vao)continue;
+        if(mx_revision(q->source)!=q->revision){mx_discard(q,10);continue;}
+        if(now-q->touched>=60000){mx_discard(q,9);continue;}
         if(q->asset!=build||q->source!=vb||q->handle!=ref||q->m!=count||q->base!=base||q->nv!=b->nv||q->vert!=vert)continue;
         unsigned k=0;
         for(;k<count;k++)if(q->pairs[k][0]!=b->v[base+k].offset||q->pairs[k][1]!=b->v[base+k].length)break;
-        if(k==count){MCNT(23);return q;}
+        if(k==count){q->ordinal=++mx_order;q->touched=now;MCNT(23);return q;}
     }
-    if(!g||mx_used>=MX_GCAP||mx_bytes+vert*20>MX_BYTES){MCNT(24);return NULL;}
+    MxGeometry *g=mx_oldest(set,4);
     int offset=0;
     if(!mx_buffer_ok((int)vb,b,&offset)){MCNT(25);return NULL;}
     int prior=0;
@@ -52,7 +110,11 @@ static MxGeometry *mx_mesh(const MxBatch *b,uintptr_t build,unsigned vb,unsigned
     if(mg.GetError())return NULL;
     unsigned vao=0,buf=0;
     mg.GenVertexArrays(1,&vao);mg.GenBuffers(1,&buf);
-    if(!vao||!buf||mg.GetError())return NULL;
+    if(!vao||!buf||mg.GetError()||!mx_reserve(g,vert*20u)){
+        if(vao)mg.DeleteVertexArrays(1,&vao);
+        if(buf)mg.DeleteBuffers(1,&buf);
+        MCNT(24);return NULL;
+    }
     mg.BindBuffer(0x8f37,buf);
     mg.BufferData(0x8f37,(intptr_t)vert*20,NULL,0x88e4);
     unsigned pos=0;
@@ -79,6 +141,7 @@ static MxGeometry *mx_mesh(const MxBatch *b,uintptr_t build,unsigned vb,unsigned
         mg.DeleteVertexArrays(1,&vao);mg.DeleteBuffers(1,&buf);
         return NULL;
     }
+    g->touched=now;g->ordinal=++mx_order;g->revision=revision;
     g->m=count;g->vert=vert;g->asset=build;g->base=base;
     g->nv=b->nv;g->source=vb;g->handle=ref;g->vao=vao;g->buf=buf;
     mx_used++;mx_bytes+=vert*20;

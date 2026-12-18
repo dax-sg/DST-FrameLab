@@ -3,7 +3,9 @@ param(
     [string]$Zig="zig.exe",
     [string]$GameRoot=$env:DST_GAME_ROOT,
     [string]$Output="",
-    [string]$LuaRuntime=""
+    [string]$LuaRuntime="",
+    [string]$Python="",
+    [string]$LuaJIT=""
 )
 $ErrorActionPreference='Stop'
 if (-not $GameRoot) {throw 'Pass -GameRoot or set DST_GAME_ROOT to the DST install directory.'}
@@ -22,8 +24,19 @@ $prev=$env:STARVEJIT_DST_WIN64_SCRIPTS_ZIP
 Push-Location $PSScriptRoot
 try {
     $env:STARVEJIT_DST_WIN64_SCRIPTS_ZIP=$bundle
+    $cpuExe=Join-Path $Output 'cpu_split.exe'
+    & $Zig cc -std=c11 -O2 -Werror -Wall -Wextra -o $cpuExe tests/cpu_split.c
+    if ($LASTEXITCODE -ne 0) {throw 'CPU test compilation failed'}
+    & $cpuExe
+    if ($LASTEXITCODE -ne 0) {throw 'CPU selection or restore failure'}
+    if ($LuaJIT) {
+        & $LuaJIT tests/cpu_split.lua server
+        if ($LASTEXITCODE -ne 0) {throw 'CPU option test failed'}
+        & $LuaJIT -joff tests/cpu_split.lua server
+        if ($LASTEXITCODE -ne 0) {throw 'CPU option interpreter test failed'}
+    }
     $exe=Join-Path $Output 'fl_unit.exe'
-    & $Zig cc -std=c11 -municode -O2 -Werror -Wall -Wextra -fno-strict-aliasing -ffp-contract=off -o $exe tests/unit.c
+    & $Zig cc -std=c11 -DFL_BUNDLED_LOADING -municode -O2 -Werror -Wall -Wextra -fno-strict-aliasing -ffp-contract=off -o $exe tests/unit.c
     if ($LASTEXITCODE -ne 0) {throw 'Test compilation failed'}
     & $exe $server $client
     if ($LASTEXITCODE -ne 0) {throw 'Unit test failure'}
@@ -41,6 +54,14 @@ try {
             if ($LASTEXITCODE -ne 0) {throw "Compilation failed for $case"}
             & $verifyExe $vm
             if ($LASTEXITCODE -ne 0) {throw "Checks failed for $case"}
+        }
+        if ($Python) {
+            $logicDir=Join-Path $Output 'logic144'
+            & $Python -B tests/logic144.py --vm $vm --scripts $bundle --output $logicDir --zig $Zig
+            if ($LASTEXITCODE -ne 0) {throw 'Lua integration checks failed'}
+            $aiDir=Join-Path $Output 'ai144'
+            & $Python -B tests/ai144.py --vm $vm --scripts $bundle --output $aiDir --zig $Zig
+            if ($LASTEXITCODE -ne 0) {throw 'AI integration checks failed'}
         }
     }
 } finally {

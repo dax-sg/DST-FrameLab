@@ -23,8 +23,19 @@ $prev=$env:STARVEJIT_DST_WIN64_SCRIPTS_ZIP
 Push-Location $PSScriptRoot
 try {
     $env:STARVEJIT_DST_WIN64_SCRIPTS_ZIP=$bundle
+    $cpuExe=Join-Path $Output 'cpu_split.exe'
+    & $Zig cc -std=c11 -O2 -Werror -Wall -Wextra -o $cpuExe tests/cpu_split.c
+    if ($LASTEXITCODE -ne 0) {throw 'CPU test compilation failed'}
+    & $cpuExe
+    if ($LASTEXITCODE -ne 0) {throw 'CPU selection or restore failure'}
+    if ($LuaJIT) {
+        & $LuaJIT tests/cpu_split.lua client
+        if ($LASTEXITCODE -ne 0) {throw 'CPU option test failed'}
+        & $LuaJIT -joff tests/cpu_split.lua client
+        if ($LASTEXITCODE -ne 0) {throw 'CPU option interpreter test failed'}
+    }
     $exe=Join-Path $Output 'fl_unit.exe'
-    & $Zig cc -std=c11 -municode -O2 -Werror -Wall -Wextra -fno-strict-aliasing -ffp-contract=off -o $exe tests/unit.c
+    & $Zig cc -std=c11 -DFL_BUNDLED_LOADING -municode -O2 -Werror -Wall -Wextra -fno-strict-aliasing -ffp-contract=off -o $exe tests/unit.c
     if ($LASTEXITCODE -ne 0) {throw 'Test compilation failed'}
     & $exe $server $client
     if ($LASTEXITCODE -ne 0) {throw 'Unit test failure'}
@@ -34,10 +45,26 @@ try {
     & $matrix
     if ($LASTEXITCODE -ne 0) {throw 'FindEntities matrix failed'}
     if ($LuaJIT) {
+        & $LuaJIT tests/bloom_controller.lua
+        if ($LASTEXITCODE -ne 0) {throw "Adaptive bloom controller tests failed"}
+        & $LuaJIT -joff tests/bloom_controller.lua
+        if ($LASTEXITCODE -ne 0) {throw "Adaptive bloom interpreted tests failed"}
+        & $LuaJIT tests/r3_controller.lua
+        if ($LASTEXITCODE -ne 0) {throw "R3 controller tests failed"}
+        & $LuaJIT -joff tests/r3_controller.lua
+        if ($LASTEXITCODE -ne 0) {throw "R3 interpreted controller tests failed"}
         & $LuaJIT tests/mesh_controller.lua
         if ($LASTEXITCODE -ne 0) {throw "Mesh controller tests failed"}
         & $LuaJIT -joff tests/mesh_controller.lua
         if ($LASTEXITCODE -ne 0) {throw "Mesh interpreted tests failed"}
+        & $LuaJIT tests/workshop_prewarm.lua
+        if ($LASTEXITCODE -ne 0) {throw 'Workshop prewarm checks failed'}
+        & $LuaJIT -joff tests/workshop_prewarm.lua
+        if ($LASTEXITCODE -ne 0) {throw 'Interpreted workshop prewarm checks failed'}
+        & $LuaJIT tests/loading.lua
+        if ($LASTEXITCODE -ne 0) {throw 'Client/server loading checks failed'}
+        & $LuaJIT -joff tests/loading.lua
+        if ($LASTEXITCODE -ne 0) {throw 'Interpreted loading checks failed'}
         & $LuaJIT tests/controller.lua
         if ($LASTEXITCODE -ne 0) {throw 'Lua controller tests failed'}
         & $LuaJIT -joff tests/controller.lua

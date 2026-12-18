@@ -1,4 +1,4 @@
--- Disposable Win64 offline server benchmark, game 765779 only.
+-- Disposable Win64 offline server benchmark, game 768513 only.
 local sj=G.rawget(G,"starvejit")
 local status=(sj and sj.status) or G.rawget(G,"Spider1000JitActive")
 local ok,on=G.pcall(status)

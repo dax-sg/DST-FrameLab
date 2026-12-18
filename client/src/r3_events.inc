@@ -1,0 +1,159 @@
+/* Only the final premultiplied-colour path has the identity property.
+ * Earlier stencil writes, alpha-cutout, bloom and depth passes stay intact. */
+static int r3_zero_colour(const R3Program *s){
+    if(s->bloom||!(s->value[R3_PARAMS][0]<=0.f)||s->value[R3_PARAMS][2]==1.f)return 0;
+    for(int j=0;j<16;j++)if(s->value[R3_COLOUR][j]!=0.f)return 0;
+    return 1;
+}
+static int r3_int(unsigned k){int n=0;r3g.GetIntegerv(k,&n);return n;}
+static int r3_no_writes(void){
+    if(!r3g.IsEnabled(0x0be2)||r3g.IsEnabled(0x809e))return 0;
+    if(r3g.IsEnabled(0x0b71)&&r3_int(0x0b72))return 0;
+    if(r3g.IsEnabled(0x0b90)&&(r3_int(0x0b98)||r3_int(0x8ca5))){
+        static const unsigned operations[]={0x0b94,0x0b95,0x0b96,0x8801,0x8802,0x8803};
+        for(int i=0;i<6;i++)if(r3_int(operations[i])!=0x1e00)return 0;
+    }
+    return r3_int(0x8009)==0x8006&&r3_int(0x883d)==0x8006&&
+           r3_int(0x80c8)==0x0303&&r3_int(0x80ca)==0x0303;
+}
+static int r3_take(R3Renderer *r,unsigned mode,int first,int count,unsigned type,const void *indices){
+    R3Program *s=r3_program(r);
+    if(!s){R3_INC(R3_UNSUPPORTED);return 0;}
+    R3_INC(R3_IN);
+    if(s->skin)R3_INC(R3_SKIN_IN);
+    if(s->bloom)R3_INC(R3_BLOOM_IN);
+    if(!r->attrib_valid||!r->attrib_enabled||!r->vertex||(type&&!r->element)||
+       count<3||first<0||(mode!=4&&mode!=5)){
+        R3_INC(R3_FORMAT);return 0;
+    }
+    if(r3_zero_colour(s)){
+        R3_INC(R3_ALPHACHECK);
+        if(!r->guard_valid){r->transparent_ok=r3_no_writes();r->guard_valid=1;}
+        if(r->transparent_ok){R3_INC(R3_TRANSPARENT);return 1;}
+    }
+    R3Original src={.source=r->vertex,.indices=type?(unsigned)r->element:0,.mode=mode,
+       .type=type,.vertex_offset=r->offset,.index_offset=(uintptr_t)indices,.first=first,.count=count};
+    return r3_queue(r,src);
+}
+static void r3_barrier(void){
+    R3Renderer *r=r3_active();
+    if(r){r3_flush(r,R3_BARRIERS);r->guard_valid=0;}
+}
+static void r3_cleanup(R3Renderer *r,int owns){
+    if(!r)return;
+    if(owns){
+        r3_flush(r,R3_STATE);
+        for(int i=0;i<R3_PROGS;i++)r3_forget(r->known+i);
+        if(r->vao)r3g.DeleteVertexArrays(1,&r->vao);
+        if(r->vbo)r3g.DeleteBuffers(1,&r->vbo);
+    }
+    int failure=r->failed;
+    r3_release_sources(r);
+    memset(r,0,sizeof(*r));r->failed=failure;
+    if(!failure)r3_status(1);
+}
+static void r3_snapshot_attribute(R3Renderer *r){
+    int n=0,stride=0,type=0,d=0,vb=0;
+    void *off=NULL;
+    r3g.GetVertexAttribiv(0,0x8622,&r->attrib_enabled);
+    r3g.GetVertexAttribiv(0,0x8623,&n);
+    r3g.GetVertexAttribiv(0,0x8624,&stride);
+    r3g.GetVertexAttribiv(0,0x8625,&type);
+    r3g.GetVertexAttribiv(0,0x889f,&vb);
+    r3g.GetVertexAttribiv(0,0x88fe,&d);
+    r3g.GetVertexAttribPointerv(0,0x8645,&off);
+    r->vertex=(unsigned)vb;r->offset=(uintptr_t)off;
+    r->attrib_valid=n==4&&(stride==16||!stride)&&type==0x1406&&!d&&!(r->offset&3);
+}
+static int r3_begin(R3Renderer *r,void *ctx,int epoch){
+    const char *v=r3g.GetString(0x1f02),*renderer=r3g.GetString(0x1f01);
+    if(!ctx||!v||!renderer||!strstr(v,"OpenGL ES 3.")||!strstr(renderer,"ANGLE")||
+       (!strstr(renderer,"Vulkan")&&!strstr(renderer,"Direct3D11")&&!strstr(renderer,"D3D11")))return 0;
+    unsigned prior=r3g.GetError();if(prior){if(!r3_pending_error)r3_pending_error=prior;return 0;}
+    r->context=ctx;r->epoch=(unsigned)epoch;
+    r->max_units=r3_int(0x8872);
+    if(r->max_units>R3_UNITS)r->max_units=R3_UNITS;
+    if(r->max_units<8||r3_int(0x8dfd)<64||r3_int(0x8dfb)<256)return 0;
+    /* Only temporarily borrow high units, never the five stock samplers. */
+    r->slots=r->max_units-5;
+    if(r->slots>R3_PAGES)r->slots=R3_PAGES;
+    for(int i=0;i<r->slots;i++)r->units[i]=5+i;
+    R3_SET(R3_MAXSLOTS,r->slots);
+    r->cur=r3_int(0x84e0)-R3_UNIT;
+    if(r->cur<0||r->cur>=R3_UNITS)return 0;
+    r->program=r3_int(0x8b8d);r->element=r3_int(0x8895);
+    for(int i=0;i<r->max_units;i++){
+        r3g.ActiveTexture(R3_UNIT+(unsigned)i);r->texture[i]=r3_int(0x8069);
+    }
+    r3g.ActiveTexture(R3_UNIT+(unsigned)r->cur);
+    r3_snapshot_attribute(r);
+    int vao=r3_int(0x85b5);
+    r3g.GenVertexArrays(1,&r->vao);r3g.GenBuffers(1,&r->vbo);
+    if(!r->vao||!r->vbo)return 0;
+    r3g.BindVertexArray(r->vao);
+    r3g.EnableVertexAttribArray(0);r3g.EnableVertexAttribArray(1);
+    r3g.BindVertexArray((unsigned)vao);
+    LARGE_INTEGER f;
+    if(r3g.GetError()||!QueryPerformanceFrequency(&f)||f.QuadPart<=0)return 0;
+    r->last_present=r->sample_count=r->sample_at=0;
+    r->frequency=(uint64_t)f.QuadPart;
+    r->enabled=1;r3_status(2);
+    fl_log("R3 ready slots=%d tween=%d backend=%s",r->slots,!!(fl_compat&FL_COMPAT_TWEEN),
+        strstr(renderer,"Vulkan")?"Vulkan":"D3D11");
+    return 1;
+}
+static int r3_compare_time(const void *a,const void *b){
+    unsigned x=*(const unsigned*)a,y=*(const unsigned*)b;
+    return (x>y)-(x<y);
+}
+static void r3_measure(R3Renderer *r){
+    LARGE_INTEGER now;QueryPerformanceCounter(&now);
+    uint64_t end=(uint64_t)now.QuadPart;
+    if(r->last_present&&end>r->last_present){
+        uint64_t us=(end-r->last_present)*1000000/r->frequency;
+        r->frame_samples[r->sample_at++%R3_FRAMES]=us>UINT32_MAX?UINT32_MAX:(unsigned)us;
+        if(r->sample_count<R3_FRAMES)r->sample_count++;
+        if(!(r->sample_at%8)){
+            unsigned copy[R3_FRAMES],n=r->sample_count;
+            memcpy(copy,r->frame_samples,n*sizeof(unsigned));
+            qsort(copy,n,sizeof(unsigned),r3_compare_time);
+            R3_SET(R3_P50,copy[(n-1)/2]);R3_SET(R3_P95,copy[(95*n+99)/100-1]);
+        }
+    }
+    r->last_present=end;R3_INC(R3_FRAMENO);
+}
+static void r3_present(void){
+    if(!r3_installed){mx_on_present();return;}
+    void *ctx=r3_current();
+    if(!ctx)return;
+    int wanted=__atomic_load_n(&r3_wanted,__ATOMIC_ACQUIRE);
+    int reset=__atomic_load_n(&r3_reset,__ATOMIC_ACQUIRE);
+    if(!__atomic_load_n(&r3_thread,__ATOMIC_ACQUIRE)&&wanted){
+        DWORD empty=0;
+        if(__atomic_compare_exchange_n(&r3_thread,&empty,GetCurrentThreadId(),0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)){
+            r3_render=(R3Renderer*)calloc(1,sizeof(R3Renderer));
+            if(!r3_render){r3_status(-4);return;}
+        }
+    }
+    R3Renderer *r=r3_owner();
+    if(!r)return;
+    if(r->context&&ctx!=r->context){r3_cleanup(r,0);r3_stop(r,-6);return;}
+    if(r->enabled)r3_flush(r,R3_BARRIERS);
+    if(r->context&&(r->failed||!wanted||r->epoch!=(unsigned)reset))r3_cleanup(r,1);
+    if(r->failed)return;
+    if(!wanted){
+        if(__atomic_load_n(&r3_sampling,__ATOMIC_ACQUIRE)){
+            if(!r->frequency){
+                LARGE_INTEGER f;
+                if(!QueryPerformanceFrequency(&f)||f.QuadPart<=0)return;
+                r->frequency=(uint64_t)f.QuadPart;
+            }
+            r3_measure(r);
+        }else r->last_present=r->sample_count=r->sample_at=0;
+        return;
+    }
+    if(!r->enabled&&!r3_begin(r,ctx,reset)){
+        r3_stop(r,-5);r3_cleanup(r,1);return;
+    }
+    r->clock_ms=GetTickCount64();r3_reap(r);r3_measure(r);
+}

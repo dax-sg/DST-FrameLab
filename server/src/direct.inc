@@ -291,6 +291,7 @@ static inline int fl_try_direct(lua_State *L,int idx,uintptr_t reg_rva,void *obj
     TValue *b=L->base;
     int n=(int)(L->top-b);
     double out[3]={0.,0.,0.};
+    uint32_t tag_hash;
     int result;
     switch(id) {
       case 1: /* ENTITY:GetGUID */
@@ -323,8 +324,13 @@ static inline int fl_try_direct(lua_State *L,int idx,uintptr_t reg_rva,void *obj
         fl_direct_usage[id]++; return 1;
       case 5: /* ENTITY:HasTag */
         if(n!=2) return -1;
-        if(!fl_text((b+1)) && !(fl_number((b+1)) && numV((b+1))>=0. && numV((b+1))<=4294967295.)) return -1;
-        result=sj_srv_dir_ent_has_tag(obj,(tvisstr((b+1))?sj_srv_gcstr_klei_hash(strV((b+1))):(uint32_t)numV((b+1))));
+        if(tvisstr(b+1)) {
+          if(!fl_checked_tag(strV(b+1),&tag_hash))return -1;
+        } else {
+          if(!fl_number(b+1) || numV(b+1)<0. || numV(b+1)>4294967295.)return -1;
+          tag_hash=(uint32_t)numV(b+1);
+        }
+        result=sj_srv_dir_ent_has_tag(obj,tag_hash);
         if(result<0) return -1;
         setboolV(b,result!=0);
         L->top=b+1;
@@ -383,8 +389,8 @@ static inline int fl_try_direct(lua_State *L,int idx,uintptr_t reg_rva,void *obj
         fl_direct_usage[id]++; return 0;
       case 15: /* ENTITY:RemoveTag */
         if(n!=2) return -1;
-        if(!fl_text((b+1))) return -1;
-        result=sj_srv_dir_ent_remove_tag(obj,sj_srv_gcstr_klei_hash(strV((b+1))));
+        if(!tvisstr(b+1) || !fl_checked_tag(strV(b+1),&tag_hash))return -1;
+        result=sj_srv_dir_ent_remove_tag(obj,tag_hash);
         if(result<0) return -1;
         fl_direct_usage[id]++; return 0;
       case 16: /* TRANSFORM:SetPosition */

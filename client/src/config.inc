@@ -1,5 +1,8 @@
 /* A single module-relative INI. Nothing in a save or bin64 is edited. */
 extern IMAGE_DOS_HEADER __ImageBase;
+#ifdef FL_BUNDLED_LOADING
+extern int fl_loading_owns_zip(void);
+#endif
 static int fl_physics_mode;
 static int fl_trace_cache;
 static int fl_batch_allowed;
@@ -56,6 +59,10 @@ static int fl_config_at(const wchar_t *path) {
     if(!fl_client || !(flags&FL_LUNA) || !(flags&FL_SPATIAL) || !(flags&FL_CACHE)) fl_tag_index=0;
     if(!fl_client || !(flags&(FL_BLOOM|FL_UNIFORM))) fl_render_fast=0;
     if(!fl_client) flags&=~(FL_BLOOM|FL_UNIFORM|FL_FIFO);
+#ifdef FL_BUNDLED_LOADING
+    /* Apply after the Features override as both loaders share a script entry. */
+    if((flags&FL_ZIP) && ((fl_compat&FL_COMPAT_EXTERNAL_LOAD) || fl_loading_owns_zip())) flags&=~FL_ZIP;
+#endif
     return flags;
 }
 static int fl_config(void) {

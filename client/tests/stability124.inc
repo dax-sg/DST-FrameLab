@@ -37,7 +37,7 @@ static void test_stability124(void) {
     r.direct.fn_ent_retire=(uintptr_t)fl124_count;
     g_srv_base=0; g_srv_rvas=&r;
     *(void**)(tp+8)=tr; *(void**)(pp+8)=phys;
-    *(void**)(phys+0x28)=tr; *(void**)(tr+0x18)=ent;
+    *(void**)(phys+0x68)=tr; *(void**)(tr+0x18)=ent;
     *(void**)(ent+0xf0)=sim; *(void**)(sim+0x78)=mgr;
     *(void**)(sim+0xb8)=state; *(void**)(proxy+8)=sim;
     ent[0x1c9]=mgr[0x268]=1;

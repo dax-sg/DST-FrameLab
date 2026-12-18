@@ -224,6 +224,26 @@ static inline uint32_t sj_srv_gcstr_klei_hash(const GCstr *gs)
   return sj_srv_gcstr_klei_hash_raw(gs->hash, strdata(gs), gs->len, NULL);
 }
 
+/* A checked hit is a byte-for-byte match to a nul-free string. The raw
+ * hash cache also serves APIs accepting arbitrary bytes; those insertions
+ * reset valid to 1 and cannot be promoted until the text check succeeds. */
+static inline int fl_checked_tag_bytes(uint32_t lj_hash,const char *s,uint32_t len,uint32_t *out)
+{
+  SjSrvGcStrHashSlot *slot=&g_srv_gcstr_hcache[lj_hash & SJ_SRV_GCSTR_HCACHE_MASK];
+  if (len<=SJ_SRV_GCSTR_HCACHE_MAXL && slot->valid==2u && slot->lj_hash==lj_hash &&
+      slot->len==len && (!len || !memcmp(slot->bytes,s,len))) {
+    *out=slot->klei_hash;
+    return 1;
+  }
+  if (memchr(s,0,len))return 0;
+  *out=sj_srv_gcstr_klei_hash_raw(lj_hash,s,len,NULL);
+  if (len<=SJ_SRV_GCSTR_HCACHE_MAXL)slot->valid=2u;
+  return 1;
+}
+static inline int fl_checked_tag(const GCstr *s,uint32_t *out) {
+  return fl_checked_tag_bytes(s->hash,strdata(s),s->len,out);
+}
+
 /* For StarveJIT Direct-Bridge SJ_DARG_STR_PTR / SJ_DARG_OPT_STR_PTR leaves:
 ** s is GUARANTEED to be strdata(GCstr *), so (const GCstr *)s - 1 is valid! */
 static inline uint32_t sj_srv_strptr_klei_hash(const char *s)
@@ -736,7 +756,7 @@ SJ_SRV_API int sj_srv_tagset_has_tag(const uint32_t *tags, uint32_t count,
 /* Opt 8 v4: Single-pass SSE2 register-resident tag matcher for FindEntities.
    Loads each 4-tag chunk of etags ONCE and compares against all pre-splatted
    must/cant/oneof tags in XMM registers. */
-SJ_SRV_API int sj_srv_find_ent_match_tags_sse2(const uint32_t *etags, uint32_t ecnt,
+static int fl_match_general(const uint32_t *etags, uint32_t ecnt,
                                                const uint32_t *must, uint32_t n_must,
                                                const uint32_t *cant, uint32_t n_cant,
                                                const uint32_t *oneof, uint32_t n_oneof)
@@ -754,11 +774,17 @@ SJ_SRV_API int sj_srv_find_ent_match_tags_sse2(const uint32_t *etags, uint32_t e
   if (ecnt == 0u)
     return 1;
 
-  /* Common single required/prohibited tags, including the implicit
-   * classified exclusion. Preserve the full matcher for other shapes. */
-  if (fl_tag_index && ecnt <= 32u && !n_oneof && n_must <= 1u && n_cant <= 1u)
-    return (!n_must || fl_has_short_tag(etags, ecnt, *must)) &&
-           (!n_cant || !fl_has_short_tag(etags, ecnt, *cant));
+  /* In common short filters a required miss, a forbidden hit or the
+   * first true alternative can terminate early. Each term is exact,
+   * even for repeated tags or collisions in a group mask. */
+  if (fl_tag_index && ecnt<=32u && n_must<=2u && n_cant<=2u && n_oneof<=2u) {
+    if ((n_must && !fl_has_short_tag(etags,ecnt,must[0])) ||
+        (n_must==2u && !fl_has_short_tag(etags,ecnt,must[1])))return 0;
+    if ((n_cant && fl_has_short_tag(etags,ecnt,cant[0])) ||
+        (n_cant==2u && fl_has_short_tag(etags,ecnt,cant[1])))return 0;
+    return !n_oneof || fl_has_short_tag(etags,ecnt,oneof[0]) ||
+           (n_oneof==2u && fl_has_short_tag(etags,ecnt,oneof[1]));
+  }
   if (n_must <= 4u && n_cant <= 8u && n_oneof <= 4u) {
     __m128i vm[4], vc[8], vo[4];
     uint32_t want_must = (n_must > 0u) ? ((1u << n_must) - 1u) : 0u;
@@ -836,6 +862,17 @@ SJ_SRV_API int sj_srv_find_ent_match_tags_sse2(const uint32_t *etags, uint32_t e
   return 1;
 }
 
+/* The plain query and one required tag (plus optional INLIMBO) are very
+ * common. Avoid preparing the general filter's stack on this path. */
+SJ_SRV_API inline __attribute__((always_inline)) int sj_srv_find_ent_match_tags_sse2(
+    const uint32_t *etags,uint32_t ecnt,const uint32_t *must,uint32_t n_must,
+    const uint32_t *cant,uint32_t n_cant,const uint32_t *oneof,uint32_t n_oneof) {
+  if (!n_oneof && (n_must|n_cant)<=1u && fl_tag_index && ecnt<=32u)
+    return (!n_must || fl_has_short_tag(etags,ecnt,*must)) &&
+           (!n_cant || !fl_has_short_tag(etags,ecnt,*cant));
+  return fl_match_general(etags,ecnt,must,n_must,cant,n_cant,oneof,n_oneof);
+}
+
 typedef uint8_t (*srv_cell_circle_fn)(void *sh, const float *center2,
                                       float radius, float min_x,
                                       float min_z, float max_x, float max_z);
@@ -887,9 +924,9 @@ SJ_SRV_API const SjMsvcSpatialCell *sj_srv_sh_cell_ht64_find(SjSrvShCellHt64 *ht
   return c;
 }
 
-/* Opt 8 v5 (R30B Opt 73B): 4-pass 8-bit LSD radix sort with automatic
-   trivial-byte pass-skip & -0.0f normalization (stable & IEEE-754 bit-exact
-   for all non-negative dist2 >= 0.0f). */
+/* Stable nonnegative distance order. Use insertion sort for tiny lists,
+ * three exact 9-bit digits for eligible large lists and the original
+ * four-byte scheme otherwise. Preserve the original IEEE-754 payload. */
 static void sj_srv_find_ent_insertion_sort(SjSrvFindEntItem *a, size_t n)
 {
   size_t i;
@@ -904,9 +941,60 @@ static void sj_srv_find_ent_insertion_sort(SjSrvFindEntItem *a, size_t n)
   }
 }
 
+static inline void fl_radix_prefix(uint32_t *c,unsigned bins) {
+    __m128i carry=_mm_setzero_si128();
+    for (unsigned b=0;b<bins;b+=4) {
+      __m128i x=_mm_load_si128((const __m128i *)(c+b));
+      x=_mm_add_epi32(x,_mm_slli_si128(x,4));
+      x=_mm_add_epi32(x,_mm_slli_si128(x,8));
+      _mm_store_si128((__m128i *)(c+b),_mm_add_epi32(carry,_mm_slli_si128(x,4)));
+      carry=_mm_add_epi32(carry,_mm_shuffle_epi32(x,0xff));
+    }
+}
+
+/* For a large result with closely ranged float encodings, subtraction
+ * of a common unsigned offset leaves 27 significant key bits. Test the
+ * full range before changing either array. This is an exact translation
+ * of the keys, never a quantization of the distances. */
+static __attribute__((noinline)) int fl_radix27(SjSrvFindEntItem *a,SjSrvFindEntItem *tmp,size_t n) {
+  uint32_t lo=UINT32_MAX,hi=0;
+  for(size_t i=0;i<n;i++) {
+    uint32_t x;
+    memcpy(&x,&a[i].dist2,sizeof(x));
+    if(x<lo)lo=x;
+    if(x>hi)hi=x;
+  }
+  if(hi>=0x7f800000u || hi-lo>=0x8000000u)return 0;
+  if(hi==lo)return 1;
+  _Alignas(16) uint32_t hist[3][512]={0};
+  for(size_t i=0;i<n;i++) {
+    uint32_t x;
+    memcpy(&x,&a[i].dist2,sizeof(x));
+    x-=lo;
+    ++hist[0][x&511u];
+    ++hist[1][(x>>9)&511u];
+    ++hist[2][x>>18];
+  }
+  SjSrvFindEntItem *from=a,*to=tmp;
+  for(unsigned pass=0;pass<3;pass++) {
+    uint32_t *row=hist[pass];
+    if(row[0]==n)continue;
+    fl_radix_prefix(row,512);
+    for(size_t i=0;i<n;i++) {
+      uint32_t x;
+      memcpy(&x,&from[i].dist2,sizeof(x));
+      to[row[((x-lo)>>(pass*9))&511u]++]=from[i];
+    }
+    SjSrvFindEntItem *other=from;
+    from=to;to=other;
+  }
+  if(from!=a)memcpy(a,from,n*sizeof(*a));
+  return 1;
+}
+
 SJ_SRV_API void sj_srv_find_ent_radix_sort(SjSrvFindEntItem *items, size_t n)
 {
-  uint32_t cnt[4][256];
+  _Alignas(16) uint32_t cnt[4][256];
   /* Sorting is a leaf operation: no Lua or host callbacks while borrowed.
      Keep this separate from query results, which survive Lua allocation. */
   static _Thread_local SjSrvFindEntItem radix_tmp[2048];
@@ -932,6 +1020,10 @@ SJ_SRV_API void sj_srv_find_ent_radix_sort(SjSrvFindEntItem *items, size_t n)
     heap_tmp = 1;
   }
 
+  if(n>=1024u && fl_radix27(items,tmp,n)) {
+    if(heap_tmp)free(tmp);
+    return;
+  }
   memset(cnt, 0, sizeof(cnt));
   for (i = 0u; i < n; i++) {
     uint32_t k;
@@ -943,26 +1035,31 @@ SJ_SRV_API void sj_srv_find_ent_radix_sort(SjSrvFindEntItem *items, size_t n)
     cnt[3][(k >> 24) & 0xffu]++;
   }
 
+  uint32_t first;
+  memcpy(&first,&items[0].dist2,sizeof(first));
+  if(first==0x80000000u)first=0u;
   dst = tmp;
   for (p = 0; p < 4; p++) {
     uint32_t *c = cnt[p];
-    uint32_t sum = 0u;
-    int b, skip = 0;
-    for (b = 0; b < 256; b++) {
-      uint32_t v = c[b];
-      if (v == (uint32_t)n) { skip = 1; break; }
-      c[b] = sum;
-      sum += v;
-    }
-    if (skip)
-      continue;
+    unsigned shift=(unsigned)p*8u;
+    /* A constant byte must be the first item's byte. Prefix counts
+     * describe stable output offsets, with four counters per SSE2 word. */
+    if (c[(first>>shift)&255u]==(uint32_t)n)continue;
+    fl_radix_prefix(c,256);
     {
-      unsigned shift = (unsigned)(p * 8);
-      for (i = 0u; i < n; i++) {
-        uint32_t k;
-        memcpy(&k, &src[i].dist2, sizeof(k));
-        if (k == 0x80000000u) k = 0u;
-        dst[c[(k >> shift) & 0xffu]++] = src[i];
+      /* Little-endian Win64. Only the most significant byte of a
+       * negative zero needs normalization. Scatter the original item. */
+      if(p<3) {
+        for(i=0;i<n;i++) {
+          unsigned k=((const uint8_t *)&src[i].dist2)[p];
+          dst[c[k]++]=src[i];
+        }
+      } else {
+        for(i=0;i<n;i++) {
+          uint32_t k;
+          memcpy(&k,&src[i].dist2,sizeof(k));
+          dst[c[k==0x80000000u?0u:(k>>24)]++]=src[i];
+        }
       }
       {
         SjSrvFindEntItem *sw = src;
@@ -1072,25 +1169,35 @@ SJ_SRV_API void sj_srv_fe_on_remove_tag(void)
      superset of live tags; exact etags check guarantees 0 FP and 0 FN. */
 }
 
+/* The destination is usable only within one uninterrupted position update.
+ * Packed floor uses the same binary32 divisions as the scalar hash. Reject
+ * NaNs, infinity and out-of-range cells before conversion to an integer. */
+typedef struct FlGridPoint { int32_t x,z; } FlGridPoint;
+FL_GLOBAL uint64_t fl_motion_joined,fl_motion_reused;
+static inline FlGridPoint fl_note_move(float ox,float oz,float nx,float nz,float cell_sz)
+{
+  if (cell_sz>0.f && isfinite(cell_sz)) {
+    __m128 f=_mm_div_ps(_mm_setr_ps(ox,oz,nx,nz),_mm_set1_ps(cell_sz));
+    __m128 ab=_mm_andnot_ps(_mm_set1_ps(-0.0f),f);
+    if (_mm_movemask_ps(_mm_cmplt_ps(ab,_mm_set1_ps(2147483648.f)))==15) {
+      __m128i tt=_mm_cvttps_epi32(f);
+      __m128i ij=_mm_add_epi32(tt,_mm_castps_si128(_mm_cmplt_ps(f,_mm_cvtepi32_ps(tt))));
+      int32_t c[4];
+      _mm_storeu_si128((__m128i *)(void *)c,ij);
+      g_srv_fe_pos_epoch[sj_srv_fe_pos_bucket(c[0],c[1])]++;
+      if (c[0]!=c[2] || c[1]!=c[3])
+        g_srv_fe_pos_epoch[sj_srv_fe_pos_bucket(c[2],c[3])]++;
+      return (FlGridPoint){c[2],c[3]};
+    }
+  }
+  ++g_srv_fe_cell_epoch;
+  g_srv_fe_added_bloom=0ULL;
+  return (FlGridPoint){INT32_MIN,INT32_MIN};
+}
 SJ_SRV_API void sj_srv_fe_on_pos_change(float old_x, float old_z,
                                         float new_x, float new_z, float cell_sz)
 {
-  float fx0, fz0, fx1, fz1;
-  int32_t cx0, cz0, cx1, cz1;
-  if (!(cell_sz > 0.0f)) {
-    g_srv_fe_cell_epoch++;
-    g_srv_fe_added_bloom = 0ULL;
-    return;
-  }
-  fx0 = old_x / cell_sz; fz0 = old_z / cell_sz;
-  fx1 = new_x / cell_sz; fz1 = new_z / cell_sz;
-  cx0 = (int32_t)fx0; if ((float)cx0 > fx0) cx0--;
-  cz0 = (int32_t)fz0; if ((float)cz0 > fz0) cz0--;
-  cx1 = (int32_t)fx1; if ((float)cx1 > fx1) cx1--;
-  cz1 = (int32_t)fz1; if ((float)cz1 > fz1) cz1--;
-  g_srv_fe_pos_epoch[sj_srv_fe_pos_bucket(cx0, cz0)]++;
-  if (cx1 != cx0 || cz1 != cz0)
-    g_srv_fe_pos_epoch[sj_srv_fe_pos_bucket(cx1, cz1)]++;
+  (void)fl_note_move(old_x,old_z,new_x,new_z,cell_sz);
 }
 
 SJ_SRV_API uint64_t sj_srv_fe_tags_bloom_mask(const uint32_t *tags, uint32_t n)
@@ -1137,6 +1244,7 @@ static const SjMsvcSpatialCell *sj_srv_spatial_lower_bound(const SjMsvcSpatialCe
   return beg + lo;
 }
 
+#include "client_order.inc"
 #include "tag_index.inc"
 SJ_SRV_API size_t sj_srv_fe_scan_cells_raw(const SjMsvcSpatialCell *cells_beg,
                                            const SjMsvcSpatialCell *cells_end,
@@ -1228,16 +1336,16 @@ SJ_SRV_API size_t sj_srv_fe_scan_cells_raw(const SjMsvcSpatialCell *cells_beg,
             fl_filter_excluded+=cnt_sz;
             continue;
           }
-          /* Only the first necessary tag is used as a rejection test.
-           * Every possible hit uses live fields, all filters, and the same
-           * single precision operation order. Never use a stored pointer. */
-          if(fl_groups_enabled && n_must>0u){
-            const uint64_t (*groups)[FL_TAG_STRIDE]=fl_group_filter(cell,cnt_sz,must[0]);
+          /* Iterate the live vector in its original order after conservative
+           * group filtering. Every surviving member still gets an exact check. */
+          if(fl_groups_enabled && (n_must || (n_oneof && n_oneof<=4u))){
+            FlFilterBits plan;
+            const uint64_t (*groups)[FL_TAG_STRIDE]=
+                fl_group_filter(cell,cnt_sz,must,n_must,oneof,n_oneof,&plan);
             if(groups){
-              const unsigned bucket=fl_presence_slot(must[0])&(FL_TAG_STRIDE-1u);
-              size_t saved=total,looked=0;
+              size_t looked=0;
               for(unsigned g=0;g<(cnt_sz+63u)/64u;g++){
-                uint64_t candidates=groups[g][bucket];
+                uint64_t candidates=fl_candidates64(groups[g],&plan);
                 while(candidates){
                   unsigned pi=(g<<6)+(unsigned)__builtin_ctzll(candidates);
                   candidates&=candidates-1;
@@ -1248,11 +1356,7 @@ SJ_SRV_API size_t sj_srv_fe_scan_cells_raw(const SjMsvcSpatialCell *cells_beg,
                   float dy=qy-*(const float*)(ent+0x204);
                   float dz=qz-*(const float*)(ent+0x208);
                   float d2=dx*dx+dy*dy+dz*dz;
-                  if(d2>r2)continue;
-                  if(!(d2>=0.f)) {
-                    total=saved;
-                    goto original_cell_scan;
-                  }
+                  if(!(d2<=r2))continue;
                   const SjMsvcTagSet *ets=(const SjMsvcTagSet*)(ent+0x150);
                   if(!sj_srv_find_ent_match_tags_sse2(ets->data,ets->count,must,n_must,cant,n_cant,oneof,n_oneof))continue;
                   if(total<max_items){
@@ -1269,7 +1373,6 @@ SJ_SRV_API size_t sj_srv_fe_scan_cells_raw(const SjMsvcSpatialCell *cells_beg,
             }
           }
         }
-original_cell_scan:
         if (cnt_sz >= 8u && cnt_sz <= SJ_SRV_FE_CELL_SNAP_MAX_ENT) {
           uint32_t cnt = (uint32_t)cnt_sz;
           uint32_t pbucket = sj_srv_fe_pos_bucket(cell->cx, cell->cz);
@@ -1278,9 +1381,11 @@ original_cell_scan:
           unsigned si=(unsigned)(((cu >> 5) ^ (cu >> 11)) & SJ_SRV_FE_CELL_SNAP_MASK);
           SjSrvFeCellSnapSlot *sl = &g_srv_fe_cell_snaps[si];
           if (sl->cell == cell && sl->cell_begin == ebeg && sl->cell_end == eend &&
-              sl->epoch == g_srv_fe_cell_epoch && sl->pos_epoch == cur_pepoch &&
-              sl->count == cnt && sl->items &&
-              (!fl_tag_index || fl_same_members(fl_snap_members[si],ebeg,cnt))) {
+              sl->epoch == g_srv_fe_cell_epoch && sl->count == cnt && sl->items &&
+              (fl_tag_index ? fl_same_members(fl_snap_members[si],ebeg,cnt) :
+                               sl->pos_epoch == cur_pepoch)) {
+            if(sl->pos_epoch!=cur_pepoch)
+              fl_refresh_xyz(sl,ebeg,cnt,cur_pepoch);
             const SjSrvFePackedEnt *pitems = sl->items;
             uint64_t added_b = g_srv_fe_added_bloom;
             uint32_t pi;
@@ -1291,7 +1396,7 @@ original_cell_scan:
               float dz = qz - pe->z;
               float d2 = dx * dx + dy * dy + dz * dz;
               uint64_t eff_bloom;
-              if (d2 > r2)
+              if (!(d2 <= r2))
                 continue;
               eff_bloom = pe->bloom64 | added_b;
               if (has_must_or_oneof &&
@@ -1397,7 +1502,7 @@ original_cell_scan:
           dy = qy - *(const float *)(ent + 0x204);
           dz = qz - *(const float *)(ent + 0x208);
           d2 = dx * dx + dy * dy + dz * dz;
-          if (d2 > r2)
+          if (!(d2 <= r2))
             continue;
           ets = (const SjMsvcTagSet *)(ent + 0x150);
           if (!sj_srv_find_ent_match_tags_sse2(ets->data, ets->count,
@@ -1588,31 +1693,66 @@ static int sj_srv_fe_parse_tag_tv(const TValue *tv, uint32_t *out, int max_n)
       while(++i<asz) if (!tvisnil(arrayslot(t,i))) return -1;
       break;
     }
-    if (!tvisstr(v) || cnt >= max_n || memchr(strVdata(v),0,strV(v)->len))
+    if (!tvisstr(v) || cnt >= max_n || !fl_checked_tag(strV(v),out+cnt))
       return -1;
-    {
-      const GCstr *s = strV(v);
-      out[cnt++] = sj_srv_gcstr_klei_hash(s);
-    }
+    ++cnt;
   }
   return cnt;
 }
 
+/* Read the live Ents table only after result allocation. On the ordinary
+ * number-mode VM the encoding of every strictly positive uint32 is unique.
+ * Preserve the numeric-zero fallback, including -0, and follow collisions. */
+static inline void fl_read_guid(const GCtab *et,TValue *out,uint32_t id) {
+  if (id<et->asize) {
+    out->u64=arrayslot(et,id)->u64;
+  } else if(id) {
+    TValue key;
+    key.n=(lua_Number)id;
+    const Node *slot=hashnum(et,&key);
+    while(slot && slot->key.u64!=key.u64)slot=nextnode(slot);
+    if(slot)out->u64=slot->val.u64;
+    else setnilV(out);
+  } else {
+    cTValue *v=sj_lj_tab_getu32_fast(et,0);
+    if(v)out->u64=v->u64;else setnilV(out);
+  }
+}
+static inline void fl_gather_items(const GCtab *et,TValue *arr,const SjSrvFindEntItem *items,size_t n)
+{
+  size_t i=0;
+  const uint32_t asize=et->asize;
+  const TValue *values=tvref(et->array);
+  /* A dense prefix can be copied in independent groups with a single
+   * branch. Use unsigned comparisons for high GUIDs. Fall through at
+   * the first group containing a possible hash key. */
+  if(asize && n>=8u) {
+    for(;i+4u<=n;i+=4u) {
+      uint32_t a=items[i].guid,b=items[i+1].guid,c=items[i+2].guid,d=items[i+3].guid;
+      if(a>=asize || b>=asize || c>=asize || d>=asize)break;
+      arr[i+1].u64=values[a].u64;
+      arr[i+2].u64=values[b].u64;
+      arr[i+3].u64=values[c].u64;
+      arr[i+4].u64=values[d].u64;
+    }
+  }
+  for(;i<n;i++)fl_read_guid(et,arr+i+1,items[i].guid);
+}
+
 #include "registered.inc"
-#include "client_order.inc"
 FL_GLOBAL int (*fl_stock_find)(void*,lua_State*);
 static int sj_srv_sim_find_entities_impl(void *sim_proxy, lua_State *L, int arg_base)
 {
   ++fl_find_calls;
   int original_order=0;
+  size_t initial_capacity=20u;
   TValue *base = L->base;
   int nargs = (int)(L->top - base) - arg_base;
   void *sim = sim_proxy ? *(void **)sim_proxy : NULL;
   void *em  = sim ? *(void **)((uint8_t *)sim + 0x78) : NULL;
 
-  /* Fast zero-alloc FindEntities v5 path: direct TValue coords + tag tables +
-     column-wise SpatialHash scan (64-bit Bloom + 64-slot packed snapshot cache) +
-     LSD radix sort + 8-ahead prefetched direct Ents gather! */
+  /* Direct coordinates and tags, conservative cell filtering, ordered
+     gather from the live Ents table. Result allocation remains in Lua. */
   if (nargs>=4) {
     for(int arg=0;arg<4;arg++) {
       cTValue *v=base+arg_base+arg;
@@ -1659,7 +1799,7 @@ static int sj_srv_sim_find_entities_impl(void *sim_proxy, lua_State *L, int arg_
 
         {
           uint32_t shape=fl_query_shape(qx,qy,qz,rad,must_b,n_must,cant_b,n_cant,oneof_b,n_oneof);
-          if (fl_prefer_engine(shape)) {
+          if (fl_prefer_engine(shape,&initial_capacity)) {
             original_order=1;
             ++fl_order_native;
             goto engine_scan;
@@ -1693,7 +1833,8 @@ static int sj_srv_sim_find_entities_impl(void *sim_proxy, lua_State *L, int arg_
           if (n > 1u) {
             sj_srv_find_ent_radix_sort(items, n);
             if (fl_needs_game_order(items,n)) {
-              fl_note_ambiguity(shape);
+              fl_note_ambiguity(shape,n);
+              initial_capacity=fl_order_capacity(n);
               if (items != stack_items) free(items);
               original_order=1;
               ++fl_order_native;
@@ -1702,6 +1843,7 @@ static int sj_srv_sim_find_entities_impl(void *sim_proxy, lua_State *L, int arg_
           }
 
           {
+            fl_note_clear_order(shape);
             global_State *g = G(L);
             const GCtab *et;
             int built = 0;
@@ -1715,15 +1857,7 @@ static int sj_srv_sim_find_entities_impl(void *sim_proxy, lua_State *L, int arg_
                 GCtab *out_t = tabV(L->top - 1);
                 if (out_t && out_t->asize > (uint32_t)n && !fl_requires_barrier(G(L), obj2gco(out_t))) {
                   TValue *arr = tvref(out_t->array);
-                  size_t i;
-                  for (i = 0u; i < n; i++) {
-                    uint32_t guid = items[i].guid;
-                    cTValue *value = sj_lj_tab_getu32_fast(et, guid);
-                    if (value)
-                      arr[i + 1u].u64 = value->u64;
-                    else
-                      setnilV(&arr[i + 1u]);
-                  }
+                  fl_gather_items(et,arr,items,n);
                   built = 1;
                 } else {
                   lua_pop(L, 1);
@@ -1801,7 +1935,7 @@ engine_scan:
     }
 
     memset(&results, 0, sizeof(results));
-    g_srv_vec_reserve(&results, 20);
+    g_srv_vec_reserve(&results,initial_capacity);
 
     g_srv_entmgr_find(em, pos, radius,
                       must_ts.count  > 0 ? &must_ts  : NULL,
@@ -1834,10 +1968,8 @@ engine_scan:
          out_t->asize>n && !fl_requires_barrier(G(L),obj2gco(out_t))) {
         const GCtab *et=tabV(L->top-2);
         TValue *arr=tvref(out_t->array);
-        for(size_t i=0;i<n;i++) {
-          cTValue *v=sj_lj_tab_getu32_fast(et,ids[i]);
-          if(v) arr[i+1].u64=v->u64; else setnilV(arr+i+1);
-        }
+        /* The host has already chosen the exact order, including ties. */
+        for(size_t i=0;i<n;i++)fl_read_guid(et,arr+i+1,ids[i]);
       } else {
         for(size_t i=0;i<n;i++) {
           lua_rawgeti(L,idx,(int)ids[i]);
@@ -1869,7 +2001,7 @@ static int sj_srv_sim_find_entities_fast(void *sim_proxy, lua_State *L)
   return sj_srv_sim_find_entities_impl(sim_proxy, L, 0);
 }
 
-/* Build 765779 has several QueryCircle template instantiations with the
+/* Build 768513 has several QueryCircle template instantiations with the
  * same prologue. Only the FindEntities visitors use our tag/position context.
  * The client screen-picking version at 0x122040 calls a different visitor. */
 static int sj_srv_query_visitor_matches(uintptr_t query, uintptr_t visitor)
@@ -2153,6 +2285,7 @@ static int sj_srv_sim_spawn_prefab_luna(void *sim_proxy, lua_State *L)
   typedef void *(*em_get_guid_fn)(void *em, uint32_t guid);
   typedef void (*ent_on_spawn_fn)(void *ent);
   typedef void (*nm_ref_fn)(void *nm, void *netcomp);
+  typedef uint8_t (*sim_call_lua_fn)(void *sim, int nargs, int nresults);
   uint8_t *sim, *sim_state;
   TValue *base, *top;
   int nargs, k, tail_nil = 1, state_val;
@@ -2212,7 +2345,9 @@ static int sj_srv_sim_spawn_prefab_luna(void *sim_proxy, lua_State *L)
       lua_remove(L, 3);
       lua_pushcfunction(L, sj_srv_sim_rethrow_lua_err);
       lua_insert(L, -2);
-      (void)lua_pcall(L, 1, 0, 0);
+      /* Forward the captured error to the stock reporter once. Repeating
+         SpawnPrefab here could duplicate side effects from a partial spawn. */
+      (void)((sim_call_lua_fn)(g_srv_base + g_srv_rvas->direct.fn_sim_call_lua))(sim, 1, 0);
       L->top = L->base;
       setnilV(L->base);
       L->top = L->base + 1;
@@ -2247,6 +2382,7 @@ static void sj_dst_opt_win64_server_on_lua_close(lua_State *L)
   if (g_srv_rvas && g_srv_rvas->is_client && g_srv_base && !sj_srv_is_pure_client())
     g_srv_opt2_host_dirty = 1;
   if (!L) fl_reset_tags();
+  else fl_forget_orders();
   if (!L || G(L) == g_srv_lua_cache_g) {
     sj_srv_purge_lua_caches();
     return;
@@ -2938,11 +3074,19 @@ static int32_t sj_srv_dir_tr_get_rot(void *proxy, double *out)
   return 1;
 }
 
+/* DST 768513. FollowSymbol may run a Lua callback synchronously. The
+   original Luna call owns the reentrant path. Decide before any mutation. */
+static inline int fl_transform_has_followers(const uint8_t *ent)
+{
+  return !ent || *(void *const *)(ent + 0xd8) != *(void *const *)(ent + 0xe0);
+}
+
 static int32_t sj_srv_dir_tr_update(void *proxy)
 {
   typedef void (*tr_upd_fn)(void *comp);
   uint8_t *comp = sj_srv_comp_resolve(proxy);
-  if (!comp) return -1;
+  if (!comp || fl_transform_has_followers(*(const uint8_t *const *)(comp + 0x18)))
+    return -1;
   ((tr_upd_fn)(g_srv_base + g_srv_rvas->direct.fn_tr_update))(comp);
   return 0;
 }
@@ -2952,7 +3096,7 @@ SJ_SRV_API int32_t sj_srv_dir_phys_get_radius(void *proxy, double *out)
 {
   uint8_t *comp = sj_srv_comp_resolve(proxy);
   if (!comp) return -1;
-  out[0] = (double)(*(const float *)(comp + 0x30));
+  out[0] = (double)(*(const float *)(comp + FL_PH_RADIUS));
   return 1;
 }
 
@@ -2960,7 +3104,7 @@ static int32_t sj_srv_dir_phys_get_mass(void *proxy, double *out)
 {
   uint8_t *comp = sj_srv_comp_resolve(proxy);
   if (!comp) return -1;
-  out[0] = (double)(*(const float *)(comp + 0x34));
+  out[0] = (double)(*(const float *)(comp + FL_PH_MASS));
   return 1;
 }
 
@@ -2968,14 +3112,14 @@ static int32_t sj_srv_dir_phys_is_active(void *proxy)
 {
   uint8_t *comp = sj_srv_comp_resolve(proxy);
   if (!comp) return -1;
-  return (comp[0xa4] != 0) ? 1 : 0;
+  return (comp[FL_PH_ACTIVE] != 0) ? 1 : 0;
 }
 
 static int32_t sj_srv_dir_phys_get_cmask(void *proxy, double *out)
 {
   uint8_t *comp = sj_srv_comp_resolve(proxy);
   if (!comp) return -1;
-  out[0] = (double)(*(const int16_t *)(comp + 0xac));
+  out[0] = (double)(*(const int16_t *)(comp + FL_PH_MASK));
   return 1;
 }
 
@@ -2983,7 +3127,7 @@ static int32_t sj_srv_dir_phys_get_cgroup(void *proxy, double *out)
 {
   uint8_t *comp = sj_srv_comp_resolve(proxy);
   if (!comp) return -1;
-  out[0] = (double)(*(const int16_t *)(comp + 0xb0));
+  out[0] = (double)(*(const int16_t *)(comp + FL_PH_GROUP));
   return 1;
 }
 
@@ -2991,9 +3135,9 @@ SJ_SRV_API int32_t sj_srv_dir_phys_get_motor_vel(void *proxy, double *out3)
 {
   uint8_t *comp = sj_srv_comp_resolve(proxy);
   if (!comp) return -1;
-  out3[0] = (double)(*(const float *)(comp + 0x54));
-  out3[1] = (double)(*(const float *)(comp + 0x58));
-  out3[2] = (double)(*(const float *)(comp + 0x5c));
+  out3[0] = (double)(*(const float *)(comp + FL_PH_MOTOR_X));
+  out3[1] = (double)(*(const float *)(comp + FL_PH_MOTOR_Y));
+  out3[2] = (double)(*(const float *)(comp + FL_PH_MOTOR_Z));
   return 0;
 }
 
@@ -3200,6 +3344,9 @@ FL_GLOBAL const GCstr  *g_srv_pw_ro_str_onpw FL_INIT(NULL);
 FL_GLOBAL const GCstr  *g_srv_pw_ro_str_comps FL_INIT(NULL);
 FL_GLOBAL const GCstr  *g_srv_pw_ro_str_index FL_INIT(NULL);
 FL_GLOBAL const GCstr  *g_srv_pw_ro_str_under FL_INIT(NULL);
+FL_GLOBAL const GCstr  *g_srv_pw_ro_str_metatable FL_INIT(NULL);
+FL_GLOBAL const GCstr  *fl_wake_names[3];
+FL_GLOBAL const GCfunc *fl_wake_builtins[3];
 FL_GLOBAL const void   *g_srv_pw_ro_stock_fn FL_INIT(NULL);
 FL_GLOBAL const void   *g_srv_pw_ro_class_idx FL_INIT(NULL);
 FL_GLOBAL int           g_srv_pw_ro_stock_bad FL_INIT(0);
@@ -3215,6 +3362,9 @@ static void sj_srv_pw_ro_reset(void)
   g_srv_pw_ro_str_comps  = NULL;
   g_srv_pw_ro_str_index  = NULL;
   g_srv_pw_ro_str_under  = NULL;
+  g_srv_pw_ro_str_metatable = NULL;
+  memset(fl_wake_names, 0, sizeof fl_wake_names);
+  memset(fl_wake_builtins, 0, sizeof fl_wake_builtins);
   g_srv_pw_ro_stock_fn   = NULL;
   g_srv_pw_ro_class_idx  = NULL;
   g_srv_pw_ro_stock_bad  = 0;
@@ -3227,33 +3377,33 @@ static void sj_srv_pw_ro_reset_if_g(global_State *g)
     sj_srv_pw_ro_reset();
 }
 
-/* Exact Win64 Build 765779 active-state predicate matching
+/* Exact Win64 Build 768513 active-state predicate matching
    cPhysicsComponent::UpdateActiveState (srv 0x09a040 / cli 0x0a5850, +0x1d..+0x52). */
 SJ_SRV_API int sj_srv_phys_should_be_active(const uint8_t *phys)
 {
   const uint8_t *ent;
-  if (!phys || phys[0xa4] == 0)
+  if (!phys || phys[FL_PH_ACTIVE] == 0)
     return 0;
   ent = *(const uint8_t *const *)(phys + 0x18);
   if (!ent)
     return 0;
-  if (*(const uint16_t *)(phys + 0xa6) == 0 &&
+  if (*(const uint16_t *)(phys + FL_PH_WAKE_COUNT) == 0 &&
       ent[0x1c4] != 0 &&
-      phys[0xa5] == 0)
+      phys[FL_PH_KEEP_ON_SLEEP] == 0)
     return 0;
   if (*(void *const *)(ent + 0xa0) != NULL)
     return 0;
   return 1;
 }
 
-/* Exact Win64 Build 765779 Bullet membership check: btRigidBody::m_broadphaseHandle
+/* Exact Win64 Build 768513 Bullet membership check: btRigidBody::m_broadphaseHandle
    is at body + 0xc8 on MSVC x64 (srv 0x09a040 / cli 0x0a5850, +0x54/+0x81). */
 SJ_SRV_API int sj_srv_phys_is_in_world_now(const uint8_t *phys)
 {
   const uint8_t *body;
   if (!phys)
     return 0;
-  body = *(const uint8_t *const *)(phys + 0x78);
+  body = *(const uint8_t *const *)(phys + FL_PH_BODY);
   if (!body)
     return 0;
   return (*(void *const *)(body + 0xc8) != NULL) ? 1 : 0;
@@ -3352,12 +3502,17 @@ static int sj_srv_pw_ro_chain_lacks_key(const GCtab *t, const GCstr *key, int ma
       cur = tabV(idx_tv);
     } else { /* step == 3: Class(props) __index closure: check "_" then getmetatable(cur) */
       cTValue *utv;
-      if (!g_srv_pw_ro_str_under)
+      const GCtab *ut;
+      if (!g_srv_pw_ro_str_under || !g_srv_pw_ro_str_metatable ||
+          sj_srv_pw_ro_tab_has_key(mt, g_srv_pw_ro_str_metatable) ||
+          tabref(funcV(idx_tv)->c.env) != tabref(g_srv_pw_ro_L->env))
         return 0;
       utv = sj_srv_lj_tab_getstr_fast(cur, g_srv_pw_ro_str_under);
       if (!utv || !tvistab(utv))
         return 0; /* Missing/non-table "_" would error in __index -> fallback */
-      if (!sj_srv_pw_ro_chain_lacks_key(tabV(utv), key, 2))
+      /* An indirect or cyclic property store is not a plain Class(props). */
+      ut = tabV(utv);
+      if (tabref(ut->metatable) != NULL || sj_srv_pw_ro_tab_has_key(ut, key))
         return 0;
       cur = mt;
     }
@@ -3391,8 +3546,15 @@ static int sj_srv_phys_can_skip_wake_readonly(const uint8_t *comp)
   env = tabref(L->env);
   if (!env) return 0;
   tv = sj_srv_lj_tab_getstr_fast(env, g_srv_pw_ro_str_onpw);
-  if (!tv || !tvisfunc(tv) || (const void *)funcV(tv) != g_srv_pw_ro_stock_fn)
+  if (!tv || !tvisfunc(tv) || (const void *)funcV(tv) != g_srv_pw_ro_stock_fn ||
+      tabref(funcV(tv)->c.env) != env || !g_srv_pw_ro_str_ents)
     return 0;
+  /* A mod can replace a builtin or the closure environment after warmup. */
+  for (int k=0; k<3; ++k) {
+    if (!fl_wake_names[k] || !fl_wake_builtins[k]) return 0;
+    tv = sj_srv_lj_tab_getstr_fast(env, fl_wake_names[k]);
+    if (!tv || !tvisfunc(tv) || funcV(tv) != fl_wake_builtins[k]) return 0;
+  }
   if (g_srv_pw_ro_str_ents) {
     cTValue *etv = sj_srv_lj_tab_getstr_fast(env, g_srv_pw_ro_str_ents);
     if (!etv || !tvistab(etv) || tabV(etv) != g_srv_pw_ro_ents)
@@ -3497,6 +3659,16 @@ static int sj_srv_pw_ent_has_func_index_ro(uint32_t guid)
   return 0;
 }
 
+/* Require the stock chunk identity and the line of this supported build.
+   A similarly named mod chunk must not qualify as the stock implementation. */
+static int fl_stock_chunk(const char *s, const char *name)
+{
+  if (!s) return 0;
+  if (*s=='@') ++s;
+  if (!strncmp(s, "scripts/", 8) || !strncmp(s, "scripts\\", 8)) s+=8;
+  return strcmp(s, name)==0;
+}
+
 static void sj_srv_pw_discover_class_index(lua_State *L, uint32_t guid)
 {
   int base_top;
@@ -3545,7 +3717,7 @@ static void sj_srv_pw_discover_class_index(lua_State *L, uint32_t guid)
         memset(&ar, 0, sizeof(ar));
         lua_pushvalue(L, -1);
         if (lua_getinfo(L, ">S", &ar) &&
-            ar.source && strstr(ar.source, "class.lua") != NULL &&
+            fl_stock_chunk(ar.source, "class.lua") &&
             ar.linedefined == 28) {
           g_srv_pw_ro_class_idx = fn_ptr;
           lua_pushvalue(L, -1);
@@ -3597,7 +3769,7 @@ static void sj_srv_pw_ro_try_init(lua_State *L, uint32_t guid)
     memset(&ar, 0, sizeof(ar));
     lua_pushvalue(L, -1);
     if (!lua_getinfo(L, ">S", &ar) ||
-        !ar.source || strstr(ar.source, "mainfunctions.lua") == NULL) {
+        !fl_stock_chunk(ar.source, "mainfunctions.lua") || ar.linedefined != 759) {
       /* Mod replaced _G.OnPhysicsWake -> never skip on this L. */
       g_srv_pw_ro_L = L;
       g_srv_pw_ro_g = G(L);
@@ -3644,6 +3816,21 @@ static void sj_srv_pw_ro_try_init(lua_State *L, uint32_t guid)
   g_srv_pw_ro_str_under = tvisstr(L->top - 1) ? strV(L->top - 1) : NULL;
   (void)luaL_ref(L, LUA_REGISTRYINDEX);
 
+  lua_pushliteral(L, "__metatable");
+  g_srv_pw_ro_str_metatable = tvisstr(L->top - 1) ? strV(L->top - 1) : NULL;
+  (void)luaL_ref(L, LUA_REGISTRYINDEX);
+
+  for (int k=0; k<3; ++k) {
+    static const char *const names[] = { "pairs", "rawget", "getmetatable" };
+    lua_pushstring(L, names[k]);
+    fl_wake_names[k] = strV(L->top - 1);
+    lua_pushvalue(L, -1);
+    lua_rawget(L, LUA_GLOBALSINDEX);
+    if (tvisfunc(L->top - 1) && isffunc(funcV(L->top - 1)))
+      fl_wake_builtins[k] = funcV(L->top - 1);
+    (void)luaL_ref(L, LUA_REGISTRYINDEX);
+    (void)luaL_ref(L, LUA_REGISTRYINDEX);
+  }
   g_srv_pw_ro_ents      = ents_t;
   g_srv_pw_ro_stock_fn  = stock_fn;
   g_srv_pw_ro_stock_bad = 0;
@@ -3697,7 +3884,7 @@ static void sj_srv_phys_update_active_hook(void *comp, uint8_t notify_lua)
     g_orig_srv_phys_update_active(comp, notify_lua);
     return;
   }
-  body = *(const uint8_t *const *)(p + 0x78);
+  body = *(const uint8_t *const *)(p + FL_PH_BODY);
   if (!body)
     return;
 
@@ -3735,13 +3922,12 @@ static void sj_srv_phys_update_active_hook(void *comp, uint8_t notify_lua)
 
 static int sj_srv_install_phys_update_active(void)
 {
-  /* Exact 23B prologue of cPhysicsComponent::UpdateActiveState (srv 0x09a040 /
-     cli 0x0a5850): mov [rsp+8],rbx (5B); push rdi; sub rsp,0x20; mov rdi,rcx;
-     mov rcx,[rcx+0x78]; movzx ebx,dl; test rcx,rcx. Stolen prefix = 5B (0 RIP-rel). */
-  static const uint8_t sig_phys_upd_act[23] = {
+  /* The first instruction saves RBX. Verify the extended body pointer load and NULL check as well. */
+  static const uint8_t sig_phys_upd_act[26] = {
     0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83,
-    0xec, 0x20, 0x48, 0x8b, 0xf9, 0x48, 0x8b, 0x49,
-    0x78, 0x0f, 0xb6, 0xda, 0x48, 0x85, 0xc9
+    0xec, 0x20, 0x48, 0x8b, 0xf9, 0x48, 0x8b, 0x89,
+    0xb8, 0x00, 0x00, 0x00, 0x0f, 0xb6, 0xda, 0x48,
+    0x85, 0xc9
   };
   uintptr_t orig_upd = 0;
 
@@ -3781,7 +3967,7 @@ SJ_SRV_API int sj_srv_phys_vel_is_leaf_safe(int has_waker, int waker_enabled)
 
 static inline int sj_srv_phys_vel_safe(const uint8_t *phys)
 {
-  const uint8_t *waker = *(const uint8_t *const *)(phys + 0x20);
+  const uint8_t *waker = *(const uint8_t *const *)(phys + FL_PH_WAKER);
   return sj_srv_phys_vel_is_leaf_safe(waker != NULL, waker ? (waker[0x50] != 0) : 0);
 }
 
@@ -3828,7 +4014,7 @@ static inline int sj_srv_setpos_safe(const uint8_t *tr, const uint8_t *phys,
   float dx = 0.0f, dy = 0.0f, dz = 0.0f;
   int has_phys = 0, in_bullet = 0, want_active = 1, body_flag0 = 0;
 
-  if (!ent) return 0;
+  if (fl_transform_has_followers(ent)) return 0;
   /* STARVEJIT-31: UpdateEntityPosition (srv 0x117810 / cli 0x1248b0) -> helper
      (srv 0x117690 / cli 0x124730) loops platform children [ent+0xb0..ent+0xb8]
      even when delta_sq <= 1.0f -> cPhysicsComponent::OffsetPosition ->
@@ -3849,15 +4035,15 @@ static inline int sj_srv_setpos_safe(const uint8_t *tr, const uint8_t *phys,
   dz = nz - *(const float *)(tr + 0x58);
 
   if (phys) {
-    const uint8_t *body = *(const uint8_t *const *)(phys + 0x78);
+    const uint8_t *body = *(const uint8_t *const *)(phys + FL_PH_BODY);
     has_phys = 1;
     if (body) {
       in_bullet = (*(void *const *)(body + 0xc8) != NULL);
       body_flag0 = ((body[0xe8] & 1u) != 0);
-      want_active = (phys[0xa4] != 0) &&
-                    ((*(const uint16_t *)(phys + 0xa6) != 0) ||
+      want_active = (phys[FL_PH_ACTIVE] != 0) &&
+                    ((*(const uint16_t *)(phys + FL_PH_WAKE_COUNT) != 0) ||
                      (ent[0x1c4] == 0) ||
-                     (phys[0xa5] != 0)) &&
+                     (phys[FL_PH_KEEP_ON_SLEEP] != 0)) &&
                     !has_parent;
     }
   }
@@ -3876,7 +4062,7 @@ static inline int sj_srv_setpos_safe(const uint8_t *tr, const uint8_t *phys,
         cTransformComponent::OffsetPosition -> UpdateEntityPosition -> OnEntityWake/Sleep
      3. ent's cPhysicsComponent (cached at tr+0x28) -> cPhysicsComponent::SetRotation ->
         WakePhysicsWaker (srv 0x09acb0 / cli 0x0a65d0) -> cPhysicsWaker -> OnPhysicsWake
-        (only when phys->mWaker [phys+0x20] != NULL && waker->mEnabled [waker+0x50] != 0).
+        (only when phys->mWaker [phys+FL_PH_WAKER] != NULL && waker->mEnabled [waker+0x50] != 0).
    Safe entities (empty mPlatformChildren and no enabled cPhysicsWaker) stay on
    the fast Direct-Bridge leaf path with zero FP overhead. */
 SJ_SRV_API int sj_srv_dir_setrot_is_leaf_safe(int has_platform_children,
@@ -3895,7 +4081,7 @@ static inline int sj_srv_setrot_safe(const uint8_t *tr)
   const uint8_t *ent = tr ? *(const uint8_t *const *)(tr + 0x18) : NULL;
   const uint8_t *phys;
   int has_plat_children, has_phys, vel_safe;
-  if (!ent) return 0;
+  if (fl_transform_has_followers(ent)) return 0;
   has_plat_children = (*(void *const *)(ent + 0xb0) != *(void *const *)(ent + 0xb8)) ? 1 : 0;
   phys = *(const uint8_t *const *)(tr + 0x28);
   has_phys = (phys != NULL) ? 1 : 0;
@@ -4094,7 +4280,8 @@ static int32_t sj_srv_dir_tr_set_scale(void *proxy, double x, double y, double z
   typedef void (*fn_t)(void *, const float[3]);
   uint8_t *comp = sj_srv_comp_resolve(proxy);
   float s[3];
-  if (!comp) return -1;
+  if (!comp || fl_transform_has_followers(*(const uint8_t *const *)(comp + 0x18)))
+    return -1;
   s[0] = (float)x; s[1] = (float)y; s[2] = (float)z;
   ((fn_t)(g_srv_base + g_srv_rvas->direct.fn_tr_set_scale))(comp, s);
   return 0;
@@ -4151,7 +4338,7 @@ static int32_t sj_srv_dir_phys_get_height(void *proxy, double *out)
 {
   uint8_t *comp = sj_srv_comp_resolve(proxy);
   if (!comp) return -1;
-  out[0] = (double)(*(const float *)(comp + 0x38));
+  out[0] = (double)(*(const float *)(comp + FL_PH_HEIGHT));
   return 1;
 }
 
@@ -4226,7 +4413,7 @@ static int32_t sj_srv_dir_phys_teleport(void *proxy, double x, double y, double 
   pos[0] = (float)x; pos[1] = (float)y; pos[2] = (float)z;
   if (!isfinite(pos[0]) || !isfinite(pos[1]) || !isfinite(pos[2]))
     return -1; /* Opt 64A: let stock handle NaN/Inf safely */
-  tr = *(uint8_t **)(comp + 0x28);
+  tr = *(uint8_t **)(comp + FL_PH_TRANSFORM);
   if (!sj_srv_setpos_safe(tr, comp, pos[0], pos[1], pos[2]))
     return -1; /* Opt 64A */
   ((setpos_fn)(g_srv_base + g_srv_rvas->direct.fn_phys_set_pos))(comp, pos, 1);
@@ -4249,7 +4436,7 @@ static int32_t sj_srv_dir_phys_coll_with(void *proxy, int32_t m)
   uint8_t *comp = sj_srv_comp_resolve(proxy);
   if (!comp) return -1;
   ((fn_t)(g_srv_base + g_srv_rvas->direct.fn_phys_set_cmask))(
-      comp, (uint16_t)(*(const uint16_t *)(comp + 0xac) | (uint16_t)m));
+      comp, (uint16_t)(*(const uint16_t *)(comp + FL_PH_MASK) | (uint16_t)m));
   return 0;
 }
 
@@ -4259,7 +4446,7 @@ static int32_t sj_srv_dir_phys_clr_collwith(void *proxy, int32_t m)
   uint8_t *comp = sj_srv_comp_resolve(proxy);
   if (!comp) return -1;
   ((fn_t)(g_srv_base + g_srv_rvas->direct.fn_phys_set_cmask))(
-      comp, (uint16_t)(*(const uint16_t *)(comp + 0xac) & (uint16_t)(~m)));
+      comp, (uint16_t)(*(const uint16_t *)(comp + FL_PH_MASK) & (uint16_t)(~m)));
   return 0;
 }
 
@@ -4315,9 +4502,9 @@ static int32_t sj_srv_dir_phys_set_active(void *proxy, int32_t b)
   uint8_t en = b ? 1u : 0u;
   int has_body, in_world, want_after, act;
   if (!comp) return -1;
-  if (comp[0xa4] == en)
+  if (comp[FL_PH_ACTIVE] == en)
     return 0; /* Exact match to SetActive +0x04: unchanged active flag is a no-op! */
-  has_body = (*(void *const *)(comp + 0x78) != NULL);
+  has_body = (*(void *const *)(comp + FL_PH_BODY) != NULL);
   if (!has_body) {
     ((fn_t)(g_srv_base + g_srv_rvas->direct.fn_phys_set_active))(comp, en);
     return 0;
@@ -4325,12 +4512,12 @@ static int32_t sj_srv_dir_phys_set_active(void *proxy, int32_t b)
   if (!g_srv_phys_update_active_hooked)
     return -1;
   in_world = sj_srv_phys_is_in_world_now(comp);
-  /* Predict want_after without mutating comp[0xa4] permanently. */
+  /* Predict want_after without mutating comp[FL_PH_ACTIVE] permanently. */
   {
-    uint8_t saved = comp[0xa4];
-    comp[0xa4] = en;
+    uint8_t saved = comp[FL_PH_ACTIVE];
+    comp[FL_PH_ACTIVE] = en;
     want_after = sj_srv_phys_should_be_active(comp);
-    comp[0xa4] = saved;
+    comp[FL_PH_ACTIVE] = saved;
   }
   act = sj_srv_phys_direct_action_decide(1, in_world, want_after, 1,
                                          (want_after && !in_world)
@@ -4353,7 +4540,7 @@ static int32_t sj_srv_dir_phys_set_dontrem(void *proxy, int32_t b)
   uint8_t en = b ? 1u : 0u;
   int has_body, in_world, want_after, act;
   if (!comp) return -1;
-  has_body = (*(void *const *)(comp + 0x78) != NULL);
+  has_body = (*(void *const *)(comp + FL_PH_BODY) != NULL);
   if (!has_body) {
     ((fn_t)(g_srv_base + g_srv_rvas->direct.fn_phys_set_dontrem))(comp, en);
     return 0;
@@ -4362,10 +4549,10 @@ static int32_t sj_srv_dir_phys_set_dontrem(void *proxy, int32_t b)
     return -1;
   in_world = sj_srv_phys_is_in_world_now(comp);
   {
-    uint8_t saved = comp[0xa5];
-    comp[0xa5] = en;
+    uint8_t saved = comp[FL_PH_KEEP_ON_SLEEP];
+    comp[FL_PH_KEEP_ON_SLEEP] = en;
     want_after = sj_srv_phys_should_be_active(comp);
-    comp[0xa5] = saved;
+    comp[FL_PH_KEEP_ON_SLEEP] = saved;
   }
   act = sj_srv_phys_direct_action_decide(1, in_world, want_after, 1,
                                          (want_after && !in_world)
@@ -4410,7 +4597,7 @@ static int32_t sj_srv_dir_phys_clr_hist(void *proxy)
 
 /* Opt 64A / Opt 61B: Guarded Direct-Bridge for Physics::SetSphere/SetCapsule/
    SetCylinder (cPhysicsComponent::SetShape). Transitive disassembly proof on
-   both Build 765779 Win64 EXEs: UpdateActiveState (srv 0x09a040 / cli 0x0a5850)
+   both Build 768513 Win64 EXEs: UpdateActiveState (srv 0x09a040 / cli 0x0a5850)
    is the ONLY Lua-reaching callee. Prove zero Lua re-entry BEFORE calling
    SetShape and suppress notify_lua only when OnPhysicsWake is proven a no-op! */
 static int32_t sj_srv_dir_phys_set_shape_guarded(void *proxy, int32_t shape_type,
@@ -4422,7 +4609,7 @@ static int32_t sj_srv_dir_phys_set_shape_guarded(void *proxy, int32_t shape_type
   int notify_lua, want_after, act;
   if (!comp || !g_srv_phys_update_active_hooked)
     return -1;
-  old_body = *(const uint8_t *const *)(comp + 0x78);
+  old_body = *(const uint8_t *const *)(comp + FL_PH_BODY);
   /* Exact match to SetShape (+0x163..+0x181):
      notify_lua = (old_body == NULL || old_body->m_broadphaseHandle != NULL). */
   notify_lua = (!old_body || *(void *const *)(old_body + 0xc8) != NULL) ? 1 : 0;
@@ -4775,7 +4962,7 @@ static int32_t sj_srv_dir_anim_set_bloom(void *proxy, const char *s)
 
 static int32_t sj_srv_dir_anim_set_haunted(void *proxy, int32_t b)
 {
-  /* Build 765779 cAnimStateComponent::SetHaunted (srv 0x091820 / cli 0x09cbd0)
+  /* Build 768513 cAnimStateComponent::SetHaunted (srv 0x091820 / cli 0x09cbd0)
      takes float in xmm1 (1.0f / 0.0f), NOT uint8_t in edx (Verifier #3 Check A). */
   typedef void (*fn_t)(void *, float);
   uint8_t *comp = sj_srv_comp_resolve(proxy);
@@ -5786,7 +5973,7 @@ static int32_t sj_srv_dir_anim_set_csbo_r27(void *proxy, const char *s1,
 
 #define SJ_SRV_COMP_TYPEID_PHYSICS_WAKER 0x248c82c7u
 
-/* Verified on Build 765779 Win64 Server (0x101990 / 0x0baf20) & Client
+/* Verified on Build 768513 Win64 Server (0x101990 / 0x0baf20) & Client
    (0x10e780 / 0x0c57f0): cEntity::GetComponent<cPhysicsWaker>() binary-searches
    mComponents [ent+0x100..ent+0x108) sorted by vtable[+0x30] (slot 6) GetTypeId()
    against cPhysicsWaker::StaticTypeId() == 0x248c82c7u. */
@@ -6146,8 +6333,8 @@ static int32_t sj_srv_dir_nv_ent_set_local_nil_r28(void *nv_ptr, const char *opt
 static int sj_srv_verify_direct_bridge(void)
 {
   static const uint8_t sig_tr_upd[8]   = {0x4c, 0x8b, 0xdc, 0x49, 0x89, 0x5b, 0x08, 0x49};
-  static const uint8_t sig_p_vel[8]    = {0x4c, 0x8b, 0x41, 0x78, 0x4d, 0x85, 0xc0, 0x75};
-  static const uint8_t sig_p_mspd[8]   = {0xf3, 0x0f, 0x10, 0x49, 0x58, 0xf3, 0x0f, 0x10};
+  static const uint8_t sig_p_vel[8]    = {0x4c, 0x8b, 0x81, 0xb8, 0x00, 0x00, 0x00, 0x4d};
+  static const uint8_t sig_p_mspd[8]   = {0xf3, 0x0f, 0x10, 0x89, 0x98, 0x00, 0x00, 0x00};
   static const uint8_t sig_a_done[8]   = {0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b};
   static const uint8_t sig_a_len[8]    = {0x48, 0x8b, 0x81, 0xf0, 0x00, 0x00, 0x00, 0x48};
   static const uint8_t sig_a_time[8]   = {0x83, 0xb9, 0x90, 0x00, 0x00, 0x00, 0x01, 0x75};
@@ -6159,7 +6346,7 @@ static int sj_srv_verify_direct_bridge(void)
   static const uint8_t sig_m_vg[8]     = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x6c};
   static const uint8_t sig_tr_sp[8]    = {0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b};
   static const uint8_t sig_p_sp[8]     = {0x48, 0x8b, 0xc4, 0x48, 0x89, 0x58, 0x08, 0x48};
-  static const uint8_t sig_p_mv[8]     = {0x48, 0x83, 0xec, 0x38, 0x48, 0x8b, 0x41, 0x28};
+  static const uint8_t sig_p_mv[8]     = {0x48, 0x83, 0xec, 0x38, 0x48, 0x8b, 0x41, 0x68};
   static const uint8_t sig_a_pl[8]     = {0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x4c, 0x8b};
   static const uint8_t sig_nv_md[7]    = {0xc6, 0x41, 0x08, 0x0b, 0x48, 0x8b, 0x15};
   static const uint8_t sig_m_txy[8]    = {0x85, 0xd2, 0x78, 0x2b, 0x4c, 0x8b, 0x89, 0xa0};
@@ -6179,7 +6366,7 @@ static int sj_srv_verify_direct_bridge(void)
   static const uint8_t sig_hs_ct[8]    = {0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b};
   static const uint8_t sig_s_prm[8]    = {0x40, 0x55, 0x41, 0x54, 0x41, 0x55, 0x48, 0x83};
   static const uint8_t sig_a_csb[8]    = {0x48, 0x83, 0xec, 0x48, 0x48, 0x83, 0xb9, 0x50};
-  static const uint8_t sig_e_ret[8]    = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83};
+  static const uint8_t sig_e_ret[8]    = {0x48, 0x89, 0x5c, 0x24, 0x20, 0x55, 0x56, 0x57};
   static const uint8_t sig_nm_ge[8]    = {0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b};
   static const uint8_t sig_em_ce[8]    = {0x48, 0x89, 0x5c, 0x24, 0x10, 0x48, 0x89, 0x74};
   static const uint8_t sig_k_alc[8]    = {0x48, 0x83, 0xec, 0x48, 0x33, 0xc0, 0x48, 0x8b};
@@ -6195,6 +6382,7 @@ static int sj_srv_verify_direct_bridge(void)
   static const uint8_t sig_e_cpred[8]  = {0x40, 0x53, 0x48, 0x83, 0xec, 0x30, 0x48, 0x8b};
   static const uint8_t sig_e_onsp[8]   = {0x48, 0x89, 0x5c, 0x24, 0x10, 0x56, 0x48, 0x83};
   static const uint8_t sig_em_getg[8]  = {0x48, 0x89, 0x74, 0x24, 0x18, 0x57, 0x48, 0x83};
+  static const uint8_t sig_sim_lua[] = {0x40,0x53,0x55,0x56,0x57,0x41,0x54,0x41,0x55,0x41,0x56,0x48,0x81,0xec,0x30,0x01,0x00,0x00};
   static const uint8_t sig_nm_ref[8]   = {0x48, 0x85, 0xd2, 0x74, 0x13, 0x48, 0x8b, 0x89};
   static const uint8_t sig_m_tco[8]    = {0x4c, 0x8b, 0x89, 0xa0, 0x01, 0x00, 0x00, 0xf3};
   static const uint8_t sig_m_txy7[8]   = {0x48, 0x8b, 0x81, 0xa0, 0x01, 0x00, 0x00, 0xf3};
@@ -6257,7 +6445,9 @@ static int sj_srv_verify_direct_bridge(void)
       !sj_srv_verify_bytes(g_srv_rvas->direct.fn_fol_stop, sig_fol_stop, sizeof(sig_fol_stop), "DB::cFollower::FollowSymbol")) {
     return 0;
   }
-  if (sj_srv_verify_bytes(g_srv_rvas->direct.fn_ent_on_spawned, sig_e_onsp, 8, "Spawn::cEnt::OnSpawned") &&
+  g_srv_spawn_prefab_ok = 0;
+  if (sj_srv_verify_bytes(g_srv_rvas->direct.fn_sim_call_lua, sig_sim_lua, sizeof(sig_sim_lua), "Spawn::Sim::CallLua") &&
+      sj_srv_verify_bytes(g_srv_rvas->direct.fn_ent_on_spawned, sig_e_onsp, 8, "Spawn::cEnt::OnSpawned") &&
       (g_srv_opt6_getent_hooked ||
        sj_srv_verify_bytes(g_srv_rvas->core.entmgr_get_by_guid, sig_em_getg, 8, "Spawn::cEM::GetByGUID")) &&
       sj_srv_verify_bytes(g_srv_rvas->direct.fn_nm_reference, sig_nm_ref, 8, "Spawn::cNM::Reference")) {
@@ -6830,15 +7020,17 @@ SJ_SRV_API void sj_srv_anim_cache_store_anim(
   s->bank_idx = bank_idx; s->anim_idx = anim_idx;
 }
 
-typedef void *(*srv_find_build_fn)(void *mgr, const SjMsvcHashedString *hs);
+/* 768513 adds a missing-resource diagnostic flag to both entry points.
+ * It has no effect on a verified hit. Forward it unchanged on every miss. */
+typedef void *(*srv_find_build_fn)(void *mgr, const SjMsvcHashedString *hs, uint8_t report_missing);
 typedef void *(*srv_find_anim_fn)(void *mgr, const SjMsvcHashedString *bank,
-                                  const SjMsvcHashedString *anim, int32_t facing);
+                                  const SjMsvcHashedString *anim, int32_t facing, uint8_t report_missing);
 typedef void *(*srv_get_facing_fn)(const void *bank_anim, int32_t facing);
 
 static srv_find_build_fn g_srv_orig_find_build = NULL;
 static srv_find_anim_fn  g_srv_orig_find_anim  = NULL;
 
-static void *sj_srv_find_build_fast(void *mgr, const SjMsvcHashedString *hs)
+static void *sj_srv_find_build_fast(void *mgr, const SjMsvcHashedString *hs, uint8_t report_missing)
 {
   const uint8_t *m = (const uint8_t *)mgr;
   const SjMsvcBuildEntry *beg = *(const SjMsvcBuildEntry *const *)(m + 0xe0);
@@ -6861,11 +7053,11 @@ static void *sj_srv_find_build_fast(void *mgr, const SjMsvcHashedString *hs)
       return beg[lo].build_ptr;
     }
   }
-  return g_srv_orig_find_build(mgr, hs);
+  return g_srv_orig_find_build(mgr, hs, report_missing);
 }
 
 static void *sj_srv_find_anim_fast(void *mgr, const SjMsvcHashedString *bank,
-                                   const SjMsvcHashedString *anim, int32_t facing)
+                                   const SjMsvcHashedString *anim, int32_t facing, uint8_t report_missing)
 {
   const uint8_t *m = (const uint8_t *)mgr;
   const SjMsvcBankEntry *beg = *(const SjMsvcBankEntry *const *)(m + 0xc0);
@@ -6904,14 +7096,14 @@ static void *sj_srv_find_anim_fast(void *mgr, const SjMsvcHashedString *bank,
       }
     }
   }
-  return g_srv_orig_find_anim(mgr, bank, anim, facing);
+  return g_srv_orig_find_anim(mgr, bank, anim, facing, report_missing);
 }
 
 static int sj_srv_install_opt12_anim_cache(int *out_build, int *out_anim)
 {
   static const uint8_t sig_fb[16] = {
-    0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83,
-    0xec, 0x30, 0x4c, 0x8b, 0x89, 0xe8, 0x00, 0x00
+    0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x74,
+    0x24, 0x10, 0x57, 0x48, 0x83, 0xec, 0x30, 0x4c
   };
   static const uint8_t sig_fa[16] = {
     0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x6c,
@@ -7509,7 +7701,7 @@ SJ_SRV_API int sj_srv_rm3_comp_is_clean(const uint8_t *comp, uintptr_t exe_base)
     if (v_rva == rm3->vtbl_comp_animstate)
       return (*(const uint32_t *)(comp + 0xa0) == 0u) ? 1 : 0;
     if (v_rva == rm3->vtbl_comp_physics)
-      return (*(const uint16_t *)(comp + 0xb4) == 0u) ? 1 : 0;
+      return (*(const uint16_t *)(comp + FL_PH_NET_DIRTY) == 0u) ? 1 : 0;
     if (v_rva == rm3->vtbl_comp_light)
       return (comp[0x38] == 0u) ? 1 : 0;
     if (v_rva == rm3->vtbl_comp_minimap)
@@ -7552,7 +7744,7 @@ SJ_SRV_API int sj_srv_rm3_send_serialize_decide(int is_netcomp_vtbl, int has_net
 }
 
 /* Opt 14 v3: Zero-virtual-call inlined PostSerialize for 10/11 networked
-   component classes (exact Build 765779 Win64 MSVC disassembly match).
+   component classes (exact Build 768513 Win64 MSVC disassembly match).
    Returns 1 if handled inline, 0 to call stock vtbl[0x80]/vtbl[0xa8]. */
 SJ_SRV_API int sj_srv_rm3_comp_postser_inline(uint8_t *comp, uintptr_t exe_base)
 {
@@ -7593,11 +7785,11 @@ SJ_SRV_API int sj_srv_rm3_comp_postser_inline(uint8_t *comp, uintptr_t exe_base)
       return 1;
     }
     if (v_rva == rm3->vtbl_comp_physics) {
-      uint16_t d = *(const uint16_t *)(comp + 0xb4);
+      uint16_t d = *(const uint16_t *)(comp + FL_PH_NET_DIRTY);
       if (d != 0u) {
-        uint16_t s = *(const uint16_t *)(comp + 0xb2);
-        *(uint16_t *)(comp + 0xb2) = (uint16_t)(((d & 0xfbfcu) | s) ^ (d & 0x0403u));
-        *(uint16_t *)(comp + 0xb4) = 0u;
+        uint16_t s = *(const uint16_t *)(comp + FL_PH_NET_FLAGS);
+        *(uint16_t *)(comp + FL_PH_NET_FLAGS) = (uint16_t)(((d & 0xfbfcu) | s) ^ (d & 0x0403u));
+        *(uint16_t *)(comp + FL_PH_NET_DIRTY) = 0u;
       }
       return 1;
     }
@@ -8543,8 +8735,8 @@ static int sj_srv_install_opt14_rm3(int want_v3, int want_full,
     g_srv_rvas->rm3.ssic_bsw_3, g_srv_rvas->rm3.ssic_bsw_4
   };
   uint8_t sig_bsw[4][5];
-  uintptr_t nc_getnetid_rva = g_srv_rvas->is_client ? 0x2d1c80UL : 0x27c5e0UL;
-  uintptr_t nc_queryser_rva = g_srv_rvas->is_client ? 0x0a85f0UL : 0x09d040UL;
+  uintptr_t nc_getnetid_rva = g_srv_rvas->is_client ? 0x397fb0UL : 0x27fd00UL;
+  uintptr_t nc_queryser_rva = g_srv_rvas->is_client ? 0x0abb90UL : 0x09ea70UL;
   uintptr_t orig = 0;
   int ok_c = 0, ok_s = 0, ok_p = 0, ok_t = 0, ok_b = 0;
   int bi;
@@ -9466,7 +9658,7 @@ static int sj_srv_install_opt18_bt_integ_fast(void)
 
 /* =========================================================================
 ** Opt 19: Physics SetShape & Compound Inertia Fast (phys-setshape-fast)
-**   - 19A: cPhysicsComponent::SetShape (0x09bc0b) 39B duplicate inertia /
+**   - 19A: cPhysicsComponent::SetShape 46B duplicate inertia /
 **          setMassProps / updateInertiaTensor elimination (inline CF_STATIC_OBJECT)
 **   - 19B: btCompoundShape::calculateLocalInertia (vtable slot 7) cached
 **          m_localAabbMin (+0x40), m_localAabbMax (+0x50), m_collisionMargin (+0x6c)
@@ -9537,30 +9729,24 @@ static void sj_srv_bt_compound_calc_inertia_hook(const void *shape, float mass,
 
 static int sj_srv_install_opt19_phys_setshape_fast(void)
 {
-  static const uint8_t exp_dup_tmpl[39] = {
-    0x48, 0x8b, 0x8b, 0x88, 0x00, 0x00, 0x00, /* mov rcx, [rbx+0x88] */
-    0x48, 0x8b, 0x01,                         /* mov rax, [rcx] */
-    0xff, 0x50, 0x38,                         /* call [rax+0x38] */
-    0x48, 0x8b, 0x4b, 0x78,                   /* mov rcx, [rbx+0x78] */
-    0x4c, 0x8d, 0x44, 0x24, 0x20,             /* lea r8, [rsp+0x20] */
-    0x0f, 0x28, 0xcf,                         /* movaps xmm1, xmm7 */
-    0xe8, 0x00, 0x00, 0x00, 0x00,             /* call btRigidBody::setMassProps (computed) */
-    0x48, 0x8b, 0x4b, 0x78,                   /* mov rcx, [rbx+0x78] */
-    0xe8, 0x00, 0x00, 0x00, 0x00              /* call btRigidBody::updateInertiaTensor (computed) */
+  /* Both 768513 targets carry the mass in xmm9, the shape at +0xc8
+     and the rigid body at +0xb8. Validate the complete sequence, including
+     both function destinations, before selecting this optimization. */
+  static const uint8_t exp_dup_tmpl[46] = {
+    0x48,0x8b,0x8b,0xc8,0x00,0x00,0x00, 0x48,0x8b,0x01, 0xff,0x50,0x38,
+    0x48,0x8b,0x8b,0xb8,0x00,0x00,0x00, 0x4c,0x8d,0x44,0x24,0x20,
+    0x41,0x0f,0x28,0xc9, 0xe8,0,0,0,0,
+    0x48,0x8b,0x8b,0xb8,0x00,0x00,0x00, 0xe8,0,0,0,0
   };
-  uint8_t exp_dup[39];
+  uint8_t exp_dup[sizeof(exp_dup_tmpl)];
   int32_t rel_mass, rel_upd_iner;
-  static const uint8_t patch_dup[39] = {
-    0x48, 0x8b, 0x4b, 0x78,                   /* mov rcx, [rbx+0x78] */
-    0x8b, 0x81, 0xe8, 0x00, 0x00, 0x00,       /* mov eax, [rcx+0xe8] */
-    0x83, 0xe0, 0xfe,                         /* and eax, -2 */
-    0x66, 0x0f, 0xef, 0xc0,                   /* pxor xmm0, xmm0 */
-    0x0f, 0x2e, 0xf8,                         /* ucomiss xmm7, xmm0 */
-    0x7a, 0x05,                               /* jp +5 (NaN -> clear bit 0) */
-    0x75, 0x03,                               /* jne +3 */
-    0x83, 0xc8, 0x01,                         /* or eax, 1 */
-    0x89, 0x81, 0xe8, 0x00, 0x00, 0x00,       /* mov [rcx+0xe8], eax */
-    0x90, 0x90, 0x90, 0x90, 0x90, 0x90        /* 6 NOPs */
+  static const uint8_t patch_dup[46] = {
+    0x48,0x8b,0x8b,0xb8,0x00,0x00,0x00,      /* rcx = component->body */
+    0x8b,0x81,0xe8,0x00,0x00,0x00, 0x83,0xe0,0xfe,
+    0x66,0x0f,0xef,0xc0, 0x44,0x0f,0x2e,0xc8, /* compare xmm9 to zero */
+    0x7a,0x05, 0x75,0x03, 0x83,0xc8,0x01,   /* unordered or nonzero stays dynamic */
+    0x89,0x81,0xe8,0x00,0x00,0x00,
+    0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90
   };
   uintptr_t orig = 0;
   int n = 0;
@@ -9568,11 +9754,11 @@ static int sj_srv_install_opt19_phys_setshape_fast(void)
   /* Both rel32 destinations matter when replacing the entire sequence. */
   memcpy(exp_dup, exp_dup_tmpl, sizeof(exp_dup));
   rel_mass = (int32_t)((intptr_t)g_srv_rvas->bullet.set_mass_props -
-                       (intptr_t)(g_srv_rvas->bullet.phys_setshape_dup + 30));
-  memcpy(exp_dup + 26, &rel_mass, 4);
+                       (intptr_t)(g_srv_rvas->bullet.phys_setshape_dup + 34));
+  memcpy(exp_dup + 30, &rel_mass, 4);
   rel_upd_iner = (int32_t)((intptr_t)g_srv_rvas->bullet.update_inertia -
-                           (intptr_t)(g_srv_rvas->bullet.phys_setshape_dup + 39));
-  memcpy(exp_dup + 35, &rel_upd_iner, 4);
+                           (intptr_t)(g_srv_rvas->bullet.phys_setshape_dup + 46));
+  memcpy(exp_dup + 42, &rel_upd_iner, 4);
 
   if (sj_srv_patch_bytes(g_srv_rvas->bullet.phys_setshape_dup, exp_dup,
                                 sizeof(exp_dup), 0, patch_dup, sizeof(patch_dup),
@@ -9673,19 +9859,11 @@ SJ_SRV_API int sj_srv_ent_children_all_classified(const uint8_t *ent)
   return 1;
 }
 
-SJ_SRV_API int sj_srv_em_update_pos_can_fast(const uint8_t *ent,
-                                             uint8_t em_wake_enabled,
-                                             float dx, float dy, float dz)
-{
+/* When synchronizing directly from Bullet the same child checks were
+ * performed immediately before translation, without a host callback. */
+static inline int fl_em_move_rules(const uint8_t *ent,uint8_t em_wake_enabled,
+                                   float dx,float dy,float dz) {
   const SjMsvcTagSet *ts;
-  if (!ent)
-    return 0;
-  /* MSVC cEntity: platform children (+0xb0/+0xb8), children (+0x88/+0x90). */
-  if (*(const void *const *)(ent + 0xb0) != *(const void *const *)(ent + 0xb8))
-    return 0;
-  if (*(const void *const *)(ent + 0x88) != *(const void *const *)(ent + 0x90) &&
-      !sj_srv_ent_children_all_classified(ent))
-    return 0;
   /* MSVC map/ocean node (+0x1e8) & inactive byte (+0x1c4). */
   if (*(const void *const *)(ent + 0x1e8) != NULL && ent[0x1c4] == 0u)
     return 0;
@@ -9700,6 +9878,21 @@ SJ_SRV_API int sj_srv_em_update_pos_can_fast(const uint8_t *ent,
       return 0;
   }
   return 1;
+}
+
+SJ_SRV_API int sj_srv_em_update_pos_can_fast(const uint8_t *ent,
+                                             uint8_t em_wake_enabled,
+                                             float dx, float dy, float dz)
+{
+  if (!ent)
+    return 0;
+  /* MSVC cEntity: platform children (+0xb0/+0xb8), children (+0x88/+0x90). */
+  if (*(const void *const *)(ent + 0xb0) != *(const void *const *)(ent + 0xb8))
+    return 0;
+  if (*(const void *const *)(ent + 0x88) != *(const void *const *)(ent + 0x90) &&
+      !sj_srv_ent_children_all_classified(ent))
+    return 0;
+  return fl_em_move_rules(ent,em_wake_enabled,dx,dy,dz);
 }
 
 SJ_SRV_API int sj_srv_bt_dbvt_aabb_overlap_sse2(const float a_min[4],
@@ -9772,47 +9965,55 @@ static void sj_srv_bt_predict_uncon_hook(void *world, float dt)
   }
 }
 
-static void sj_srv_sh_update_ent_pos_hook(void *sh_ptr, void *ent, const float *xz)
-{
-  const uint8_t *sh = (const uint8_t *)sh_ptr;
-  float cell_sz;
-  int32_t cx, cz;
-  const uint8_t *head, *node, *lb;
-
-  if (!sh || !ent || !xz) {
-    g_srv_orig_sh_upd_pos(sh_ptr, ent, xz);
-    return;
-  }
-  cell_sz = *(const float *)(sh + 0x38);
-  cx = (int32_t)floorf(xz[0] / cell_sz);
-  cz = (int32_t)floorf(xz[1] / cell_sz);
-
-  /* MSVC std::map<cEntity*, pair<int,int>> lookup at sh+0x28 (_Tree head). */
-  head = *(const uint8_t *const *)(sh + 0x28);
+/* A second mod may wrap the entity manager after startup. Only join our
+ * own still-installed entry, with no position listener between the two
+ * stages. Split page entries and unknown owners stay on the normal route. */
+static const FlChange *fl_em_site;
+static inline int fl_em_is_ours(const uint8_t *entry) {
+  return fl_em_site && fl_em_site->address==entry && fl_em_site->length==10 &&
+         g_srv_orig_em_upd_pos && !memcmp(entry,fl_em_site->after,10);
+}
+static inline void fl_sh_update_at(void *sh_ptr,void *ent,const float *xz,
+                                   int32_t cx,int32_t cz) {
+  const uint8_t *sh=(const uint8_t *)sh_ptr;
+  /* MSVC std::map<cEntity*, pair<int,int>> has unique pointer keys.
+   * A match can be consumed immediately. Don't keep any pointer beyond
+   * this lookup because the host owns all tree nodes and rotations. */
+  const uint8_t *head=*(const uint8_t *const *)(sh+0x28);
   if (head) {
-    lb = head;
-    node = *(const uint8_t *const *)(head + 0x08);
-    while (node[0x29] == 0u) {
-      if (*(const void *const *)(node + 0x18) < ent) {
-        node = *(const uint8_t *const *)(node + 0x10);
-      } else {
-        lb = node;
-        node = *(const uint8_t *const *)(node + 0x00);
+    const uint8_t *node=*(const uint8_t *const *)(head+8);
+    while (node[0x29]==0u) {
+      uintptr_t key=*(const uintptr_t *)(node+0x18);
+      if (key==(uintptr_t)ent) {
+        uint64_t packed=*(const uint64_t *)(node+0x20);
+        if ((int32_t)packed==cx && (int32_t)(packed>>32)==cz)return;
+        break;
       }
-    }
-    if (lb != head && *(const void *const *)(lb + 0x18) == ent) {
-      uint64_t packed = *(const uint64_t *)(lb + 0x20);
-      if ((int32_t)packed == cx && (int32_t)(packed >> 32) == cz)
-        return; /* Same SpatialHash cell -> O(1) instant return! */
+      node=*(const uint8_t *const *)(node+(key<(uintptr_t)ent ? 0x10 : 0));
     }
   }
   g_srv_fe_cell_epoch++;
   g_srv_orig_sh_upd_pos(sh_ptr, ent, xz);
 }
 
-static void sj_srv_em_update_ent_pos_hook(void *em, void *ent,
-                                          const float *old_pos,
-                                          const float *new_pos)
+static void sj_srv_sh_update_ent_pos_hook(void *sh,void *ent,const float *xz) {
+  if (!sh || !ent || !xz) {
+    g_srv_orig_sh_upd_pos(sh,ent,xz);
+    return;
+  }
+  float sz=*(const float *)((const uint8_t *)sh+0x38);
+  if (sz>0.f && isfinite(sz)) {
+    float x=xz[0]/sz,z=xz[1]/sz;
+    if (fabsf(x)<2147483648.f && fabsf(z)<2147483648.f) {
+      fl_sh_update_at(sh,ent,xz,(int32_t)floorf(x),(int32_t)floorf(z));
+      return;
+    }
+  }
+  ++g_srv_fe_cell_epoch;
+  g_srv_orig_sh_upd_pos(sh,ent,xz);
+}
+static inline void fl_em_position(void *em,void *ent,const float *old_pos,
+                                  const float *new_pos,int marked,FlGridPoint grid)
 {
   static const float k_eps = 1.1920928955078125e-07f; /* FLT_EPSILON */
   uint8_t *m = (uint8_t *)em;
@@ -9832,20 +10033,32 @@ static void sj_srv_em_update_ent_pos_hook(void *em, void *ent,
   if (fabsf(dx) <= k_eps && fabsf(dy) <= k_eps && fabsf(dz) <= k_eps)
     return;
 
-  sj_srv_fe_on_pos_change(old_pos[0], old_pos[2], new_pos[0], new_pos[2],
-                          g_srv_fe_last_cell_sz);
+  if (!marked)
+    grid=fl_note_move(old_pos[0],old_pos[2],new_pos[0],new_pos[2],g_srv_fe_last_cell_sz);
   if (g_srv_orig_sh_upd_pos &&
-      sj_srv_em_update_pos_can_fast(e, m[0x268], dx, dy, dz)) {
+      (marked ? fl_em_move_rules(e,m[0x268],dx,dy,dz) :
+                sj_srv_em_update_pos_can_fast(e,m[0x268],dx,dy,dz))) {
     void *sh = *(void **)(m + 0x208);
     if (sh) {
       float xz[2];
       xz[0] = *(const float *)(e + 0x200);
       xz[1] = *(const float *)(e + 0x208);
-      sj_srv_sh_update_ent_pos_hook(sh, ent, xz);
+      if (grid.x!=INT32_MIN && *(const float *)((const uint8_t *)sh+0x38)==g_srv_fe_last_cell_sz &&
+          (marked || (xz[0]==new_pos[0] && xz[1]==new_pos[2]))) {
+        ++fl_motion_reused;
+        fl_sh_update_at(sh,ent,xz,grid.x,grid.z);
+      } else {
+        sj_srv_sh_update_ent_pos_hook(sh,ent,xz);
+      }
       return;
     }
   }
   g_srv_orig_em_upd_pos(em, ent, old_pos, new_pos);
+}
+
+static void sj_srv_em_update_ent_pos_hook(void *em,void *ent,
+                                          const float *old_pos,const float *new_pos) {
+  fl_em_position(em,ent,old_pos,new_pos,0,(FlGridPoint){0,0});
 }
 
 static void sj_srv_bt_dbvt_cleanup_pairs(uint8_t *bp, uint8_t *pc_arr,
@@ -9954,6 +10167,7 @@ static int sj_srv_install_opt20_bt_phys_w5(void)
                               (uintptr_t)sj_srv_em_update_ent_pos_hook, &orig,
                               "cEntityManager::UpdateEntityPosition")) {
       g_srv_orig_em_upd_pos = (srv_em_upd_pos_fn)orig;
+      fl_em_site=fl_count>0 ? &fl_plan[fl_count-1] : NULL;
       n++;
     }
   }
@@ -10161,12 +10375,12 @@ static int sj_srv_phys_update_proxy_inplace(uint8_t *comp, uint8_t *body,
 
   if (!stays_in_world || !g_srv_orig_bt_add || !g_srv_orig_bt_rm)
     return 0;
-  if (*(void *const *)(comp + 0x90) != NULL)
+  if (*(void *const *)(comp + FL_PH_CONSTRAINT) != NULL)
     return 0; /* mConstraint present -> stock path */
   if ((*(const int32_t *)(body + 0xe8) & 1) != 0)
     return 0; /* CF_STATIC_OBJECT (+0xe8 on MSVC!) -> stock path */
 
-  pw = *(uint8_t **)(comp + 0x40);
+  pw = *(uint8_t **)(comp + FL_PH_WORLD);
   if (!pw) return 0;
   dw = *(uint8_t **)(pw + 0x30);
   if (!dw) return 0;
@@ -10185,9 +10399,9 @@ static int sj_srv_phys_update_proxy_inplace(uint8_t *comp, uint8_t *body,
 
   old_grp = *(const int16_t *)(proxy + 0x08);
   old_msk = *(const int16_t *)(proxy + 0x0a);
-  new_grp = *(const int16_t *)(comp + 0xb0);
-  new_msk = (int16_t)((uint16_t)(*(const int16_t *)(comp + 0xac)) &
-                      (uint16_t)(*(const int16_t *)(comp + 0xae)));
+  new_grp = *(const int16_t *)(comp + FL_PH_GROUP);
+  new_msk = (int16_t)((uint16_t)(*(const int16_t *)(comp + FL_PH_MASK)) &
+                      (uint16_t)(*(const int16_t *)(comp + FL_PH_COLLIDES)));
 
   *(int16_t *)(proxy + 0x08) = new_grp;
   *(int16_t *)(proxy + 0x0a) = new_msk;
@@ -10317,7 +10531,7 @@ static int sj_srv_phys_update_proxy_inplace(uint8_t *comp, uint8_t *body,
 static inline void sj_srv_phys_apply_filter_change(uint8_t *comp)
 {
   typedef void (*phys_world_fn)(void *comp);
-  uint8_t *body = *(uint8_t **)(comp + 0x78);
+  uint8_t *body = *(uint8_t **)(comp + FL_PH_BODY);
   uint8_t *proxy;
   uint8_t *ent;
   int stays;
@@ -10327,11 +10541,11 @@ static inline void sj_srv_phys_apply_filter_change(uint8_t *comp)
   if (!proxy) return;
   ent = *(uint8_t **)(comp + 0x18);
   /* Exact MSVC stays_in_world check verified @ 0x099f09..0x099f35:
-     (comp+0xa6 != 0 || ent[0x1c4] == 0 || comp[0xa5] != 0) && ent->parent (+0xa0) == NULL */
+     (comp+FL_PH_WAKE_COUNT != 0 || ent[0x1c4] == 0 || comp[FL_PH_KEEP_ON_SLEEP] != 0) && ent->parent (+0xa0) == NULL */
   stays = (ent &&
-           (*(const uint16_t *)(comp + 0xa6) != 0u ||
+           (*(const uint16_t *)(comp + FL_PH_WAKE_COUNT) != 0u ||
             ent[0x1c4] == 0u ||
-            comp[0xa5] != 0u) &&
+            comp[FL_PH_KEEP_ON_SLEEP] != 0u) &&
            *(void *const *)(ent + 0xa0) == NULL) ? 1 : 0;
 
   if (sj_srv_phys_update_proxy_inplace(comp, body, proxy, stays))
@@ -10345,54 +10559,59 @@ static inline void sj_srv_phys_apply_filter_change(uint8_t *comp)
 static void sj_srv_phys_cpp_set_cmask_hook(void *comp_ptr, uint16_t mask)
 {
   uint8_t *comp = (uint8_t *)comp_ptr;
-  if (*(const uint16_t *)(comp + 0xac) == mask)
+  if (*(const uint16_t *)(comp + FL_PH_MASK) == mask)
     return;
-  *(uint16_t *)(comp + 0xb4) |= 4u;
-  *(uint16_t *)(comp + 0xac) = mask;
+  *(uint16_t *)(comp + FL_PH_NET_DIRTY) |= 4u;
+  *(uint16_t *)(comp + FL_PH_MASK) = mask;
   sj_srv_phys_apply_filter_change(comp);
 }
 
 static void sj_srv_phys_cpp_set_collides_hook(void *comp_ptr, uint16_t mask)
 {
   uint8_t *comp = (uint8_t *)comp_ptr;
-  if (*(const uint16_t *)(comp + 0xae) == mask)
+  if (*(const uint16_t *)(comp + FL_PH_COLLIDES) == mask)
     return;
-  *(uint16_t *)(comp + 0xae) = mask;
+  *(uint16_t *)(comp + FL_PH_COLLIDES) = mask;
   sj_srv_phys_apply_filter_change(comp);
 }
 
 static void sj_srv_phys_cpp_set_cgroup_hook(void *comp_ptr, uint16_t grp)
 {
   uint8_t *comp = (uint8_t *)comp_ptr;
-  if (*(const uint16_t *)(comp + 0xb0) == grp)
+  if (*(const uint16_t *)(comp + FL_PH_GROUP) == grp)
     return;
-  *(uint16_t *)(comp + 0xb4) |= 8u;
-  *(uint16_t *)(comp + 0xb0) = grp;
+  *(uint16_t *)(comp + FL_PH_NET_DIRTY) |= 8u;
+  *(uint16_t *)(comp + FL_PH_GROUP) = grp;
   sj_srv_phys_apply_filter_change(comp);
 }
 
 static int sj_srv_install_opt21_phys_mask_inplace(void)
 {
   static const uint8_t sig_cm_srv[16] = {
-    0x40,0x53, 0x48,0x83,0xec,0x20, 0x48,0x8b,0xd9, 0x66,0x39,0x91,0xac,0x00,0x00,0x00
+    0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b,
+    0xd9, 0x66, 0x39, 0x91, 0xec, 0x00, 0x00, 0x00
   };
   static const uint8_t sig_cm_cli[16] = {
     0x48,0x89,0x5c,0x24,0x08, 0x57, 0x48,0x83,0xec,0x20, 0x0f,0xb7,0xfa, 0x48,0x8b,0xd9
   };
   static const uint8_t sig_co[16] = {
-    0x40,0x53, 0x48,0x83,0xec,0x20, 0x48,0x8b,0xd9, 0x66,0x39,0x91,0xae,0x00,0x00,0x00
+    0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b,
+    0xd9, 0x66, 0x39, 0x91, 0xee, 0x00, 0x00, 0x00
   };
   static const uint8_t sig_cg_srv[16] = {
-    0x40,0x53, 0x48,0x83,0xec,0x20, 0x48,0x8b,0xd9, 0x66,0x39,0x91,0xb0,0x00,0x00,0x00
+    0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b,
+    0xd9, 0x66, 0x39, 0x91, 0xf0, 0x00, 0x00, 0x00
   };
   static const uint8_t sig_cg_cli[16] = {
     0x48,0x89,0x5c,0x24,0x08, 0x57, 0x48,0x83,0xec,0x20, 0x0f,0xb7,0xfa, 0x48,0x8b,0xd9
   };
   static const uint8_t sig_add[16] = {
-    0x40,0x53, 0x48,0x83,0xec,0x20, 0x48,0x8b,0x51,0x78, 0x48,0x8b,0xd9, 0x48,0x85,0xd2
+    0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b,
+    0x91, 0xb8, 0x00, 0x00, 0x00, 0x48, 0x8b, 0xd9
   };
   static const uint8_t sig_rem[16] = {
-    0x40,0x53, 0x48,0x83,0xec,0x20, 0x48,0x8b,0x41,0x78, 0x48,0x8b,0xd9, 0x48,0x85,0xc0
+    0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b,
+    0x81, 0xb8, 0x00, 0x00, 0x00, 0x48, 0x8b, 0xd9
   };
   const uint8_t *sig_cm = g_srv_rvas->is_client ? sig_cm_cli : sig_cm_srv;
   const uint8_t *sig_cg = g_srv_rvas->is_client ? sig_cg_cli : sig_cg_srv;
@@ -10526,9 +10745,14 @@ static inline void sj_srv_bt_sync_setpos_fast(uint8_t *tr, uint8_t *ent,
       *(float *)(ent + 0x200) = pos[0];
       *(float *)(ent + 0x204) = pos[1];
       *(float *)(ent + 0x208) = pos[2];
-      sj_srv_fe_on_pos_change(old_wpos[0], old_wpos[2], pos[0], pos[2],
-                              g_srv_fe_last_cell_sz);
+      FlGridPoint grid=fl_note_move(old_wpos[0],old_wpos[2],pos[0],pos[2],g_srv_fe_last_cell_sz);
       em[0x269] = 1u;
+      const uint8_t *em_entry=(const uint8_t *)(g_srv_base+g_srv_rvas->spatial.em_upd_ent_pos);
+      if (!listener && fl_em_is_ours(em_entry)) {
+        ++fl_motion_joined;
+        fl_em_position(em,ent,old_wpos,(const float *)(tr+0x50),1,grid);
+        return;
+      }
       if (listener)
         ((tr_listener_fn)(g_srv_base + g_srv_rvas->bullet.tr_set_listener))(listener, (const float *)(tr + 0x90));
       ((em_upd_pos_fn)(g_srv_base + g_srv_rvas->spatial.em_upd_ent_pos))(em, ent, old_wpos, (const float *)(tr + 0x50));

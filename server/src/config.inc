@@ -1,7 +1,11 @@
 /* A single module-relative INI. Nothing in a save or bin64 is edited. */
 extern IMAGE_DOS_HEADER __ImageBase;
+#ifdef FL_BUNDLED_LOADING
+extern int fl_loading_owns_zip(void);
+#endif
 static int fl_physics_mode;
 static int fl_trace_cache;
+static int fl_filter_enabled,fl_roster_enabled;
 static int fl_status_enabled,fl_pairs_enabled;
 static int fl_net_budget=5;
 static int fl_option(const wchar_t *file,const wchar_t *key,int fallback,int maximum) {
@@ -34,6 +38,9 @@ static int fl_config_at(const wchar_t *path) {
         if (on<0) return -1;
         if (on) flags|=rows[i].bits;
     }
+    fl_filter_enabled=fl_option(path,L"FindEntityFilter",1,1);
+    fl_roster_enabled=fl_option(path,L"BrainQueue",1,1);
+    if(fl_filter_enabled<0 || fl_roster_enabled<0)return -1;
     fl_trace_cache=fl_option(path,L"TraceCache",1,1);
     fl_tag_index=fl_option(path,L"TagIndex",1,1);
     fl_groups_enabled=fl_option(path,L"TagGroups",1,1);
@@ -52,12 +59,21 @@ static int fl_config_at(const wchar_t *path) {
     /* The isolated regression runner can request an exact subset. */
     flags=fl_option(path,L"Features",flags,FL_ALL);
     if(flags<0) return -1;
+    if(fl_client || !(flags&FL_LUNA) || !(flags&FL_DIRECT)) {
+        fl_filter_enabled=0;
+        fl_roster_enabled=0;
+    }
+    if(!(flags&FL_SPATIAL))fl_filter_enabled=0;
     if(fl_client || !(flags&1))fl_pairs_enabled=0;
     if(fl_client || !(flags&FL_LUNA))fl_status_enabled=0;
     if(fl_client || !(flags&FL_LUNA)) fl_trace_cache=0;
     if(fl_client || !(flags&FL_SPATIAL) || !(flags&FL_CACHE)) fl_tag_index=0;
     if(!fl_tag_index) fl_groups_enabled=0;
     if(!fl_client) flags&=~(FL_BLOOM|FL_UNIFORM|FL_FIFO);
+#ifdef FL_BUNDLED_LOADING
+    /* Apply after the Features override as both loaders share a script entry. */
+    if((flags&FL_ZIP) && ((fl_compat&FL_COMPAT_EXTERNAL_LOAD) || fl_loading_owns_zip())) flags&=~FL_ZIP;
+#endif
     return flags;
 }
 static int fl_config(void) {

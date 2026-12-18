@@ -1,6 +1,8 @@
 # Local builds, compiler output and release archives
 /build/
 /dist/
+/out/
+/cmake-build-*/
 /release/
 /client/build/
 /client/release/

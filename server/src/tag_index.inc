@@ -34,6 +34,7 @@ FL_GLOBAL FlRegKey fl_reg_keys[FL_REG_SLOTS];
 FL_GLOBAL uint64_t fl_empty_hit,fl_empty_test,fl_cell_hit,fl_cell_test;
 FL_GLOBAL uint64_t fl_filter_candidates,fl_filter_excluded;
 static void fl_reset_tags(void) {
+    fl_forget_orders();
     memset(fl_reg_keys,0,sizeof(fl_reg_keys));
     memset(fl_presence,0,sizeof(fl_presence));
 }
@@ -127,11 +128,87 @@ static int fl_no_required_tag(const SjMsvcSpatialCell *beg,const SjMsvcSpatialCe
     return 1;
 }
 
-static const uint64_t (*fl_group_filter(const SjMsvcSpatialCell *cell,size_t cnt,uint32_t tag))[FL_TAG_STRIDE]{
+/* Each bucket is only a necessary condition. A newly added required
+ * tag makes this bucket unusable, but leaves other requirements usable.
+ * A disjunction is safe only if EVERY branch is covered. Never subtract
+ * an excluded bucket: deletions and hash collisions could hide real hits. */
+typedef struct FlFilterBits {
+    unsigned nrequired, nany;
+    uint8_t required[32],any[4];
+} FlFilterBits;
+FL_GLOBAL uint64_t fl_intersections,fl_choices,fl_dense_scan;
+static inline const uint64_t (*fl_group_filter(const SjMsvcSpatialCell *cell,size_t cnt,
+        const uint32_t *must,unsigned nm,const uint32_t *oneof,unsigned no,
+        FlFilterBits *out))[FL_TAG_STRIDE] {
     unsigned slot=((uint32_t)cell->cx*17u+(uint32_t)cell->cz)&(FL_EMPTY_SLOTS-1u);
     const FlPresence *a=&fl_presence[slot];
-    const unsigned id=fl_presence_slot(tag);
-    if(!a->groups_ready || a->cell!=cell || a->count!=cnt || a->epoch!=g_srv_fe_cell_epoch-fl_tag_rollovers ||
-       fl_add_versions[id]>a->version || !fl_same_members(fl_members[slot],cell->ents.begin,cnt))return NULL;
+    if(!a->groups_ready || a->cell!=cell || a->count!=cnt ||
+       a->epoch!=g_srv_fe_cell_epoch-fl_tag_rollovers)return NULL;
+    unsigned r=0,alt=0;
+    for(unsigned j=0;j<nm && j<32u;j++) {
+        unsigned id=fl_presence_slot(must[j]);
+        if(fl_add_versions[id]<=a->version)
+            out->required[r++]=(uint8_t)(id&(FL_TAG_STRIDE-1u));
+    }
+    if(no && no<=4u) {
+        for(unsigned j=0;j<no;j++) {
+            unsigned id=fl_presence_slot(oneof[j]);
+            if(fl_add_versions[id]>a->version){alt=0;break;}
+            out->any[alt++]=(uint8_t)(id&(FL_TAG_STRIDE-1u));
+        }
+    }
+    if(!r) {
+        if(!alt)return NULL;
+        /* When a union covers most members, packed distances are cheaper.
+         * This sample only selects the algorithm. No member is excluded. */
+        const uint64_t *first=fl_groups[slot][0];
+        uint64_t mask=first[out->any[0]];
+        for(unsigned j=1;j<alt;j++)mask|=first[out->any[j]];
+        if((unsigned)__builtin_popcountll(mask)*4u>=3u*(cnt<64u?cnt:64u)) {
+            ++fl_dense_scan;
+            return NULL;
+        }
+    }
+    if(!fl_same_members(fl_members[slot],cell->ents.begin,cnt))return NULL;
+    out->nrequired=r;
+    out->nany=alt;
+    if(r>1u)++fl_intersections;
+    if(alt)++fl_choices;
     return fl_groups[slot];
+}
+static inline uint64_t fl_candidates64(const uint64_t *row,const FlFilterBits *plan) {
+    uint64_t bits=plan->nrequired?row[plan->required[0]]:UINT64_MAX;
+    for(unsigned j=1;j<plan->nrequired && bits;j++)bits&=row[plan->required[j]];
+    if(plan->nany && bits) {
+        uint64_t any=row[plan->any[0]];
+        for(unsigned j=1;j<plan->nany;j++)any|=row[plan->any[j]];
+        bits&=any;
+    }
+    return bits;
+}
+
+/* A move in the bucket does not change this cell's tag summary. To reuse
+ * the tags, the complete ordered member list, bounds, count and global
+ * snapshot epoch must still match. Apply all additions at read time as
+ * for a normal hit. A changed GUID at the same address needs fresh tags. */
+FL_GLOBAL uint64_t fl_xyz_cells,fl_xyz_retagged,fl_xyz_items;
+static void fl_refresh_xyz(SjSrvFeCellSnapSlot *sl,void *const *members,
+                           uint32_t count,uint32_t pos_epoch) {
+    SjSrvFePackedEnt *items=sl->items;
+    for(uint32_t i=0;i<count;i++) {
+        if(i+6u<count)__builtin_prefetch((uint8_t *)members[i+6u]+0x200,0,1);
+        const uint8_t *e=(const uint8_t *)members[i];
+        uint32_t guid=*(const uint32_t *)(e+8);
+        if(items[i].guid!=guid) {
+            const SjMsvcTagSet *tags=(const SjMsvcTagSet *)(e+0x150);
+            items[i].bloom64=sj_srv_fe_tags_bloom_mask(tags->data,tags->count);
+            items[i].guid=guid;
+            ++fl_xyz_retagged;
+        }
+        _Static_assert(offsetof(SjSrvFePackedEnt,guid)==3*sizeof(float),"packed xyz layout");
+        memcpy(&items[i],e+0x200,3*sizeof(float));
+    }
+    sl->pos_epoch=pos_epoch;
+    ++fl_xyz_cells;
+    fl_xyz_items+=count;
 }

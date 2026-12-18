@@ -59,7 +59,7 @@ static int fl_vm_layout(lua_State *L) {
         tabref(L->env)!=lua_topointer(L,LUA_GLOBALSINDEX)) return 0;
     lua_pushinteger(L,42);
     int ok=tvisnum(L->top-1) && numV(L->top-1)==42;
-    lua_pushliteral(L,"FrameLab:765779");
+    lua_pushliteral(L,"FrameLab:768513");
     ok=ok && tvisstr(L->top-1) && strV(L->top-1)->len==15 &&
        strVdata(L->top-1)==lua_tolstring(L,-1,NULL);
     void *ud=lua_newuserdata(L,24);

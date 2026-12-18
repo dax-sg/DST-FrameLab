@@ -2,6 +2,7 @@
  * addresses come from the upstream table or the fixed simulation call site. */
 static int fl_patches;
 static int fl_plan_all(int flags) {
+    fl_em_site=NULL; /* Never carry a previously staged manager across plans. */
     fl_flags=flags;
     if (flags<0 || (flags&~FL_ALL) || ((flags&64) && !(flags&1)) ||
         ((flags&32) && !(flags&16)) || ((flags&FL_DIRECT) && !(flags&FL_LUNA))) return -5;

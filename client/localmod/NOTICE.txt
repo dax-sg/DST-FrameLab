@@ -1,16 +1,38 @@
-FrameLab 客户端 1.5.3  |  Windows x64  |  实测 DST 765779  |  LuaJIT2 3.6.1
+FrameLab 客户端 1.10.0  |  Windows x64  |  实测 DST 768513  |  LuaJIT2 3.7.0
 
-双端更新以世界坐标判断移动与传送，移除和过滤更新时跳过已失效的实体。
+大型存档兼容默认自动。世界数据触发 65,536 常量编译上限时，尝试直接解析受支持的存档表。只在内存中操作，不写缓存或更改存档格式。
+无法确认结构时保留游戏的错误处理。控制台执行 c_framelab_save() 查看最近一次解析，详细档可额外记录每次结果。切换后请重启。
+快速跳转共用该读取路径。启用快速跳转后使用 DSTFastJump.Diagnostics() 查看本次地图读取和回退信息。
+
+Large save support defaults to Automatic. A world chunk that hits the 65,536-constant compiler limit can be read as supported data in RAM. No cache files or save format changes.
+Unrecognized data retains the game's error path. Use c_framelab_save() to inspect the last parse, or Auto + details to log each result. Restart after changing modes.
+Fast transfers share the same reader. With fast transfers enabled, DSTFastJump.Diagnostics() reports map loading and fallbacks.
+
+快速进服和资源预取默认开启，预取默认 2 线程、256 MiB。快速跳转默认关闭。
+仅客户端负责地表和洞穴之间的 Lua 环境复用，遇到不兼容模组可关闭快速跳转。
+客户端加载部分包含 miniz、libdeflate 和 MinHook，许可文件见 licenses 目录。
+加载缓存仅保存在内存中。请勿同时启用快速进服与快速跳转独立版，修改选项后需完全重启。
+进入世界后可用 print(FrameLabLoadingStatus()) 查看状态。
+
+CPU 分核默认关闭。在客户端和房主版的模组设置中同时选择“同机自动”，完整重启游戏及专服。
+仅同一 Windows 会话中进入同一世界的本机双端可以配对。普通远程玩家无须安装或修改设置。
+进入世界后用 c_framelab() 查看 cpu_split。active 已分核，waiting 等待对端，off 关闭，idle 未入场。
+原有进程亲和性受限、多个处理器组、性能核心不足或接口不可用时跳过。退出世界时释放自己的设置。
+如果卡顿加重，关闭任意一端并重启。
+
+保留“高空自适应泛光”，默认关闭。自动与高刷优先仅在高空持续高负载时暂停光晕，拉近后恢复。
+保留游戏泛光偏好。启用调节后用本地控制台 c_framelab_ob() 查看状态，false 暂停，true 恢复调节。
+此前的世界坐标与实体有效性修复仍然保留。
 R1 优化着色器参数与动画矩阵。R2 在 Vulkan 下按原顺序合并同一动画中符合条件的图层。
 “远景网格合并”默认从距离 76 开始尝试，超远景从 100 开始。关闭时保留 R1。修改后完全重启游戏。
-在本地控制台用 c_framelab() 观察 merged 和 saved 是否增长。可保留工坊订阅，请停用重复的本地预览版。
-保留按运行时特征码检查兼容性的启动方式。请先启用支持本地模组的 LuaJIT2。
+在本地控制台用 c_framelab() 观察 merged 和 saved 是否增长。请停用重复的本地预览版。
+保留按运行时特征码检查兼容性的启动方式。请先启用DontStarveLuaJIT2 普通版（3444078585）。
 启动时按当前进程的补丁特征码、方法表和 VM 接口判断兼容性。无需替换游戏文件。
 若更新后必要特征码或内存布局发生变化，整组补丁不会提交。请保留 [FrameLab] 日志和游戏版本号。
-看到 state=1 和 sites 大于 0 表示成功。profile=765779 表示所用的地址表，实际游戏版本见主菜单。
+看到 state=1 和 sites 大于 0 表示成功。profile=768513 表示所用的地址表，实际游戏版本见主菜单。
 
 1.5.1 修复 FindEntities 重复必需标签可能漏查的问题。保留等距时由游戏排序的处理。
-客户端单独启用。解压到 mods 后保留 FrameLabClient 文件夹。彻底重启游戏。
+订阅客户端 3856217180，启用前置并在客户端模组列表启用本模组。等待下载完成后完整重启游戏。
 不需要往 bin64 或工坊复制文件，不使用安装脚本。请勿与 StarveJIT 同时运行。
 
 可选的低内存启动方式
@@ -35,7 +57,7 @@ heap_request=1 表示本次启动请求已识别，临时值已移除。0 表示
 私有提交量和工作集是两种不同口径，Lua 堆包含在进程内，两者不能相加。
 此功能不强制清理工作集，不修改图像质量、分辨率、动画范围或宿主的垃圾回收策略。
 
-FrameLab for DontStarveLuaJIT2, Windows x64, tested on game build 765779
+FrameLab for DontStarveLuaJIT2, Windows x64, tested on game build 768513
 This is an independent compatibility port. No affiliation with Klei, fesily,
 the LuaJIT project or the StarveJIT project is implied.
 
@@ -57,7 +79,7 @@ LuaJIT 2.1 by Mike Pall and contributors, fesily's DS header revision
 1b2613636ed0a90677e73ccc5b860414e0a38294. See licenses/LuaJIT.txt.
 Only the headers needed to build the readers are included. No VM is distributed.
 
-FrameLab 1.5.3 uses the LuaJIT2 entry of the enabled client mod.
+FrameLab 1.10.0 uses the LuaJIT2 entry of the enabled client mod.
 The Lua entry files and package layout are original integration code.
 The shipped package starts only in the graphical client process. FrameLab adds a
 conservative spatial tag filter, exact HasTag argument reuse, shader slot hints,
@@ -82,3 +104,33 @@ keeps SetParent on the guarded proxy. No StarveJIT VM or crash reporter.
 Win64 world-space motion and entity lifetime checks adapted from StarveJIT 1.2.4 (MIT).
 Copyright (c) 2026 f1sherb0y (StarveJIT contributors). See licenses/StarveJIT.txt.
 https://github.com/f1sherb0y/StarveJIT/blob/v1.2.4/dst/sj_dst_opt_win64_server.c
+
+纯内存 V6
+工坊版在 LuaJIT2 提供订阅目录后、读取主功能脚本前提交预热请求。关闭快速加载时不会预热。快速进服控制脚本、路径、翻译及模组目录读取。仅在同一 Lua 环境返回未执行过的预编译函数，保留游戏的加载许可。关闭后重启即可走原流程。不要同时启用 DSTFast 独立版或工坊快速进服组件。诊断可读取 FrameLabLoadingDiagnostics()。
+
+V6 使用只读文件预取。未知客户端布局只尝试公开加载接口和文件预读，原生快速跳转需要已验证的布局。动画预算与脚本、纹理暂存分开计算。
+脚本包解压使用 libdeflate 和 miniz，许可见 licenses 目录。不会保存持久化加速缓存。
+
+本版兼容性和诊断
+遇到跟随回调、动态替换的唤醒函数、复杂属性表或循环引用，会把相应调用交回游戏。生成实体失败时只报告一次，不重新创建实体。
+物理默认使用原版步数。旧配置的可选限步模式也不再截断累计时间，倍速和物理积压时保留原有步数。
+只运行一套 FrameLab 和引擎优化。启动日志中的 [FrameLabCompat] 提示冲突，不会移动或替换其他模组、系统 DLL 或前置文件。
+游戏中执行 c_framelab() 可核对脚本版本、原生版本编号和兼容状态。FrameLabCompatibility() 提供详细标记。启动后更改补帧或加载模组请完整重启游戏。
+启用 DST动画补帧时，FrameLab 让出 DrawAnimFrame 并暂停依赖它的 R2 和旧动画合批。单纯订阅不会触发。
+1.10.0 的 R3 动态合批默认关闭。DST 768513 可搭配工坊原版 DST动画补帧 0.1.14，编号 3844633071。补帧为可选项。
+用 print(FrameLabTweenStatus()) 确认。active 表示已安装且启用，no-api 表示检测到模组但没有运行接口。
+高空自适应泛光默认关闭。启用后，R3 或补帧模式使用独立的 AnimRender 计数，拉近恢复。跳转失败仍留在原世界时恢复相应任务。
+改动 R3 或加载配置后应完全退出游戏再启动，回到主菜单不足以重载原生设置。FrameLabCompatibility().restart_options 显示待重启项。
+Workshop DST Animation Tween 0.1.14 is optional on DST 768513. Adaptive bloom can use AnimRender alongside R3 and Tween.
+Quit and relaunch after changing R3 or loading settings. Check FrameLabCompatibility().restart_options for pending changes.
+检测到快速加载 1.3.1 的快速穿越世界启用时，FrameLab 让出跳转，仍按原选项进行内存预读。变更后请完整重启。
+请在 LuaJIT2 中选择 Vulkan 或 D3D11 后完整重启。自动模式可能使用旧版图形接口并回退。不要叠加其他合批器。
+c_framelab() 显示 1.10.0、11000。R3 status=3 表示已有合批。两次检查之间 saved 增长代表减少了提交次数。
+出现异常请先关闭 R3 并重启。R3 不改动游戏文件、补帧时钟、存档格式或物理步长。
+在同一帧的网络预算内，处理完上一包的延迟物理后可按原顺序接收下一包。FrameLabSnapshot().same_frame_packets 记录次数。
+
+FrameLab compatibility update (2026-12-18)
+Transform, OnPhysicsWake and Sim::CallLua guards, and the client NetPace
+continuation adapt selected changes from StarveJIT v1.2.6 / v1.2.7.
+Copyright (c) 2026 f1sherb0y (StarveJIT contributors). MIT, see licenses/StarveJIT.txt.
+https://github.com/f1sherb0y/StarveJIT/tree/v1.2.7

@@ -57,4 +57,4 @@ Vulkan 拉回近景时后端仍就绪，新的合并请求已经停止。Direct3
 - 联合测试按原工坊编号加载待发布的 DLL 和脚本。测试机仍有旧版订阅元数据，该轮读取到 `mesh_option=0`。镜头测试另用完整待发布目录的逐文件一致副本，配合独立配置，确认新版默认 `mesh_option=2`。这两类测试分别核验加载和渲染行为。
 - 测试覆盖已列出的场景。遇到新版本、特殊材质或其他模组冲突时，建议先核对日志、图形接口及模组设置。
 
-[客户端记录与 SHA-256](../../client/results/verification.json) · [服务端记录与 SHA-256](../../server/results/verification.json) · [构建步骤](../../BUILD.md) · [返回首页](../../README.md)
+[客户端记录与 SHA-256](../../client/results/verification-1.5.3.json) · [服务端记录与 SHA-256](../../server/results/verification-1.4.3.json) · [构建步骤](https://github.com/dax-sg/DST-FrameLab/blob/win64-765779-c1.5.3-s1.4.3/BUILD.md) · [返回首页](../../README.md)

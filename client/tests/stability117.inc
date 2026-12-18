@@ -55,7 +55,7 @@ static void test_stability117(void) {
     fl117_calls=0; fl117_ptr=tr;
     CHECK(sj_srv_dir_fol_stop(cp)==-1 && sj_srv_dir_anim_set_haunted(cp,1)==-1,"unresolved component");
     *(void**)(cp+8)=tr; *(void**)(tr+0x18)=ent;
-    *(void**)(pp+8)=phys; *(void**)(phys+0x28)=tr;
+    *(void**)(pp+8)=phys; *(void**)(phys+0x68)=tr;
     *(void**)ep=ent; *(void**)(ep+8)=sim; *(void**)other=child;
     *(void**)(ent+0xf0)=sim; *(void**)(sim+0xb8)=st; *(void**)(sim+0x78)=em;
     CHECK(sj_srv_dir_fol_stop(cp)==0 && fl117_calls==1,"stop calls exactly once");
@@ -69,7 +69,7 @@ static void test_stability117(void) {
     CHECK(sj_srv_dir_tr_set_twofaced(cp)==0 && fl117_calls==5,"matching facing stays a no-op");
     CHECK(!sj_srv_setpos_safe(tr,NULL,0,0,0),"small move with platform children");
     *(void**)(ent+0xb8)=NULL;
-    *(void**)(tr+0x28)=phys; *(void**)(phys+0x20)=waker; waker[0x50]=1;
+    *(void**)(tr+0x28)=phys; *(void**)(phys+0x60)=waker; waker[0x50]=1;
     CHECK(sj_srv_dir_tr_set_rot(cp,45)==-1 && sj_srv_dir_tr_set_fourfaced(cp)==-1 && fl117_calls==5,"enabled waker");
     waker[0x50]=0;
     CHECK(!sj_srv_dir_tr_set_rot(cp,45) && fl117_calls==6,"disabled waker");

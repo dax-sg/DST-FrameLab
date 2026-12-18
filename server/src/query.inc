@@ -1,4 +1,9 @@
 static double fl_query(int32_t key) {
+    if (key==930) return fl_compat;
+    if (key==932) return 10800;
+    if (key==933) return fl_pacer.recoveries;
+    if (key==934) return fl_pacer.capped*1000.;
+    if (key==935) return fl_pacer.catching_up;
     switch(key) {
         case 0: return fl_state;
         case 1: return fl_now()*fl_ms_per_count;
@@ -53,6 +58,22 @@ static double fl_query(int32_t key) {
         case 69:return fl_tree_hits;
         case 70:return fl_tree_nodes;
         case 71:return fl_tree_writes;
+        case 90:return fl_ai_food;
+        case 91:return fl_ai_threat;
+        case 92:return fl_ai_skipped_food;
+        case 93:return fl_ai_skipped_threat;
+        case 94:return fl_ai_guard;
+        case 95:return fl_ai_end;
+        case 96:return fl_ai_tail;
+        case 97:return fl_ai_visible;
+        case 98:return fl_rosters;
+        case 99:return fl_roster_candidates;
+        case 100:return fl_roster_active;
+        case 101:return fl_roster_fallback;
+        case 102:return fl_filter_enabled;
+        case 103:return fl_roster_enabled;
+        case 104:return fl_order_hints;
+        case 105:return fl_brain_hints;
 #endif
         case 72:return fl_tt_calls;
         case 73:return fl_tt_pairs;
@@ -63,6 +84,15 @@ static double fl_query(int32_t key) {
         case 78:return fl_candidates;
         case 79:return fl_not_selected;
         case 80:return fl_groups_enabled;
+        case 81:return fl_motion_joined;
+        case 82:return fl_motion_reused;
+        case 83:return fl_xyz_cells;
+        case 84:return fl_xyz_items;
+        case 85:return fl_xyz_retagged;
+        case 86:return fl_intersections;
+        case 87:return fl_choices;
+        case 88:return fl_dense_scan;
+        case 89:return fl_order_native;
         case 59: {
             int seen=0;
             for (unsigned j=1;j<sizeof(fl_method)/sizeof(fl_method[0]);j++)

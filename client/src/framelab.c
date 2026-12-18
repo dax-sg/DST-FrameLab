@@ -1,4 +1,4 @@
-/* FrameLab, an external DontStarveLuaJIT2 package for DST 765779 x64. */
+/* FrameLab, an external DontStarveLuaJIT2 package for DST 768513 x64. */
 #ifndef _WIN64
 #error Requires Windows x64
 #endif
@@ -31,6 +31,11 @@ typedef void (*sj_dst_opt_sim_gc_cb_fn)(void*,lua_State*);
 #include "types.h"
 #include "guard.h"
 FL_GLOBAL int fl_client, fl_state, fl_flags, fl_abi, fl_render_fast;
+enum {
+    FL_COMPAT_TWEEN=1, FL_COMPAT_DRAW=2, FL_COMPAT_SHADER=4,
+    FL_COMPAT_BLOOM=8, FL_COMPAT_PROXY=16, FL_COMPAT_EXTERNAL_LOAD=32
+};
+FL_GLOBAL int fl_compat FL_INIT(0);
 static volatile LONG fl_started;
 static void fl_log(const char *fmt,...) {
     va_list args;
@@ -74,12 +79,16 @@ static inline void fl_graphics_add(uint64_t *counter,uint64_t delta) {
     __atomic_store_n(counter,__atomic_load_n(counter,__ATOMIC_RELAXED)+delta,__ATOMIC_RELAXED);
 }
 static uint64_t fl_packets,fl_serializations;
-static uint64_t fl_receive_yields,fl_deferred_yields,fl_resumed_bodies;
+static uint64_t fl_same_frame_packets,fl_receive_yields,fl_deferred_yields,fl_resumed_bodies;
 static inline void fl_render_count(uint64_t *counter) {
     __atomic_store_n(counter,__atomic_load_n(counter,__ATOMIC_RELAXED)+1,__ATOMIC_RELAXED);
 }
 #include "engine.inc"
+static int r3_selected;
 #include "client.inc"
+#if !LJ_HASGCARENA
+#include "r3.inc"
+#endif
 #pragma clang diagnostic pop
 #include "direct.inc"
 #include "arena_dispatch.inc"

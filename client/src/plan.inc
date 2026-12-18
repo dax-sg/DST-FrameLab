@@ -2,6 +2,7 @@
  * addresses come from the upstream table or the fixed simulation call site. */
 static int fl_patches;
 static int fl_plan_all(int flags) {
+    fl_compat&=~(FL_COMPAT_DRAW|FL_COMPAT_SHADER|FL_COMPAT_BLOOM);
     fl_flags=flags;
     fl_scene_pose=0;
     if (flags<0 || (flags&~FL_ALL) || ((flags&64) && !(flags&1)) ||
@@ -80,12 +81,38 @@ static int fl_plan_all(int flags) {
             if (!sj_install_opt3_net_pacing(&deferred) || !deferred) return -39;
             sj_dst_opt_win64_server_set_sim_gc_cb(sj_client_on_sim_update_gc);
         }
-        if ((flags&FL_BLOOM) && !sj_install_opt7_bloom_cull()) return -40;
-        if (flags&FL_UNIFORM) {
-            int bones=0;
-            if (!sj_install_opt8_uniform_cache(&bones) || !bones) return -41;
-            if (fl_render_fast && (flags&FL_MATH))fl_scene_pose=fl_prepare_scenery();
+        /* Roll back only unpublished entries from the optional group.
+           Foreign render owners are never unhooked or overwritten. */
+        if (flags&FL_BLOOM) {
+            int mark=fl_count;
+            size_t used=g_srv_island_used;
+            if (!sj_install_opt7_bloom_cull()) {
+                fl_count=mark;
+                g_srv_island_used=used;
+                fl_flags&=~FL_BLOOM;
+                fl_compat|=FL_COMPAT_BLOOM;
+            }
         }
+        if (flags&FL_UNIFORM) {
+            int mark=fl_count,bones=0;
+            size_t used=g_srv_island_used;
+            if (!sj_install_opt8_uniform_cache(&bones)) {
+                fl_count=mark;
+                g_srv_island_used=used;
+                fl_flags&=~FL_UNIFORM;
+                fl_compat|=FL_COMPAT_SHADER;
+                fl_batch_allowed=0;
+            } else if (!bones) {
+                if (!r3_selected && !(fl_compat&FL_COMPAT_TWEEN)) fl_compat|=FL_COMPAT_DRAW;
+                fl_batch_allowed=0;
+            } else if (fl_render_fast && (flags&FL_MATH)) {
+                fl_scene_pose=fl_prepare_scenery();
+            }
+        }
+        if (!(fl_flags&(FL_BLOOM|FL_UNIFORM))) fl_render_fast=0;
+#if defined(FL_LOCAL_MOD) && !defined(FL_UNIT)
+        if (r3_selected || fl_scene_pose) r3_install_graphics();
+#endif
     }
     fl_patches=fl_count;
     return 1;

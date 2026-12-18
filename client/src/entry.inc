@@ -1,8 +1,15 @@
+#if defined(FL_LOCAL_MOD) && !defined(FL_LINKED)
+#include "cpu_split.inc"
+#endif
 /* Shared engine plan for the SDK and the integrated Windows build. */
 static void fl_lua_event(int event,lua_State *L) {
     /* core.vm sends new_state with NULL before creating auxiliary VMs, too.
        A new world owns its caches until the matching close_state only. */
     if (fl_state!=1 || event!=1 || !fl_owner || L!=fl_owner) return;
+#if defined(FL_LOCAL_MOD) && !defined(FL_LINKED)
+    fl_cpu_close();
+#endif
+    if(fl_client)r3_leave_world();
     fl_owner=NULL;
     fl_abi=0;
     fl_anim_valid=-1;
@@ -47,7 +54,10 @@ static int fl_activate_engine(int client,FlSubscribe subscribe,const char **deta
 #endif
     if (fl_state==1 && !fl_commit()) fl_state=-18;
     if (fl_state<0) fl_drop_plan();
-    fl_log("profile=765779 client=%d state=%d features=%d sites=%d",fl_client,fl_state,fl_flags,fl_count);
+    fl_log("profile=768513 client=%d state=%d features=%d sites=%d",fl_client,fl_state,fl_flags,fl_count);
+#ifdef FL_BUNDLED_LOADING
+    fl_log("integrated client v=1.10.0 FrameLabScriptCache=%d",!!(fl_flags&FL_ZIP));
+#endif
     /* The SDK may release failed starts. An inactive package keeps its tiny
        status endpoint available, even when a required signature has changed. */
     return DS_PLUGIN_STARTED;

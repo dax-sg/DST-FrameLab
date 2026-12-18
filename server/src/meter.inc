@@ -13,21 +13,27 @@ static int64_t fl_phys_counts;
 static uint64_t fl_calls,fl_requested,fl_executed,fl_changed,fl_dropped,fl_multi,fl_over,fl_fixed60,fl_fixed30;
 static double fl_dt,fl_max_dt;
 static int fl_cap;
-/* Mode 2 follows StarveJIT's per-role cap. It may reduce motion accuracy on
- * a 30Hz dedicated server with 60Hz physics. It requires explicit opt-in. */
+/* Modes 1/2 may trim unused headroom only. Keep every requested Bullet
+ * substep, including catch-up, fast-forward, host and predicted worlds.
+ * Never write the world's time accumulator or scale either time argument. */
 static int fl_limit_steps(int mode,void *world,float dt,int max_steps,float fixed_dt,int client,int remote) {
-    if (!mode || !world || !(dt>=0) || max_steps<=0 || !(fixed_dt>0)) return max_steps;
-    if (mode==1) {
-        int limit=(fixed_dt>0.0166f && fixed_dt<0.0168f)?2:
-                  ((fixed_dt>0.0332f && fixed_dt<0.0335f)?1:0);
-        if (limit && max_steps>limit) max_steps=limit;
-    } else if (mode==2 && (!client || (max_steps>=4 && fixed_dt<0.02f))) {
-        int limit=client && !remote ? 2 : 1;
-        float *acc=(float *)((uint8_t *)world+0x170);
-        if (*acc>fixed_dt) *acc=fixed_dt;
-        if (max_steps>limit) max_steps=limit;
+    int limit;
+    float carry;
+    if ((mode!=1 && mode!=2) || !world || !(dt>0.f && dt<=1.f/30.f) || max_steps<=0)
+        return max_steps;
+    if (fixed_dt>0.0166f && fixed_dt<0.0168f) limit=2;
+    else if (fixed_dt>0.0332f && fixed_dt<0.0335f) limit=1;
+    else return max_steps;
+    if (mode==2) {
+        if (client && (max_steps<4 || limit!=2)) return max_steps;
+        if (!client || remote) limit=1;
     }
-    return max_steps;
+    if (limit>=max_steps) return max_steps;
+    memcpy(&carry,(const uint8_t *)world+0x170,sizeof carry);
+    if (!(carry>=0.f && carry<fixed_dt) ||
+        !((double)carry+(double)dt <= (double)limit*(double)fixed_dt))
+        return max_steps;
+    return limit;
 }
 static int fl_step(void *world,float dt,int max_steps,float fixed_dt) {
     int before=max_steps;
@@ -64,7 +70,7 @@ static int fl_meter_signature(void) {
 }
 static int fl_known_game(int client) {
     g_srv_base=(uintptr_t)GetModuleHandleW(NULL);
-    g_srv_rvas=client?&g_sj_win64_rvas_cli_765779:&g_sj_win64_rvas_srv_765779;
+    g_srv_rvas=client?&g_sj_win64_rvas_cli_768513:&g_sj_win64_rvas_srv_768513;
     if (!fl_map_readable(g_srv_base,g_srv_rvas->access_end)) return -1;
     return fl_meter_signature()?1:-10;
 }

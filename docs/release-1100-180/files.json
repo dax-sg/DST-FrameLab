@@ -1,0 +1,64 @@
+{
+  "dst": 768513,
+  "platform": "Windows x64",
+  "dependency": "DontStarveLuaJIT2 3.7.0 (standard)",
+  "author": "大雄(山哥)",
+  "mods": {
+    "client": {
+      "version": "1.10.0",
+      "native_build": 11000,
+      "workshop_id": "3856217180",
+      "workshop_manifest": "581653498728710035",
+      "files": {
+        "FrameLabClient/FrameLabClient.dll": "0a3b28fb9ecaf7bcc6938935fb444a716e634edbc4534e1b35301358a43b9c5a",
+        "FrameLabClient/NOTICE.txt": "58de1e0b190ad07d0b89b4552d6553083077dad85475e3e7fd79a7016c7ccd36",
+        "FrameLabClient/framelab_runtime.lua": "11247c6afe8df2a7b2ecec1848401ccf7866f81e199b4b2a6212cce41da80112",
+        "FrameLabClient/framelab_world.lua": "6a77d5d71ce160ea6039bbdc507febfb02f6183b5af96116ef1d543da6cab72d",
+        "FrameLabClient/licenses/DontStarveLuaJIT2.txt": "28a717b1f3b7ce28fed313fa1164953a93521875a19f28e9e49ad068aa784e42",
+        "FrameLabClient/licenses/LuaJIT.txt": "1b10a02c9474cb908da2d87bc908edd8798f9ad28d9a8c53fbd05c13227f7394",
+        "FrameLabClient/licenses/StarveJIT.txt": "cb3e6f2f259bd52b7f689728811ccf5be2ce233dcbb9cdb1a011ec450453e8f5",
+        "FrameLabClient/licenses/Zig.txt": "5c537d6853e005298a285d508cff9ac7192cea23576c840d485b2b586a7ff177",
+        "FrameLabClient/licenses/libcxx.txt": "539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b",
+        "FrameLabClient/licenses/libcxxabi.txt": "e2b35be49f7284a45b7baca8fc7b3ab7440e7902392b2528a457816b5bb2a15c",
+        "FrameLabClient/licenses/libdeflate.txt": "4ad69099cb4374836fd27583d9991e2838cd86b6e4666ab26b2d32582c91e73a",
+        "FrameLabClient/licenses/libunwind.txt": "b5efebcaca80879234098e52d1725e6d9eb8fb96a19fce625d39184b705f7b6d",
+        "FrameLabClient/licenses/minhook.txt": "d5c2224982b0b95a16b098a561335fa93f3eaf4d0aa964b7843edb986df78dc8",
+        "FrameLabClient/licenses/miniz.txt": "0115478d567121238cf6cc1c0c361926cf07a49d9e4c9e66da97fac6a01646b3",
+        "FrameLabClient/modicon.tex": "5793996492d23af728bef80bb913692b1f099f271a91c0f8cdf8d35557015994",
+        "FrameLabClient/modicon.xml": "4c9e8c85848d1b523b8e3b96bf1eeab0aa79b73cb73e14257e5a3e7937c39a36",
+        "FrameLabClient/modinfo.lua": "956d129583cfd7527ef78472bbdc57e9ec231d21bd3bcd48461f7cb81febbc51",
+        "FrameLabClient/modmain.lua": "38f9bf4744ed06bb115a87f6f48a3f041567cd2d63c5d4921288fe15099f0ba2",
+        "FrameLabClient/plugin.json": "5455f51bd0de45c0726032e58e968a87779c1dfa203c112209fdcbffe7c82ea4",
+        "FrameLabClient/plugin_main.lua": "c5fe952a2730c50205d25967b1eaba5f346b309b9285138d77f2560e5f3b3d1e"
+      }
+    },
+    "server": {
+      "version": "1.8.0",
+      "native_build": 10800,
+      "workshop_id": "3856217184",
+      "workshop_manifest": "8580496269703300830",
+      "files": {
+        "FrameLab/FrameLabWorld.dll": "f6cc4f6623d5861fb32b26bcb1b302b6474cead3af7398ef85247805ca4caf10",
+        "FrameLab/NOTICE.txt": "2e6a7a28c44cce49069d4d1b37cb6b9a5c172de2a9a56893a0eaf03fc57555e2",
+        "FrameLab/framelab_runtime.lua": "944d383f253abfb1317c7853c9c83bf668a364cb17dc4e386671464faeda0696",
+        "FrameLab/framelab_world.lua": "6a77d5d71ce160ea6039bbdc507febfb02f6183b5af96116ef1d543da6cab72d",
+        "FrameLab/licenses/Bullet.txt": "7170cfbbdedc6896ee90df726114ec524b5c3e11819670337b62008f28d16b53",
+        "FrameLab/licenses/DontStarveLuaJIT2.txt": "28a717b1f3b7ce28fed313fa1164953a93521875a19f28e9e49ad068aa784e42",
+        "FrameLab/licenses/LuaJIT.txt": "1b10a02c9474cb908da2d87bc908edd8798f9ad28d9a8c53fbd05c13227f7394",
+        "FrameLab/licenses/StarveJIT.txt": "cb3e6f2f259bd52b7f689728811ccf5be2ce233dcbb9cdb1a011ec450453e8f5",
+        "FrameLab/licenses/Zig.txt": "5c537d6853e005298a285d508cff9ac7192cea23576c840d485b2b586a7ff177",
+        "FrameLab/licenses/libcxx.txt": "539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b",
+        "FrameLab/licenses/libcxxabi.txt": "e2b35be49f7284a45b7baca8fc7b3ab7440e7902392b2528a457816b5bb2a15c",
+        "FrameLab/licenses/libdeflate.txt": "4ad69099cb4374836fd27583d9991e2838cd86b6e4666ab26b2d32582c91e73a",
+        "FrameLab/licenses/libunwind.txt": "b5efebcaca80879234098e52d1725e6d9eb8fb96a19fce625d39184b705f7b6d",
+        "FrameLab/licenses/miniz.txt": "0115478d567121238cf6cc1c0c361926cf07a49d9e4c9e66da97fac6a01646b3",
+        "FrameLab/modicon.tex": "935d5856d0644b97c0148d4563dfd7762e4fe0a675dfa2c0c66a2b4331b50f89",
+        "FrameLab/modicon.xml": "4c9e8c85848d1b523b8e3b96bf1eeab0aa79b73cb73e14257e5a3e7937c39a36",
+        "FrameLab/modinfo.lua": "22aa98da24c37718de5cc0caab38eebd4e09ca748499cc9b6167c4755c310e60",
+        "FrameLab/modmain.lua": "3695616264d2199a984611918b203759ec0e88dd9028d9a5591ac0f4ce38a573",
+        "FrameLab/plugin.json": "ab6922a440e2d57edd43a01692db70a16a3c6d189a8c4b81ea7ef05ff9ec7337",
+        "FrameLab/plugin_main.lua": "2da93a59a9a9d6344d923acf1b535fdb3b930ef810900d4dd2542c9c87327e1f"
+      }
+    }
+  }
+}

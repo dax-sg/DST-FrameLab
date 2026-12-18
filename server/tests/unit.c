@@ -1,6 +1,10 @@
 #define FL_UNIT 1
 /* Tests compile the actual plugin source. Nothing is installed into a game. */
 #include "../src/framelab.c"
+#ifdef FL_BUNDLED_LOADING
+static int mock_loading_owns_zip;
+int fl_loading_owns_zip(void) {return mock_loading_owns_zip;}
+#endif
 #include "upstream.inc"
 #include "stability117.inc"
 #include "stability124.inc"
@@ -8,6 +12,10 @@
 #include "order130.inc"
 #include "treepairs140.inc"
 #include "group140.inc"
+#include "motion144.inc"
+#include "spatial144.inc"
+#include "sort144.inc"
+#include "pairs144.inc"
 
 static void test_options(void) {
     wchar_t folder[MAX_PATH],file[MAX_PATH];
@@ -16,12 +24,46 @@ static void test_options(void) {
         CHECK(0,"transient ini");return;
     }
     fl_client=1;
+#ifdef FL_BUNDLED_LOADING
+    for(int client=0;client<=1;++client){
+        fl_client=client;
+        mock_loading_owns_zip=0;
+        int original=fl_config_at(file);
+        CHECK((original&FL_ZIP)!=0,"FrameLab script loader is retained by default");
+        mock_loading_owns_zip=1;
+        CHECK(fl_config_at(file)==(original&~FL_ZIP),"V6 takes only script loading ownership");
+        CHECK(WritePrivateProfileStringW(L"FrameLab",L"Features",L"262145",file),"override for V6");
+        CHECK(fl_config_at(file)==1,"V6 ownership after Features override");
+        mock_loading_owns_zip=0;
+        CHECK(fl_config_at(file)==(FL_ZIP|1),"disabled V6 leaves the override intact");
+        CHECK(WritePrivateProfileStringW(L"FrameLab",L"Features",NULL,file),"clear V6 override");
+    }
+    fl_client=1;
+#endif
     CHECK(fl_config_at(file)==268435199 && !fl_physics_mode && fl_net_budget==5,"client safe default");
     CHECK(!fl_trace_cache && !fl_tag_index,"server-only defaults");
+    CHECK(!fl_filter_enabled && !fl_roster_enabled,"no client AI shortcuts");
     fl_client=0;
     CHECK(fl_config_at(file)==33554175 && fl_trace_cache && fl_tag_index,"dedicated safe default");
 #define SETOPT(key,v) CHECK(WritePrivateProfileStringW(L"FrameLab",L##key,L##v,file),"test option")
     CHECK(fl_status_enabled && fl_pairs_enabled && fl_groups_enabled,"dedicated feature defaults");
+    CHECK(fl_filter_enabled && fl_roster_enabled,"guarded AI enabled by default");
+    SETOPT("BrainQueue","0");
+    CHECK(fl_config_at(file)>0 && fl_filter_enabled && !fl_roster_enabled,"disable queue alone");
+    SETOPT("BrainQueue","-1");
+    CHECK(fl_config_at(file)<0,"invalid queue value");
+    SETOPT("BrainQueue","1");
+    SETOPT("FindEntityFilter","0");
+    CHECK(fl_config_at(file)>0 && !fl_filter_enabled && fl_roster_enabled,"disable find alone");
+    SETOPT("FindEntityFilter","2");
+    CHECK(fl_config_at(file)<0,"invalid find value");
+    SETOPT("FindEntityFilter","1");
+    SETOPT("FindEntities","0");
+    CHECK(fl_config_at(file)>0 && !fl_filter_enabled && fl_roster_enabled,"find needs spatial support");
+    SETOPT("FindEntities","1");
+    SETOPT("FastMethods","0");
+    CHECK(fl_config_at(file)>0 && !fl_filter_enabled && !fl_roster_enabled,"AI depends on leaf methods");
+    SETOPT("FastMethods","1");
     SETOPT("BehaviourStatus","0");
     SETOPT("BulletTree","0");
     SETOPT("TagGroups","0");
@@ -62,6 +104,7 @@ static void test_options(void) {
     SETOPT("FindEntities","1");
     SETOPT("Features","0");
     CHECK(fl_config_at(file)==0,"sampling only");
+    CHECK(!fl_filter_enabled && !fl_roster_enabled,"AI in monitor mode");
     CHECK(!fl_pairs_enabled && !fl_status_enabled && !fl_groups_enabled,"honor disabled prerequisites");
     SETOPT("Features","-1");
     CHECK(fl_config_at(file)<0,"invalid feature set");
@@ -76,17 +119,40 @@ static void test_physics_modes(void) {
     float mem[256]={0},*acc=mem+(0x170/4);
     *acc=.25f;
     CHECK(fl_limit_steps(0,mem,b,4,a,0,0)==4 && *acc==.25f,"stock physics intact");
-    CHECK(fl_limit_steps(1,mem,b,4,a,0,0)==2 && *acc==.25f,"two 60 Hz steps");
-    CHECK(fl_limit_steps(1,mem,b,4,b,0,0)==1 && *acc==.25f,"one 30 Hz step");
+    CHECK(fl_limit_steps(1,mem,b,4,a,0,0)==4 && *acc==.25f,"retain 60 Hz debt");
+    CHECK(fl_limit_steps(1,mem,b,4,b,0,0)==4 && *acc==.25f,"retain 30 Hz debt");
+    CHECK(fl_limit_steps(2,mem,b,4,a,0,0)==4 && *acc==.25f,"retain dedicated backlog");
+    CHECK(fl_limit_steps(2,mem,b,4,b,1,1)==4 && *acc==.25f,"retain client backlog");
+    *acc=0;
     CHECK(fl_limit_steps(1,mem,b,4,.015f,0,0)==4,"unknown rate intact");
-    CHECK(fl_limit_steps(2,mem,b,4,a,0,0)==1 && *acc==a,"strict dedicated mode");
-    *acc=.25f;
-    CHECK(fl_limit_steps(2,mem,b,4,b,1,1)==4 && *acc==.25f,"unrelated client step");
-    CHECK(fl_limit_steps(2,mem,b,4,a,1,0)==2 && *acc==a,"local authority");
-    CHECK(fl_limit_steps(2,mem,b,4,a,1,1)==1,"remote client");
+    CHECK(fl_limit_steps(1,mem,b,4,a,0,0)==2,"two complete 60 Hz steps");
+    CHECK(fl_limit_steps(1,mem,b,4,b,0,0)==1,"one 30 Hz step");
+    CHECK(fl_limit_steps(2,mem,b,4,a,0,0)==4,"dedicated requires two");
+    CHECK(fl_limit_steps(2,mem,b,4,a,1,0)==2,"local authority");
+    CHECK(fl_limit_steps(2,mem,b,4,a,1,1)==4,"preserve remote prediction");
+    CHECK(fl_limit_steps(2,mem,a,4,a,1,1)==1,"one complete remote step");
     CHECK(fl_limit_steps(2,NULL,b,4,a,0,0)==4,"no world");
     CHECK(fl_limit_steps(2,mem,NAN,4,a,0,0)==4,"unexpected time");
     CHECK(fl_limit_steps(2,mem,b,0,a,0,0)==0,"variable dt");
+    *acc=NAN;
+    CHECK(fl_limit_steps(2,mem,a,4,a,0,0)==4 && isnan(*acc),"invalid accumulator untouched");
+    /* Compare min(requested, limit) against the game's caller-supplied cap.
+       Includes double speed, large catch-up and fractional frame carry. */
+    int cases=0,loss=0;
+    const float deltas[]={a/2,a,b,b*2,b*4,b*8};
+    for(int side=0;side<3;side++) for(int mode=0;mode<3;mode++)
+    for(int hz=0;hz<2;hz++) for(int cap=1;cap<=8;cap++)
+    for(int t=0;t<6;t++) for(int c=0;c<=12;c++){
+        float fixed=hz?b:a,carry=fixed*c/4.f,dt=deltas[t];
+        *acc=carry;
+        int lim=fl_limit_steps(mode,mem,dt,cap,fixed,side!=0,side==2);
+        int want=(int)((carry+dt)/fixed);
+        if(*acc!=carry || lim>cap || (want<lim?want:lim)!=(want<cap?want:cap) ||
+           ((t>=3 || carry>=fixed) && lim!=cap)) ++loss;
+        ++cases;
+    }
+    printf("Physics precision: %d cases, %d differences\n",cases,loss);
+    CHECK(!loss && cases==11232,"no additional substeps lost");
 }
 static void test_pace(void) {
     FlPacer p={0};
@@ -108,8 +174,41 @@ static void test_pace(void) {
     }
     CHECK(p.discarded==0 && p.throttled>0 && p.drained>0,"recoverable burst");
     for (int i=0;i<200;i++) fl_pace(&p,&world,.10f,1,0,0,0);
-    CHECK(p.backlog<=FL_BUFFER && p.discarded>0,"persistent overload bounded");
+    CHECK(p.backlog<=FL_BUFFER && p.discarded==0 && p.recoveries>0,"persistent overload bounded");
+    const int rates[]={60,30,29,25,20,15,10,8,5};
+    for (unsigned r=0;r<sizeof(rates)/sizeof(rates[0]);r++) {
+        FlPacer a={0};
+        const float dt=1.f/rates[r];
+        double input=0.,sent=0.;
+        for (int j=0;j<10*rates[r];j++) {
+            const float step=fl_pace(&a,&world,dt,1.f,0,0,0);
+            input+=dt;sent+=step;
+            CHECK(step>0 && step<=FL_STOCK_CAP && step<=dt+FL_TICK,"bounded catch-up");
+            CHECK(a.backlog>=0 && a.backlog<=FL_BUFFER+1.e-6 && !a.discarded,"no growth or clipping");
+            CHECK(fabs(input-sent-a.capped-a.backlog)<1.e-6,"stock budget conserved");
+        }
+        CHECK(fabs(input-sent-a.capped)<1.e-6,"steady input debt paid");
+        CHECK((a.recoveries!=0)==(rates[r]<30),"overload detected");
+        CHECK((a.capped>0)==(dt>FL_STOCK_CAP),"stock cap separate");
+        printf("pacer %d Hz in=%.6f passed=%.6f pending=%.6f lost=%.6f capped=%.6f\n",
+               rates[r],input,sent,a.backlog,a.discarded,a.capped);
+        for(int j=0;j<60;j++) fl_pace(&a,&world,1.f/60,1,0,0,0);
+        CHECK(!a.catching_up && a.backlog<1.e-7,"recovered after overload");
+    }
+    FlPacer mixed={0};
+    for (int i=0;i<120000;i++) {
+        const float dt=(xorshift32(&rng)%500000+1)*1.e-6f;
+        const double debt=mixed.backlog;
+        float d=fl_pace(&mixed,&world,dt,1,0,0,0);
+        CHECK(d>0 && d<=FL_STOCK_CAP && mixed.backlog>=0 && mixed.backlog<=FL_BUFFER+1.e-6,
+              "random sustained debt bounded");
+        CHECK(fabs(debt+(dt>FL_STOCK_CAP?FL_STOCK_CAP:dt)-d-mixed.backlog)<1.e-9,
+              "no tick lost across transitions");
+    }
+    fl_reset_pace(&p,&world);
+    fl_pace(&p,&world,.08f,1,0,0,0);
     CHECK(fl_pace(&p,&world,.08f,1,0,0,1)==.08f && p.backlog==0 && p.cancelled>0,"pause");
+    CHECK(!p.catching_up && !p.stalled && !p.stable,"pause resets control");
     fl_pace(&p,&world,.11f,1,0,0,0);
     CHECK(fl_pace(&p,&other,.01f,1,0,0,0)==.01f && p.backlog==0,"different sim");
     CHECK(fl_pace(&p,&other,.06f,.5f,0,0,0)==.06f,"slow motion preserved");
@@ -142,7 +241,7 @@ static void test_activation(void) {
     CHECK(fl_plan_all(-1)==-5 && fl_plan_all(64)==-5 && fl_plan_all(32)==-5,"invalid configurations");
     uint8_t memory[128]={0},after[64]={1};
     g_srv_base=(uintptr_t)memory;
-    g_srv_rvas=&g_sj_win64_rvas_srv_765779;
+    g_srv_rvas=&g_sj_win64_rvas_srv_768513;
     CHECK(!fl_stage(memory,after,65),"oversized change");
     CHECK(!fl_stage((void*)(g_srv_base+g_srv_rvas->access_end-1),after,3),"outside known image");
     CHECK(fl_stage(memory,after,4) && !fl_stage(memory+1,after,1),"overlap rejected");
@@ -175,7 +274,7 @@ static int file_check(const wchar_t *path,int client) {
     uint8_t *file=malloc(bytes);
     if (!file || fread(file,1,bytes,f)!=(size_t)bytes) return 0;
     fclose(f);
-    g_srv_rvas=client?&g_sj_win64_rvas_cli_765779:&g_sj_win64_rvas_srv_765779;
+    g_srv_rvas=client?&g_sj_win64_rvas_cli_768513:&g_sj_win64_rvas_srv_768513;
     if (bytes<(long)sizeof(IMAGE_DOS_HEADER)) return 0;
     const IMAGE_DOS_HEADER *dos=(const IMAGE_DOS_HEADER*)file;
     if (dos->e_magic!=IMAGE_DOS_SIGNATURE || dos->e_lfanew<0 ||
@@ -230,12 +329,25 @@ static int file_check(const wchar_t *path,int client) {
     CHECK(!fl_meter_signature() && !fl_count,"moved vtable target refused before staging");
     *slot^=1;
     int state=fl_plan_all(FL_ALL);
-    printf("DST profile 765779 %s preflight=%d sites=%d\n",client?"host":"server",state,fl_count);
+    printf("DST profile 768513 %s preflight=%d sites=%d\n",client?"host":"server",state,fl_count);
     CHECK(state==1 && fl_count>65,"all planned sites matched");
+    const uint8_t *entry=image+g_srv_rvas->spatial.em_upd_ent_pos;
+    CHECK(fl_em_site && fl_em_site->address==entry && fl_em_site->length==10 &&
+          !fl_em_is_ours(entry),"joined movement requires an installed manager, not a pending one");
+    CHECK(g_srv_spawn_prefab_ok,"stock error reporting entry verified");
+    fl_drop_plan();
+    image[g_srv_rvas->direct.fn_sim_call_lua]^=1;
+    CHECK(fl_plan_all(FL_ALL)==1 && !g_srv_spawn_prefab_ok,"changed error reporter disables only fast spawn");
+    fl_drop_plan();
+    image[g_srv_rvas->direct.fn_sim_call_lua]^=1;
+    CHECK(fl_plan_all(FL_ALL)==1 && g_srv_spawn_prefab_ok,"restored reporting path");
     CHECK(memcmp(image,copy,size)==0,"planning has no game side effects");
     fl_drop_plan();
+    CHECK(fl_plan_all(FL_ALL & ~32)==1 && !fl_em_site && !fl_em_is_ours(entry),
+          "movement optimization disabled means no joined dispatch");
+    fl_drop_plan();
     if(!client){
-        const unsigned calls[]={0x3919f5u,0x391a09u,0x391bf3u,0x391c11u};
+        const unsigned calls[]={0x396065u,0x396079u,0x396263u,0x396281u};
         for(unsigned n=0;n<4;++n) {
             unsigned last=calls[n]+4;
             image[last]^=1;
@@ -339,16 +451,27 @@ static int file_check(const wchar_t *path,int client) {
     free(copy);
     return 1;
 }
+#include "layout768513.inc"
+
 int wmain(int argc,wchar_t **argv) {
     setvbuf(stdout,NULL,_IONBF,0);
     fl_upstream_tests();
     fl_groups_enabled=1;
     test_index_130();
     test_order130();
+    CHECK(fl_ai_prefix(NULL)==0 && fl_ai_roster(NULL)==-1,"AI must decline an absent VM");
+    uint64_t prior_hints=fl_brain_hints;
+    fl_prefetch_brains(NULL);
+    CHECK(prior_hints==fl_brain_hints,"no prefetch on an absent VM");
     test_treepairs();
     test_groups_140();
+    test_motion144();
+    test_spatial144();
+    test_sort144();
+    test_pairs144();
     test_stability117();
     test_stability124();
+    test_layout768513();
     test_options();
     test_physics_modes();
     test_pace();

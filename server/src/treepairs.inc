@@ -1,4 +1,4 @@
-/* Dedicated Win64 build 765779. Broadphase candidate generation only.
+/* Dedicated Win64 build 768513. Broadphase candidate generation only.
  * Keep Bullet's ordered traversal of the two dynamic bounding-box trees.
  * No time, position, filter, solver or manifold changes. Reference order
  * checked against Bullet btDbvt::collideTTpersistentStack (see licenses)
@@ -85,8 +85,8 @@ static void fl_tt_test(void *tree,const FlBoundsNode *a,const FlBoundsNode *b,vo
 }
 
 static int fl_prepare_tree_pairs(void) {
-    const uintptr_t calls[]={0x3919f5u,0x391a09u,0x391bf3u,0x391c11u};
-    const uintptr_t routine=0x390ee0u;
+    const uintptr_t calls[]={0x396065u,0x396079u,0x396263u,0x396281u};
+    const uintptr_t routine=0x395550u;
     /* Verified SHA and original cache table are required by fl_plan_all. */
     if(g_srv_rvas->is_client)return 0;
     uint8_t *entry=sj_srv_alloc_island_bytes(16);

@@ -2,9 +2,26 @@
    environment. The package library passes the active state to this function.
    Only normal game initialization is supported, never an in-game hot switch. */
 typedef void *(*FlModService)(const char *,const uint8_t *,size_t);
+#include "cpu_bridge.inc"
 static int fl_mod_query(lua_State *L) {
     double key=lua_tonumber(L,1);
     if (key<0 || !(key<=1251) || key!=(int)key) return 0;
+    if (key>=940 && key<=942) return fl_cpu_query(L,(int)key);
+    if(key==903) {
+        if(fl_roster_enabled && !fl_client && fl_state==1 && fl_abi==1)fl_prefetch_brains(L);
+        return 0;
+    }
+    if(key==902) {
+        int n=fl_roster_enabled && !fl_client && fl_state==1 && fl_abi==1 ? fl_ai_roster(L) : -1;
+        if(n<0)++fl_roster_fallback;
+        lua_pushnumber(L,n);
+        return 1;
+    }
+    if(key==901) {
+        int n=fl_filter_enabled && !fl_client && fl_state==1 && fl_abi==1 ? fl_ai_prefix(L) : 0;
+        lua_pushnumber(L,n);
+        return 1;
+    }
     if(key==900) {
         int ok=fl_status_enabled && !fl_client && fl_state==1 && fl_abi==1 &&
                (fl_flags&FL_LUNA) && fl_tree_save(L);
@@ -19,7 +36,30 @@ static int fl_mod_error(lua_State *L,int code) {
     lua_pushinteger(L,code);
     return 1;
 }
-DS_PLUGIN_EXPORT int luaopen_framelab_dst_765779(lua_State *L) {
+/* Only inspect already-loaded modules in the current process. System DLLs
+   and the LuaJIT2 Winmm/Injector pair are never counted as proxy conflicts. */
+static int fl_local_proxy(const wchar_t *name) {
+    HMODULE module=GetModuleHandleW(name);
+    wchar_t exe[2048],dll[2048],*slash;
+    if (!module) return 0;
+    DWORD n=GetModuleFileNameW(NULL,exe,2048);
+    DWORD m=GetModuleFileNameW(module,dll,2048);
+    if (!n || n>=2048 || !m || m>=2048 || !(slash=wcsrchr(exe,L'\\'))) return 0;
+    size_t prefix=(size_t)(slash-exe)+1;
+    return m>prefix && !_wcsnicmp(exe,dll,prefix) && !_wcsicmp(dll+prefix,name);
+}
+static int fl_detect_compat(lua_State *L,int client) {
+    int bits=0;
+    if (client && ((lua_type(L,2)==LUA_TBOOLEAN && lua_toboolean(L,2)) ||
+                   GetModuleHandleW(L"dst_animation_tween.dll"))) bits|=FL_COMPAT_TWEEN;
+    if ((lua_type(L,3)==LUA_TBOOLEAN && lua_toboolean(L,3)) ||
+        GetModuleHandleW(L"loadprof.dll") || GetModuleHandleW(L"fastjump.dll"))
+        bits|=FL_COMPAT_EXTERNAL_LOAD;
+    if (fl_local_proxy(L"dinput8.dll") || fl_local_proxy(L"iphlpapi.dll") ||
+        fl_local_proxy(L"version.dll") || fl_local_proxy(L"dbghelp.dll")) bits|=FL_COMPAT_PROXY;
+    return bits;
+}
+DS_PLUGIN_EXPORT int luaopen_framelab_dst_768513(lua_State *L) {
     if (!L || !fl_known_host()) return 0;
     int vm=fl_host_vm();
     if (vm==1) {
@@ -45,6 +85,7 @@ DS_PLUGIN_EXPORT int luaopen_framelab_dst_765779(lua_State *L) {
         if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
                                 (LPCWSTR)(const void *)&__ImageBase,&self) ||
             self!=(HMODULE)&__ImageBase) return fl_mod_error(L,-57);
+        fl_compat=fl_detect_compat(L,client);
         if (fl_activate_engine(client,subscribe,NULL)!=DS_PLUGIN_STARTED) return fl_mod_error(L,-58);
     }
     if (fl_state!=1) return fl_mod_error(L,fl_state);

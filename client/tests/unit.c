@@ -1,6 +1,10 @@
 #define FL_UNIT 1
 /* Tests compile the actual plugin source. Nothing is installed into a game. */
 #include "../src/framelab.c"
+#ifdef FL_BUNDLED_LOADING
+static int mock_loading_owns_zip;
+int fl_loading_owns_zip(void) {return mock_loading_owns_zip;}
+#endif
 #include "upstream.inc"
 #include "stability117.inc"
 #include "stability124.inc"
@@ -11,6 +15,7 @@
 #include "animation140.inc"
 #include "scenery.inc"
 #include "mesh.inc"
+#include "r3_checks.inc"
 
 static void test_options(void) {
     wchar_t folder[MAX_PATH],file[MAX_PATH];
@@ -19,6 +24,22 @@ static void test_options(void) {
         CHECK(0,"transient ini");return;
     }
     fl_client=1;
+#ifdef FL_BUNDLED_LOADING
+    for(int client=0;client<=1;++client){
+        fl_client=client;
+        mock_loading_owns_zip=0;
+        int original=fl_config_at(file);
+        CHECK((original&FL_ZIP)!=0,"FrameLab script loader is retained by default");
+        mock_loading_owns_zip=1;
+        CHECK(fl_config_at(file)==(original&~FL_ZIP),"V6 takes only script loading ownership");
+        CHECK(WritePrivateProfileStringW(L"FrameLab",L"Features",L"262145",file),"override for V6");
+        CHECK(fl_config_at(file)==1,"V6 ownership after Features override");
+        mock_loading_owns_zip=0;
+        CHECK(fl_config_at(file)==(FL_ZIP|1),"disabled V6 leaves the override intact");
+        CHECK(WritePrivateProfileStringW(L"FrameLab",L"Features",NULL,file),"clear V6 override");
+    }
+    fl_client=1;
+#endif
     CHECK(fl_config_at(file)==268435199 && !fl_physics_mode && fl_net_budget==5,"client safe default");
     CHECK(fl_trace_cache && fl_tag_index && fl_render_fast && fl_batch_allowed,"client cache defaults");
     fl_client=0;
@@ -93,17 +114,40 @@ static void test_physics_modes(void) {
     float mem[256]={0},*acc=mem+(0x170/4);
     *acc=.25f;
     CHECK(fl_limit_steps(0,mem,b,4,a,0,0)==4 && *acc==.25f,"stock physics intact");
-    CHECK(fl_limit_steps(1,mem,b,4,a,0,0)==2 && *acc==.25f,"two 60 Hz steps");
-    CHECK(fl_limit_steps(1,mem,b,4,b,0,0)==1 && *acc==.25f,"one 30 Hz step");
+    CHECK(fl_limit_steps(1,mem,b,4,a,0,0)==4 && *acc==.25f,"retain 60 Hz debt");
+    CHECK(fl_limit_steps(1,mem,b,4,b,0,0)==4 && *acc==.25f,"retain 30 Hz debt");
+    CHECK(fl_limit_steps(2,mem,b,4,a,0,0)==4 && *acc==.25f,"retain dedicated backlog");
+    CHECK(fl_limit_steps(2,mem,b,4,b,1,1)==4 && *acc==.25f,"retain client backlog");
+    *acc=0;
     CHECK(fl_limit_steps(1,mem,b,4,.015f,0,0)==4,"unknown rate intact");
-    CHECK(fl_limit_steps(2,mem,b,4,a,0,0)==1 && *acc==a,"strict dedicated mode");
-    *acc=.25f;
-    CHECK(fl_limit_steps(2,mem,b,4,b,1,1)==4 && *acc==.25f,"unrelated client step");
-    CHECK(fl_limit_steps(2,mem,b,4,a,1,0)==2 && *acc==a,"local authority");
-    CHECK(fl_limit_steps(2,mem,b,4,a,1,1)==1,"remote client");
+    CHECK(fl_limit_steps(1,mem,b,4,a,0,0)==2,"two complete 60 Hz steps");
+    CHECK(fl_limit_steps(1,mem,b,4,b,0,0)==1,"one 30 Hz step");
+    CHECK(fl_limit_steps(2,mem,b,4,a,0,0)==4,"dedicated requires two");
+    CHECK(fl_limit_steps(2,mem,b,4,a,1,0)==2,"local authority");
+    CHECK(fl_limit_steps(2,mem,b,4,a,1,1)==4,"preserve remote prediction");
+    CHECK(fl_limit_steps(2,mem,a,4,a,1,1)==1,"one complete remote step");
     CHECK(fl_limit_steps(2,NULL,b,4,a,0,0)==4,"no world");
     CHECK(fl_limit_steps(2,mem,NAN,4,a,0,0)==4,"unexpected time");
     CHECK(fl_limit_steps(2,mem,b,0,a,0,0)==0,"variable dt");
+    *acc=NAN;
+    CHECK(fl_limit_steps(2,mem,a,4,a,0,0)==4 && isnan(*acc),"invalid accumulator untouched");
+    /* Compare min(requested, limit) against the game's caller-supplied cap.
+       Includes double speed, large catch-up and fractional frame carry. */
+    int cases=0,loss=0;
+    const float deltas[]={a/2,a,b,b*2,b*4,b*8};
+    for(int side=0;side<3;side++) for(int mode=0;mode<3;mode++)
+    for(int hz=0;hz<2;hz++) for(int cap=1;cap<=8;cap++)
+    for(int t=0;t<6;t++) for(int c=0;c<=12;c++){
+        float fixed=hz?b:a,carry=fixed*c/4.f,dt=deltas[t];
+        *acc=carry;
+        int lim=fl_limit_steps(mode,mem,dt,cap,fixed,side!=0,side==2);
+        int want=(int)((carry+dt)/fixed);
+        if(*acc!=carry || lim>cap || (want<lim?want:lim)!=(want<cap?want:cap) ||
+           ((t>=3 || carry>=fixed) && lim!=cap)) ++loss;
+        ++cases;
+    }
+    printf("Physics precision: %d cases, %d differences\n",cases,loss);
+    CHECK(!loss && cases==11232,"no additional substeps lost");
 }
 static void test_pace(void) {
     FlPacer p={0};
@@ -159,7 +203,7 @@ static void test_activation(void) {
     CHECK(fl_plan_all(-1)==-5 && fl_plan_all(64)==-5 && fl_plan_all(32)==-5,"invalid configurations");
     uint8_t memory[128]={0},after[64]={1};
     g_srv_base=(uintptr_t)memory;
-    g_srv_rvas=&g_sj_win64_rvas_srv_765779;
+    g_srv_rvas=&g_sj_win64_rvas_srv_768513;
     CHECK(!fl_stage(memory,after,65),"oversized change");
     CHECK(!fl_stage((void*)(g_srv_base+g_srv_rvas->access_end-1),after,3),"outside known image");
     CHECK(fl_stage(memory,after,4) && !fl_stage(memory+1,after,1),"overlap rejected");
@@ -192,7 +236,7 @@ static int file_check(const wchar_t *path,int client) {
     uint8_t *file=malloc(bytes);
     if (!file || fread(file,1,bytes,f)!=(size_t)bytes) return 0;
     fclose(f);
-    g_srv_rvas=client?&g_sj_win64_rvas_cli_765779:&g_sj_win64_rvas_srv_765779;
+    g_srv_rvas=client?&g_sj_win64_rvas_cli_768513:&g_sj_win64_rvas_srv_768513;
     if (bytes<(long)sizeof(IMAGE_DOS_HEADER)) return 0;
     const IMAGE_DOS_HEADER *dos=(const IMAGE_DOS_HEADER*)file;
     if (dos->e_magic!=IMAGE_DOS_SIGNATURE || dos->e_lfanew<0 ||
@@ -247,8 +291,15 @@ static int file_check(const wchar_t *path,int client) {
     CHECK(!fl_meter_signature() && !fl_count,"moved vtable target refused before staging");
     *slot^=1;
     int state=fl_plan_all(FL_ALL);
-    printf("DST profile 765779 %s preflight=%d sites=%d\n",client?"host":"server",state,fl_count);
+    printf("DST profile 768513 %s preflight=%d sites=%d\n",client?"host":"server",state,fl_count);
     CHECK(state==1 && fl_count>65,"all planned sites matched");
+    CHECK(g_srv_spawn_prefab_ok,"stock error reporting entry verified");
+    fl_drop_plan();
+    image[g_srv_rvas->direct.fn_sim_call_lua]^=1;
+    CHECK(fl_plan_all(FL_ALL)==1 && !g_srv_spawn_prefab_ok,"changed error reporter disables only fast spawn");
+    fl_drop_plan();
+    image[g_srv_rvas->direct.fn_sim_call_lua]^=1;
+    CHECK(fl_plan_all(FL_ALL)==1 && g_srv_spawn_prefab_ok,"restored reporting path");
     CHECK(memcmp(image,copy,size)==0,"planning has no game side effects");
     fl_drop_plan();
     /* Test the shipped role against an inert relocated image. Flip one bit
@@ -259,16 +310,45 @@ static int file_check(const wchar_t *path,int client) {
         FlChange sites[256];
         int count=fl_count,attempts=0;
         CHECK(count==121 && fl_scene_pose==1,"optional pose plan present");
+        CHECK(fl_query(933)==0 && fl_query(934)==0,"normal path counts animation frames");
         memcpy(sites,fl_plan,sizeof(sites));
         fl_drop_plan();
         g_srv_log=NULL;
+        fl_compat=FL_COMPAT_TWEEN;
+        fl_batch_allowed=1;
+        CHECK(fl_plan_all(flags)==1 && (fl_flags&FL_UNIFORM) && !fl_scene_pose &&
+              fl_count==count-3 && !fl_batch_allowed && g_fastanim_tls_idx==TLS_OUT_OF_INDEXES &&
+              fl_query(930)==FL_COMPAT_TWEEN,"tween first or listed keeps shader and no draw interception");
+        CHECK(fl_query(933)==1,"tween uses forwarded renders");
+        fl_bloom_draw=375;fl_bloom_skip=124;
+        CHECK(fl_query(935)==251,"culled attempts are not forwarded");
+        fl_bloom_draw=fl_bloom_skip=0;
+        r3_selected=1;
+        CHECK(fl_query(934)==1 && fl_query(933)==1,"R3 and tween have a separate counter");
+        r3_selected=0;
+        for(int i=0;i<fl_count;i++)
+            CHECK(fl_plan[i].address!=image+0x0dcbf0,"tween owns DrawAnimFrame");
+        fl_drop_plan();
+        fl_compat=0;
         for (int j=0;j<count;j++) {
             for (size_t off=0;off<sites[j].length;off++) {
                 uint8_t *at=sites[j].address+off;
                 *at^=1;
                 int result=fl_plan_all(flags);
+                size_t site=(size_t)((uint8_t *)sites[j].address-image);
                 if(j>=count-2){
                     CHECK(result==1 && fl_count==count-2 && !fl_scene_pose,"optional pose conflict preserved base path");
+                }else if(site==0x0dcbf0){
+                    CHECK(result==1 && fl_compat==FL_COMPAT_DRAW && fl_count==count-3 &&
+                          !fl_scene_pose && (fl_flags&FL_UNIFORM),"occupied draw entry leaves shader cache");
+                    CHECK(fl_query(933)==1,"foreign draw entry uses forwarded renders");
+                }else if(site==0x5452e8 || site==0x545350){
+                    CHECK(result==1 && fl_compat==FL_COMPAT_SHADER && fl_count==count-5 &&
+                          !(fl_flags&FL_UNIFORM) && !fl_scene_pose,"shader pair rollback is atomic");
+                }else if(site==0x37dc10 || site==0x4d5110 || site==0x4d22c0 || site==0x4d5530){
+                    CHECK(result==1 && fl_compat==FL_COMPAT_BLOOM && fl_count==count-4 &&
+                          !(fl_flags&FL_BLOOM) && fl_scene_pose,"bloom conflict preserves R2");
+                    CHECK(fl_query(933)==0,"bloom unavailable retains legacy signal");
                 }else{
                     CHECK(result<0,"modified base site rejected");
                 }
@@ -382,6 +462,8 @@ static void test_client_memory(void) {
     CHECK(fl_app_mem(92)>0. && fl_app_mem(93)>0.,"Windows private and resident memory counters");
 }
 
+#include "layout768513.inc"
+
 int wmain(int argc,wchar_t **argv) {
     setvbuf(stdout,NULL,_IONBF,0);
     fl_upstream_tests();
@@ -389,11 +471,13 @@ int wmain(int argc,wchar_t **argv) {
     test_render130();
     fl_test_pose();
     mx_offline_tests();
+    r3_offline_tests();
     test_tag_string();
     test_order130();
     test_batch_files();
     test_stability117();
     test_stability124();
+    test_layout768513();
     test_client_memory();
     test_options();
     test_physics_modes();
@@ -403,7 +487,7 @@ int wmain(int argc,wchar_t **argv) {
     if (argc==3) {
         CHECK(file_check(argv[1],0),"read server");
         CHECK(file_check(argv[2],1),"read client");
-        CHECK(fl_asset_choice(argv[2],fl_asset_compatible)==2047,"765779 animation assets");
+        CHECK(fl_asset_choice(argv[2],fl_asset_compatible)==2047,"768513 animation assets");
     }
     printf("%d kernel/preflight checks, %d failed\n",g_tests_run,g_tests_failed);
     return g_tests_failed?1:0;

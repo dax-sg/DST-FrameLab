@@ -207,9 +207,36 @@ _Static_assert(sizeof(SjMsvcHashedString) == 16, "MSVC HashedString must be 16B"
 ** Dual-Profile RVA Table & Shared State / Safe Win64 Patching Infrastructure
 ** ========================================================================= */
 
+/* 768513 cPhysicsComponent only. The owner stays at +0x18. New relation
+ * storage precedes the waker. Neither Transform nor Bullet layout changes
+ * follow this shift. Both gameplay and packet replay use this definition. */
+enum FlPhysicsLayout {
+    FL_PH_WAKER = 0x60,
+    FL_PH_TRANSFORM = 0x68,
+    FL_PH_RADIUS = 0x70,
+    FL_PH_MASS = 0x74,
+    FL_PH_HEIGHT = 0x78,
+    FL_PH_WORLD = 0x80,
+    FL_PH_MOTOR_X = 0x94,
+    FL_PH_MOTOR_Y = 0x98,
+    FL_PH_MOTOR_Z = 0x9c,
+    FL_PH_BODY = 0xb8,
+    FL_PH_SHAPE = 0xc8,
+    FL_PH_CONSTRAINT = 0xd0,
+    FL_PH_MOTION = 0xd8,
+    FL_PH_ACTIVE = 0xe4,
+    FL_PH_KEEP_ON_SLEEP = 0xe5,
+    FL_PH_WAKE_COUNT = 0xe6,
+    FL_PH_MASK = 0xec,
+    FL_PH_COLLIDES = 0xee,
+    FL_PH_GROUP = 0xf0,
+    FL_PH_NET_FLAGS = 0xf2,
+    FL_PH_NET_DIRTY = 0xf4,
+};
+
 #define SRV_TAG_HASH_PLATFORM_WALK    0x383225a1u
 
-FL_GLOBAL const SjWin64EngineRvas *g_srv_rvas FL_INIT(&g_sj_win64_rvas_srv_765779);
+FL_GLOBAL const SjWin64EngineRvas *g_srv_rvas FL_INIT(&g_sj_win64_rvas_srv_768513);
 FL_GLOBAL uintptr_t                g_srv_base FL_INIT(0);
 FL_GLOBAL sj_dst_opt_srv_log_fn    g_srv_log FL_INIT(NULL);
 static sj_dst_opt_sim_gc_cb_fn  g_srv_sim_gc_client_cb = NULL;
