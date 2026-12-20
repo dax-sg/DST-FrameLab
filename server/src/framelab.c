@@ -1,4 +1,4 @@
-/* FrameLab, an external DontStarveLuaJIT2 package for DST 768513 x64. */
+/* FrameLab, an external DontStarveLuaJIT2 package for DST x64. */
 #ifndef _WIN64
 #error Requires Windows x64
 #endif

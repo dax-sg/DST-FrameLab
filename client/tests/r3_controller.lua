@@ -6,7 +6,7 @@ local info={}
 setfenv(assert(loadfile(root.."modinfo.lua")),info)()
 local opts={}
 for _,v in ipairs(info.configuration_options) do opts[v.name]=v.default end
-test(info.version=="1.10.0" and opts.R3Batch==0 and opts.SceneryMesh==2 and opts.AnimationBatch==1,"old defaults")
+test(info.version=="1.12.0" and opts.R3Batch==0 and opts.SceneryMesh==2 and opts.AnimationBatch==1,"old defaults")
 test(opts.FastJump==0 and opts.FastJoin==1 and opts.FastMemory==256 and opts.HighViewBloom==0,"loading unchanged")
 local function run(value,order,reason)
     local folder="workshop-3856217180"
@@ -27,8 +27,16 @@ local function run(value,order,reason)
     g.ModManager={GetEnabledModNames=function()return mods end}
     g.KnownModIndex={GetModInfo=function()return {}end}
     local starts,stops,requests=0,0,0
+    local counting,failure
     local function q(k)
-        if k==932 then return reason=="old" and 10801 or 11000 end
+        if failure and k==950 then return failure end
+        if failure and k==954 then return 1 end -- stale native request
+        if counting then
+            if k==950 then return 3 end
+            if k==954 then return 1 end
+            if k==961 or k==962 then return counting end
+        end
+        if k==932 then return reason=="old" and 10801 or 11200 end
         if k==934 then return pinned and 1 or 0 end
         if k==950 then return (ok or (changed and pinned)) and 1 or (reason=="old" or changed) and 0 or reason or 0 end
         if k==953 then return (ok or (changed and pinned)) and 1 or 0 end
@@ -80,6 +88,32 @@ local function run(value,order,reason)
     test(g.FrameLabTweenStatus()=="not-installed","rejected tween")
     g.DST_ANIMATION_TWEEN.GetStats=function() error("unavailable") end
     test(g.FrameLabTweenStatus()=="unavailable","failed status")
+    if ok then
+        local world=g.TheWorld
+        g.TheWorld={}
+        g.DST_ANIMATION_TWEEN.GetStats=function()
+            return {installed=true,enabled=true,interpolated_frames=counting,tweened_elements=counting*100}
+        end
+        counting=4
+        local a=g.FrameLabTweenSample()
+        test(a.complete and not a.joint_active and not g.FrameLabTweenSample(a).joint_active,"idle counters")
+        counting=5
+        test(g.FrameLabTweenSample(a).joint_active,"joint activity")
+        g.TheWorld={}
+        test(not g.FrameLabTweenSample(a).joint_active,"world boundary")
+        local b=g.FrameLabTweenSample()
+        counting=1
+        test(not g.FrameLabTweenSample(b).joint_active,"counter reset")
+        counting=0/0
+        test(not g.FrameLabTweenSample().complete,"malformed counters")
+        counting=6
+        g.DST_ANIMATION_TWEEN.GetStats=function()
+            return {installed=true,enabled=true,interpolated_frames=10,tweened_elements=4000}
+        end
+        test(not g.FrameLabTweenSample(b).joint_active,"different tween instance")
+        counting=nil
+        g.TheWorld=world
+    end
     g.DST_ANIMATION_TWEEN=saved_api
     report.saved=99
     test(g.FrameLabRenderStats().saved==321,"stats are copies")
@@ -104,6 +138,12 @@ local function run(value,order,reason)
         test(stops==1 and starts==3,"transition")
         first.remove()
         test(stops==1,"stale remove ignored")
+        failure=-7
+        local stats=g.FrameLabRenderStats()
+        local compat=g.FrameLabCompatibility()
+        test(stats.status==-7 and not stats.ready and not stats.requested and stats.installed,"runtime failure")
+        test(compat.r3_status==-7 and not compat.r3_ready and not compat.r3_requested and compat.render_owner=="default","owner fallback")
+        test(not g.FrameLabRenderControl(true) and starts==3,"no reactivation")
         next_world.remove()
         test(stops==2 and not g.FrameLabRenderControl(true),"stop on removal")
     else

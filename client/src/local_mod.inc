@@ -32,6 +32,11 @@ static int fl_local_proxy(const wchar_t *name) {
 }
 static int fl_detect_compat(lua_State *L,int client) {
     int bits=0;
+    /* The mod roster can precede native registration. Subscription alone
+       never sets this flag. A loaded module wins over a changed preference. */
+    if (client && lua_type(L,6)==LUA_TBOOLEAN && lua_toboolean(L,6))
+        bits|=FL_COMPAT_WILD;
+    if (client && fl_wild_resident()) bits|=FL_COMPAT_WILD|FL_COMPAT_WILD_DLL;
     if (client && ((lua_type(L,2)==LUA_TBOOLEAN && lua_toboolean(L,2)) ||
                    GetModuleHandleW(L"dst_animation_tween.dll"))) bits|=FL_COMPAT_TWEEN;
     if ((lua_type(L,3)==LUA_TBOOLEAN && lua_toboolean(L,3)) ||
@@ -41,7 +46,7 @@ static int fl_detect_compat(lua_State *L,int client) {
         fl_local_proxy(L"version.dll") || fl_local_proxy(L"dbghelp.dll")) bits|=FL_COMPAT_PROXY;
     return bits;
 }
-DS_PLUGIN_EXPORT int luaopen_framelab_dst_768513(lua_State *L) {
+int FL_ENTRY(lua_State *L) {
     if (!L || !fl_known_host()) return 0;
 #ifdef FL_BUNDLED_LOADING
     /* Keep the public loader usable even when a new client fails the
@@ -76,6 +81,7 @@ DS_PLUGIN_EXPORT int luaopen_framelab_dst_768513(lua_State *L) {
             self!=(HMODULE)&__ImageBase) return fl_mod_error(L,-57);
         fl_compat=fl_detect_compat(L,client);
         r3_selected=lua_type(L,4)==LUA_TBOOLEAN && lua_toboolean(L,4);
+        r3_mask_opt=r3_selected && lua_type(L,5)==LUA_TBOOLEAN && lua_toboolean(L,5);
         if (fl_activate_engine(client,subscribe,NULL)!=DS_PLUGIN_STARTED) return fl_mod_error(L,-58);
         if (fl_state==1) fl_alloc_notice=fl_scoped_allocator();
     }
@@ -83,6 +89,7 @@ DS_PLUGIN_EXPORT int luaopen_framelab_dst_768513(lua_State *L) {
     if (client!=fl_client) return fl_mod_error(L,-59);
     fl_bind(L);
     if (fl_owner!=L || fl_abi!=vm) return fl_mod_error(L,-60);
+    if (lua_type(L,6)==LUA_TBOOLEAN && lua_toboolean(L,6)) fl_wild_seen_enabled=1;
     lua_pushcclosure(L,fl_mod_query,0);
     return 1;
 }

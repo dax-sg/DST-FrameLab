@@ -59,7 +59,7 @@ static int fl_detect_compat(lua_State *L,int client) {
         fl_local_proxy(L"version.dll") || fl_local_proxy(L"dbghelp.dll")) bits|=FL_COMPAT_PROXY;
     return bits;
 }
-DS_PLUGIN_EXPORT int luaopen_framelab_dst_768513(lua_State *L) {
+int FL_ENTRY(lua_State *L) {
     if (!L || !fl_known_host()) return 0;
     int vm=fl_host_vm();
     if (vm==1) {

@@ -8,7 +8,7 @@ FrameLab 是面向 DontStarveLuaJIT2 的独立适配项目，与 Klei、LuaJIT�
 
 | 组件 | 使用范围 | 原文 |
 | --- | --- | --- |
-| [StarveJIT](https://github.com/f1sherb0y/StarveJIT/tree/6f3672ba80689bf317a1b156c2c976e070f6906d) | f1sherb0y 与贡献者的部分引擎优化、表和测试，经过 Windows 适配，包含 [1.2.4 的移动和实体移除修复](https://github.com/f1sherb0y/StarveJIT/blob/v1.2.4/dst/sj_dst_opt_win64_server.c)、[1.2.6 和 1.2.7 的兼容性与收包修复](https://github.com/f1sherb0y/StarveJIT/tree/v1.2.7) 与 [1.1.7 相关修复](https://github.com/f1sherb0y/StarveJIT/blob/v1.1.7/dst/sj_dst_opt_win64_server.c) | [MIT](client/licenses/StarveJIT.txt) |
+| [StarveJIT](https://github.com/f1sherb0y/StarveJIT/tree/6f3672ba80689bf317a1b156c2c976e070f6906d) | f1sherb0y 与贡献者的部分引擎优化、表和测试，经过 Windows 适配，包含 [1.2.4 的移动和实体移除修复](https://github.com/f1sherb0y/StarveJIT/blob/v1.2.4/dst/sj_dst_opt_win64_server.c)、[1.2.6 和 1.2.7 的兼容性与收包修复](https://github.com/f1sherb0y/StarveJIT/tree/v1.2.7)、[1.2.8 的 Win64 数据](https://github.com/Noctice/StarveJIT/commit/3d8fc3a165eed9dc61eb91dd86d75b97e5c2ce38) 与 [1.1.7 相关修复](https://github.com/f1sherb0y/StarveJIT/blob/v1.1.7/dst/sj_dst_opt_win64_server.c) | [MIT](client/licenses/StarveJIT.txt) |
 | [DontStarveLuaJIT2](https://github.com/fesily/DontStarveLuaJIT2/tree/a9295418bd2f90c1c8cd76ce85bf26268268bde4) | fesily 与贡献者提供的插件接口 `PluginSdk.h` | [Apache-2.0](client/licenses/DontStarveLuaJIT2.txt) |
 | [LuaJIT](https://luajit.org/) | Mike Pall 与贡献者的 LuaJIT 2.1 及相关 Lua 声明，使用适配版头文件 | [版权与许可](client/licenses/LuaJIT.txt) |
 | [Bullet 3.25](https://github.com/bulletphysics/bullet3/blob/3.25/src/BulletCollision/BroadphaseCollision/btDbvt.h) | 服务端的碰撞树遍历参考 Erwin Coumans 的实现，已改写并保留顺序与回退路径 | [zlib](server/licenses/Bullet.txt) |

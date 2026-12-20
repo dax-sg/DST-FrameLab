@@ -7,8 +7,10 @@ static int fl_plan_all(int flags) {
     if (flags<0 || (flags&~FL_ALL) || ((flags&64) && !(flags&1)) ||
         ((flags&32) && !(flags&16)) || ((flags&FL_DIRECT) && !(flags&FL_LUNA))) return -5;
     int client=g_srv_rvas->is_client;
-    if (!fl_tables()) return -9;
-    sj_srv_init_luna_tables();
+    if (flags&FL_LUNA) {
+        if (!fl_tables()) return -9;
+        sj_srv_init_luna_tables();
+    }
     if (!fl_prepare_meter()) return -10;
     fl_pacing=(flags&512)!=0;
     if (!fl_prepare_timing()) return -19;
@@ -90,3 +92,6 @@ static int fl_plan_all(int flags) {
     fl_patches=fl_count;
     return 1;
 }
+
+#define FL_PLAN_SERVER 1
+#include "../../profiles/plan_retry.inc"

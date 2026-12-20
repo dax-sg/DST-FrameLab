@@ -1,6 +1,6 @@
-FrameLab 客户端 1.10.0  |  Windows x64  |  DST 768513  |  大雄(山哥)
+FrameLab 客户端 1.12.0  |  Windows x64  |  DST 768736  |  大雄(山哥)
 
-请下载完整仓库，保留 client、server 和 loading 三个目录。在仓库根目录运行
+请下载完整仓库，保留 client、server、loading 和 profiles 目录。在仓库根目录运行
 python -B build.py --target client --run-tests --verify
 
 构建两端后只打包本端，输出到 dist。修改源码或更换工具链时请去掉 --verify。

@@ -37,7 +37,11 @@ static void test_stability124(void) {
     r.direct.fn_ent_retire=(uintptr_t)fl124_count;
     g_srv_base=0; g_srv_rvas=&r;
     *(void**)(tp+8)=tr; *(void**)(pp+8)=phys;
+#if FL_GAME_BUILD == 765779
+    *(void**)(phys+0x28)=tr; *(void**)(tr+0x18)=ent;
+#else
     *(void**)(phys+0x68)=tr; *(void**)(tr+0x18)=ent;
+#endif
     *(void**)(ent+0xf0)=sim; *(void**)(sim+0x78)=mgr;
     *(void**)(sim+0xb8)=state; *(void**)(proxy+8)=sim;
     ent[0x1c9]=mgr[0x268]=1;
@@ -75,7 +79,7 @@ static void test_stability124(void) {
         *(uint32_t*)(proxy+0x14)=1;
         fl124_calls=0;
         CHECK(!sj_srv_dir_ent_retire_r27(proxy) && fl124_calls==(i==0),"retire identity check");
-        CHECK(*(void**)proxy==(i==0?ent:NULL),"discard stale cache");
+        CHECK(*(void**)proxy==(i==5?NULL:ent) && *(uint32_t*)(proxy+0x14)==1,"failed retire leaves proxy intact");
         *(void**)proxy=i==5?NULL:ent;
         *(uint32_t*)(proxy+0x14)=1;
         L.top=L.base+2; fl124_calls=0;

@@ -3,7 +3,7 @@ add_library(fl_fixture STATIC src/catalog.cpp src/ram_store.cpp src/zip_cache.cp
 target_include_directories(fl_fixture PUBLIC include src)
 target_compile_definitions(fl_fixture PUBLIC _WIN32_WINNT=0x0A00)
 target_link_libraries(fl_fixture PUBLIC miniz bcrypt libdeflate_static psapi)
-foreach(part early catalog stream lookup compat segments long_names shaders archive worker_limit public_api)
+foreach(part early catalog stream lookup compat segments long_names shaders archive worker_limit public_api world_cleanup)
     add_executable(${part}_test tests/${part}.cpp)
     target_link_libraries(${part}_test PRIVATE fl_fixture)
     target_link_options(${part}_test PRIVATE -static -static-libgcc -static-libstdc++)

@@ -57,7 +57,7 @@ package.loadlib=function(path,symbol)
       return "offline loading mock"
     end
   end
-  assert(symbol=="luaopen_framelab_dst_768513")
+  assert(symbol=="luaopen_framelab_dst")
   return function()return q end
 end
 function FindEntity(_,_,f)food=f end
@@ -77,10 +77,17 @@ end''')
    part(z,'brains/rabbitbrain',29,45,'EatFoodAction({})')
    part(z,'brains/spiderbrain',92,128,'avoid=AcidInfusedSpitter_ShouldRunAway')
    part(z,'simutil',31,42,'stock=FindEntity')
+   if not prior and not early and not setting:
+    path='scripts/brains/wormbrain.lua'
+    body=z.read(path).decode("utf-8-sig")
+    start=body.index("local EAT_CANT_TAGS")
+    stop=body.index("\nend",body.index("local function EatFoodAction",start))+4
+    ev(body[start:stop]+"\nFL7Worm=EatFoodAction",path)
   ev(plugin_chunk(entry),"plugin_main.lua")
   ev(("prior=true;" if prior else "")+("early_change=true;" if early else ""))
   if setting:ev("setting="+repr(setting))
   ev(tests.read_bytes(),tests.name)
+  if not prior and not early and not setting:ev((HERE/'worm_food.lua').read_bytes(),'worm_food.lua')
  finally:close(L)
 if __name__=='__main__':
  p=argparse.ArgumentParser(description=__doc__)

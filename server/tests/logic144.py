@@ -56,7 +56,7 @@ package.loadlib=function(path,sym)
             return "offline loading mock"
         end
     end
-    assert(sym=="luaopen_framelab_dst_768513")
+    assert(sym=="luaopen_framelab_dst")
     return function(client)assert(client==false);return lab_q end
 end
 stock_update=BT.Update

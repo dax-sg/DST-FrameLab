@@ -1,15 +1,39 @@
 /* The plan is complete before any edit becomes visible. All profile-specific
  * addresses come from the upstream table or the fixed simulation call site. */
 static int fl_patches;
+/* Render changes always form the final, optional suffix of the plan.
+   Keep the simulation, RAM loader, animation asset lookups and network
+   changes intact. This function only discards unpublished changes. */
+static int fl_render_mark;
+static size_t fl_render_bytes;
+static int fl_yield_render(void) {
+    if (fl_wild_resident()) fl_compat|=FL_COMPAT_WILD|FL_COMPAT_WILD_DLL;
+    if (!(fl_compat&FL_COMPAT_WILD)) return 0;
+    fl_count=fl_patches=fl_render_mark;
+    g_srv_island_used=fl_render_bytes;
+    if (g_fastanim_tls_idx!=TLS_OUT_OF_INDEXES) {
+        TlsFree(g_fastanim_tls_idx);
+        g_fastanim_tls_idx=TLS_OUT_OF_INDEXES;
+    }
+    fl_flags&=~(FL_BLOOM|FL_UNIFORM);
+    fl_compat&=~(FL_COMPAT_DRAW|FL_COMPAT_SHADER|FL_COMPAT_BLOOM);
+    fl_render_fast=fl_batch_allowed=fl_scene_pose=mx_watching=r3_installed=0;
+    if (r3_selected) r3_status(-2);
+    return 1;
+}
 static int fl_plan_all(int flags) {
     fl_compat&=~(FL_COMPAT_DRAW|FL_COMPAT_SHADER|FL_COMPAT_BLOOM);
+    if (g_srv_rvas && g_srv_rvas->is_client && fl_wild_resident())
+        fl_compat|=FL_COMPAT_WILD|FL_COMPAT_WILD_DLL;
     fl_flags=flags;
     fl_scene_pose=0;
     if (flags<0 || (flags&~FL_ALL) || ((flags&64) && !(flags&1)) ||
         ((flags&32) && !(flags&16)) || ((flags&FL_DIRECT) && !(flags&FL_LUNA))) return -5;
     int client=g_srv_rvas->is_client;
-    if (!fl_tables()) return -9;
-    sj_srv_init_luna_tables();
+    if (flags&FL_LUNA) {
+        if (!fl_tables()) return -9;
+        sj_srv_init_luna_tables();
+    }
     if (!fl_prepare_meter()) return -10;
     fl_pacing=(flags&512)!=0;
     if (!fl_prepare_timing()) return -19;
@@ -81,6 +105,9 @@ static int fl_plan_all(int flags) {
             if (!sj_install_opt3_net_pacing(&deferred) || !deferred) return -39;
             sj_dst_opt_win64_server_set_sim_gc_cb(sj_client_on_sim_update_gc);
         }
+        fl_render_mark=fl_count;
+        fl_render_bytes=g_srv_island_used;
+        if (fl_yield_render()) return 1;
         /* Roll back only unpublished entries from the optional group.
            Foreign render owners are never unhooked or overwritten. */
         if (flags&FL_BLOOM) {
@@ -117,3 +144,5 @@ static int fl_plan_all(int flags) {
     fl_patches=fl_count;
     return 1;
 }
+
+#include "../../profiles/plan_retry.inc"

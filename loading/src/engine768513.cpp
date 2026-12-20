@@ -1,4 +1,5 @@
-// Asset paths specific to the Windows 768513 Klei runtime. Called only after
+#include "../../profiles/loader.hpp"
+// Asset paths specific to the Windows x64 Klei runtime. Called only after
 // the input component has validated this client and both companion builds.
 #include "stream.hpp"
 #include "segments.hpp"
@@ -144,11 +145,11 @@ Byte* get_scratch(Bytes* v,size_t& capacity){
 // Redirect just the verified client's import. The DLL keeps its own system
 // import, including for comparison mode; defer to existing third-party hooks.
 bool install_long_names(const std::filesystem::path& data){
-    auto slot=reinterpret_cast<void* volatile*>(image+0x4bf0b8);
+    auto slot=reinterpret_cast<void* volatile*>(image+flprofile::loader().long_paths);
     auto expected=reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"),"GetLongPathNameA"));
     auto callback=reinterpret_cast<void*>(&game_long_name);
     MEMORY_BASIC_INFORMATION page{};
-    auto addr=image+0x4bf0b8;
+    auto addr=image+flprofile::loader().long_paths;
     if(!expected||!VirtualQuery(addr,&page,sizeof(page))||page.Type!=MEM_IMAGE||
        page.AllocationBase!=image||(page.Protect!=PAGE_READONLY&&page.Protect!=PAGE_READWRITE)||
        *slot!=expected||!prepare_long_names(data))return false;
@@ -169,7 +170,7 @@ bool texture_reuse(){
     HMODULE crt=GetModuleHandleW(L"MSVCP90.dll");
     if(!crt||reinterpret_cast<void*>(discard)!=reinterpret_cast<void*>(GetProcAddress(crt,"?deallocate@?$allocator@D@std@@QEAAXPEAD_K@Z"))||
         reinterpret_cast<void*>(allocate)!=reinterpret_cast<void*>(GetProcAddress(crt,"?allocate@?$allocator@D@std@@QEAAPEAD_K@Z")))return false;
-    auto releaseSlot=reinterpret_cast<FreeBytes*>(image+0x4bf6d0);
+    auto releaseSlot=reinterpret_cast<FreeBytes*>(image+flprofile::loader().discard);
     DWORD previous=0,ignored=0;
     if(!VirtualProtect(releaseSlot,sizeof(FreeBytes),PAGE_READWRITE,&previous))return false;
     *releaseSlot=release_bytes;
@@ -186,7 +187,7 @@ bool texture_reuse(){
 void append_bytes(Bytes* v,Byte* at,size_t n,const Byte* item){
     profile::poll();
     const void* caller=__builtin_return_address(0);
-    if((caller!=image+0xf7890 && caller!=image+0x1b0b48 && caller!=image+0xf6d3)||!v||!item||at!=v->last||
+    if((caller!=image+flprofile::loader().fill_a && caller!=image+flprofile::loader().fill_b && caller!=image+flprofile::loader().fill_c)||!v||!item||at!=v->last||
        n<256||n>(96u<<20)||v->last<v->first||v->end<v->last){
         grow(v,at,n,item);return;
     }
@@ -227,27 +228,28 @@ void stream_report(const char* stage) noexcept{
     shader_stats(logger);
 }
 void start_resources(const std::filesystem::path& data,Log log) {
+    if(!fl_current_build())return;
     if(!log||logger||!GetModuleHandleW(L"dontstarve_steam_x64.exe"))return;
     image=reinterpret_cast<Byte*>(GetModuleHandleW(nullptr));
     if(image!=reinterpret_cast<Byte*>(GetModuleHandleW(L"dontstarve_steam_x64.exe")))return;
     if(!std::filesystem::is_directory(data/"anim"))return;
     // The signed-off host is the only caller. Do not combine with a different
     // build or an existing replacement of these game functions.
-    const bool zipOk=!std::memcmp(image+0x398d10,"\x40\x56\x48\x83\xec\x20",6);
-    const bool soundOk=!std::memcmp(image+0x16b6c0,"\x40\x53\x48\x83\xec\x20",6);
-    const bool fillOk=!std::memcmp(image+0xe4f0,"\x48\x89\x54\x24\x10",5);
+    const bool zipOk=!std::memcmp(image+flprofile::loader().zip_read,"\x40\x56\x48\x83\xec\x20",6);
+    const bool soundOk=!std::memcmp(image+flprofile::loader().audio_update,"\x40\x53\x48\x83\xec\x20",6);
+    const bool fillOk=!std::memcmp(image+flprofile::loader().append,"\x48\x89\x54\x24\x10",5);
     if(!zipOk||!soundOk||!fillOk)
         log("preserving modified asset handlers: compatible zip=%d sound=%d fill=%d",int(zipOk),int(soundOk),int(fillOk));
     logger=log;
     if(MH_Initialize()!=MH_OK){log("Game asset adapter unavailable");return;}
-    allocate=*reinterpret_cast<decltype(allocate)*>(image+0x4bf6b8);
-    discard=*reinterpret_cast<decltype(discard)*>(image+0x4bf6d0);
+    allocate=*reinterpret_cast<decltype(allocate)*>(image+flprofile::loader().allocate);
+    discard=*reinterpret_cast<decltype(discard)*>(image+flprofile::loader().discard);
     segmented=setting("DSTFAST_SEGMENTS",1)!=0;
-    const bool zip=zipOk&&setting("LOADPROF_INFLATE",1)&&MH_CreateHook(image+0x398d10,reinterpret_cast<void*>(game_read),
+    const bool zip=zipOk&&setting("LOADPROF_INFLATE",1)&&MH_CreateHook(image+flprofile::loader().zip_read,reinterpret_cast<void*>(game_read),
                               reinterpret_cast<void**>(&readMember))==MH_OK;
-    const bool fill=fillOk&&allocate&&discard&&setting("LOADPROF_FASTFILL",1)&&MH_CreateHook(image+0xe4f0,reinterpret_cast<void*>(append_bytes),
+    const bool fill=fillOk&&allocate&&discard&&setting("LOADPROF_FASTFILL",1)&&MH_CreateHook(image+flprofile::loader().append,reinterpret_cast<void*>(append_bytes),
                               reinterpret_cast<void**>(&grow))==MH_OK;
-    const bool sound=soundOk&&setting("LOADPROF_AUDIO",1)&&MH_CreateHook(image+0x16b6c0,reinterpret_cast<void*>(update_audio),
+    const bool sound=soundOk&&setting("LOADPROF_AUDIO",1)&&MH_CreateHook(image+flprofile::loader().audio_update,reinterpret_cast<void*>(update_audio),
                               reinterpret_cast<void**>(&soundTick))==MH_OK;
     log("session shared memory=%d",int(memory.open()));
     const bool shader=prepare_shaders(log);

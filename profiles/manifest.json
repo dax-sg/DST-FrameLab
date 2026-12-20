@@ -1,0 +1,144 @@
+{
+  "765779": {
+    "scripts_sha256": [
+      "6acebaf0997ba1c519686d12b43f94868c7ffe1a8fc84adcd12abea4c673b8c3"
+    ],
+    "binaries": [
+      {
+        "role": "server",
+        "size": 6552912,
+        "sha256": "79ac1d23535e2e3ce37ca347b47742c97cca20be889815dc2795d6e4c43dd5f3"
+      },
+      {
+        "role": "client",
+        "size": 7198032,
+        "sha256": "ade24a494876e67330cd6bdbacf6f6f9cfbbe45d4b07833182d2e384806d4100"
+      },
+      {
+        "role": "dedicated",
+        "size": 6552912,
+        "sha256": "6d0b18ad32950e35e71cd74490cc4e915ca01e80059d5cfa519e170607108f16"
+      }
+    ],
+    "physics": {
+      "owner_ent": "0x18",
+      "waker": "0x20",
+      "related_begin": "0x00",
+      "related_end": "0x00",
+      "transform": "0x28",
+      "radius": "0x30",
+      "mass": "0x34",
+      "height": "0x38",
+      "world": "0x40",
+      "motor_x": "0x54",
+      "motor_y": "0x58",
+      "motor_z": "0x5c",
+      "body": "0x78",
+      "shape": "0x88",
+      "sec_world_obj": "0x90",
+      "motion_state": "0x98",
+      "active": "0xa4",
+      "keep_on_sleep": "0xa5",
+      "wake_cnt": "0xa6",
+      "cmask": "0xac",
+      "local_cmask": "0xae",
+      "cgroup": "0xb0",
+      "prior_rep_flags": "0xb2",
+      "dirty_rep_flags": "0xb4"
+    }
+  },
+  "768513": {
+    "scripts_sha256": [
+      "93f1f14a3ac1e86b565e109988c6bf7b68b7accf8c79cd41d4d0e533ff9b6d66",
+      "8148f737cd9d55018de3008fba8fd1c27fd0337e8c152a7c945472e318805590"
+    ],
+    "binaries": [
+      {
+        "role": "server",
+        "size": 6576464,
+        "sha256": "c9694bb60da00b0c15c9bc44eee06c815432d0f8ad61b9974541eb174241020d"
+      },
+      {
+        "role": "client",
+        "size": 7224656,
+        "sha256": "f1108eb4edc53479d838b67f858b0bf9b3f6495a3f84c0e550249714bbeb63f9"
+      }
+    ],
+    "physics": {
+      "owner_ent": "0x18",
+      "waker": "0x60",
+      "related_begin": "0x30",
+      "related_end": "0x38",
+      "transform": "0x68",
+      "radius": "0x70",
+      "mass": "0x74",
+      "height": "0x78",
+      "world": "0x80",
+      "motor_x": "0x94",
+      "motor_y": "0x98",
+      "motor_z": "0x9c",
+      "body": "0xb8",
+      "shape": "0xc8",
+      "sec_world_obj": "0xd0",
+      "motion_state": "0xd8",
+      "active": "0xe4",
+      "keep_on_sleep": "0xe5",
+      "wake_cnt": "0xe6",
+      "cmask": "0xec",
+      "local_cmask": "0xee",
+      "cgroup": "0xf0",
+      "prior_rep_flags": "0xf2",
+      "dirty_rep_flags": "0xf4"
+    }
+  },
+  "768736": {
+    "scripts_sha256": [
+      "10bc2423b7964fc1b62873a95ef00ef4833c2cc41b53fb56364f419baab1019d",
+      "2ca690d9a8467c8bb92f8e19210d29f731fc31e4529edb66bd57257a420a6aa3",
+      "66b267ced2d7a5a8330bfffa8b304632c49016812ee5881cb7e8c2944d3bd664"
+    ],
+    "binaries": [
+      {
+        "role": "server",
+        "size": 6576464,
+        "sha256": "5dba574fffe688df282886029d782a33bf84b855c80c616d13d8c798384112f2"
+      },
+      {
+        "role": "client",
+        "size": 7224656,
+        "sha256": "479393d2187a96cc0c01c9dae9431a14ea33c49eb31bfc73a7cde29ab4fb0494"
+      },
+      {
+        "role": "dedicated",
+        "size": 6576464,
+        "sha256": "8b7b9ece190ac168a1a8f101da396ad1449f9a41530c6269b531b57e4f147e21"
+      }
+    ],
+    "physics": {
+      "owner_ent": "0x18",
+      "waker": "0x60",
+      "related_begin": "0x30",
+      "related_end": "0x38",
+      "transform": "0x68",
+      "radius": "0x70",
+      "mass": "0x74",
+      "height": "0x78",
+      "world": "0x80",
+      "motor_x": "0x94",
+      "motor_y": "0x98",
+      "motor_z": "0x9c",
+      "body": "0xb8",
+      "shape": "0xc8",
+      "sec_world_obj": "0xd0",
+      "motion_state": "0xd8",
+      "active": "0xe4",
+      "keep_on_sleep": "0xe5",
+      "wake_cnt": "0xe6",
+      "cmask": "0xec",
+      "local_cmask": "0xee",
+      "cgroup": "0xf0",
+      "prior_rep_flags": "0xf2",
+      "dirty_rep_flags": "0xf4"
+    }
+  }
+}

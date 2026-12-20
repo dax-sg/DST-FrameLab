@@ -209,9 +209,23 @@ local function parse(s,info,isclient)
         or kind(map.width)~="number" or map.width<=0 or map.width%1~=0
         or kind(map.height)~="number" or map.height<=0 or map.height%1~=0
         or kind(map.tiles)~="string"
-        or (result.ents~=nil and kind(result.ents)~="table")
-        or (result.meta~=nil and kind(result.meta)~="table")
         or (result.mods~=nil and kind(result.mods)~="table") then stop("structure") end
+    -- Only the bounded constant-limit path reaches here. Stock reads stay untouched.
+    -- UpgradeSaveFile reads meta before the first upgrade. The v1 upgrade
+    -- can supply missing overrides, but cannot manufacture a topology.
+    if kind(result.meta)~="table" then stop("meta") end
+    local version=result.meta.saveversion
+    if version~=nil and kind(version)~="number" then stop("saveversion") end
+    if kind(result.ents)~="table" then stop("entities") end
+    local topo=map.topology
+    if kind(topo)~="table" or kind(topo.ids)~="table" or kind(topo.colours)~="table"
+        or kind(topo.edges)~="table" or kind(topo.nodes)~="table" or not topo.level_type then
+        stop("topology")
+    end
+    if kind(topo.overrides)~="table" then
+        if topo.overrides~=nil or (version and version>=1) then stop("overrides") end
+        info.needs_upgrade=true
+    end
     -- In 768513 client_temp/server_save has empty tiles. Its two encoded
     -- layers hold a 9-byte VRSN header and 2 bytes per cell, before base64.
     -- The server's on-disk named sections never use this exception.
@@ -229,10 +243,8 @@ local function parse(s,info,isclient)
         if not layer(map.tiledata) or not layer(map.nodeidtilemap) then stop("network_layers") end
         info.network_layers=true
     end
-    if result.ents then
-        for key,group in pairs(result.ents) do
-            if kind(key)~="string" or kind(group)~="table" then stop("entity_group") end
-        end
+    for key,group in pairs(result.ents) do
+        if kind(key)~="string" or kind(group)~="table" then stop("entity_group") end
     end
     info.fields,info.tables=values,tables
     return result
@@ -290,11 +302,15 @@ local function reader(fn,index,stats,mode,isclient)
                 info.decode_ms=math.max(0,now()-before)
                 if valid and kind(result)=="table" then
                     ok,data=true,result
-                    info.result,info.reason="recovered","constant_limit"
-                    stats.recovered=stats.recovered+1
+                    -- Parsing cannot certify DoInitGame. Only the jump transaction
+                    -- may report a world ready, after its final validation and hooks.
+                    info.result,info.reason=info.needs_upgrade and "awaiting_upgrade" or "recovered","constant_limit"
+                    stats.decoded=stats.decoded+1
+                    if not info.needs_upgrade then stats.recovered=stats.recovered+1 end
                 end
             end
         end
+        info.phase=ok and "decoded" or "failed"
         info.ms=math.max(0,now()-start)
         info.world=ok and target_name(data) or "unknown"
         stats.reads=stats.reads+1
@@ -306,11 +322,11 @@ local function reader(fn,index,stats,mode,isclient)
         stats.last=info
         if mode==2 or info.result~="normal" then
             -- Do not log filenames, snippets of user saves, IDs or compiler strings.
-            protect(G.print,string.format("[FrameLabSave] %s index=%s world=%s jump=%s bytes=%d ms=%.2f decode_ms=%.2f fields=%d tables=%d reason=%s offset=%d",
+            protect(G.print,string.format("[FrameLabSave] %s index=%s world=%s jump=%s bytes=%d ms=%.2f decode_ms=%.2f fields=%d tables=%d reason=%s offset=%d phase=%s",
                 info.result,index,info.world,G.tostring(info.jump),info.bytes,info.ms,info.decode_ms,
-                info.fields,info.tables,info.reason,info.offset))
+                info.fields,info.tables,info.reason,info.offset,info.phase))
         end
-        if info.result=="recovered" then return true,data,select(3,...) end
+        if info.result=="recovered" or info.result=="awaiting_upgrade" then return true,data,select(3,...) end
         return ...
     end
     local function read(text,...)
@@ -355,7 +371,7 @@ return function(mode,isclient)
     local prior=rawget(G,"FrameLabSaveStatus")
     if prior~=nil then return false end
     local stats={mode=mode,role=isclient and "client" or "server",state="off",reads=0,failed=0,
-        limits=0,recovered=0,jump_reads=0,bytes=0,total_ms=0,peak_bytes=0,shard="off",legacy="off"}
+        limits=0,decoded=0,recovered=0,jump_reads=0,bytes=0,total_ms=0,peak_bytes=0,shard="off",legacy="off"}
     local function status()
         local result=copy(stats)
         if stats.last then result.last=copy(stats.last) end

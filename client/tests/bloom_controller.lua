@@ -14,7 +14,7 @@ for _, item in ipairs(info.configuration_options) do
     check(not opts[item.name], "unique option")
     opts[item.name] = item
 end
-check(info.version == "1.10.0" and info.client_only_mod and not info.all_clients_require_mod, "client")
+check(info.version == "1.12.0" and info.client_only_mod and not info.all_clients_require_mod, "client")
 check(opts.AnimationBatch.default == 1 and opts.SceneryMesh.default == 2, "existing defaults")
 check(opts.HighViewBloom.default == 0 and #opts.HighViewBloom.options == 3, "opt in")
 for i,option in ipairs(opts.HighViewBloom.options) do check(option.data == i-1, "mode id") end
@@ -60,7 +60,7 @@ local function fixture(mode, flags)
         if k==1 then m.wm=m.wm+1 return m.clock end
         if k==933 then return a.route or 0 end
         if k==934 then return a.r3 and 1 or 0 end
-        if k==932 then return 11000 end
+        if k==932 then return 11200 end
         if k==930 then return a.tween and 1 or 0 end
         if k==953 then return a.r3 and 1 or 0 end
         if k==75 then m.reads=m.reads+1 return a.route==1 and 0 or m.draws end
@@ -92,7 +92,7 @@ local function fixture(mode, flags)
             if symbol=="luaopen_framelab_loading" then
                 return function() m.loading=(m.loading or 0)+1 return "fixture" end
             end
-            assert(symbol=="luaopen_framelab_dst_768513")
+            assert(symbol=="luaopen_framelab_dst")
             m.native=m.native+1
             return function()return q end
         end}},{__index=_G})

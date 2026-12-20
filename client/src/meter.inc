@@ -70,7 +70,7 @@ static int fl_meter_signature(void) {
 }
 static int fl_known_game(int client) {
     g_srv_base=(uintptr_t)GetModuleHandleW(NULL);
-    g_srv_rvas=client?&g_sj_win64_rvas_cli_768513:&g_sj_win64_rvas_srv_768513;
+    g_srv_rvas=client?&g_sj_win64_rvas_cli_active:&g_sj_win64_rvas_srv_active;
     if (!fl_map_readable(g_srv_base,g_srv_rvas->access_end)) return -1;
     return fl_meter_signature()?1:-10;
 }

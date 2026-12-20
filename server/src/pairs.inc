@@ -627,11 +627,20 @@ static int sj_srv_install_opt1_bullet(int want_slab, int *out_adj, int *out_defe
     0xc6, 0x83, 0x1d, 0x01, 0x00, 0x00, 0x00
   };
   static const uint8_t sig_phys_deser[16] = {
+#if FL_GAME_BUILD == 765779
+    0x66, 0x39, 0x83, 0xac, 0x00, 0x00, 0x00, 0x74,
+    0x0b, 0x66, 0x89, 0x83, 0xb0, 0x00, 0x00, 0x00
+#else
     0x66, 0x39, 0x83, 0xec, 0x00, 0x00, 0x00, 0x74,
     0x0b, 0x66, 0x89, 0x83, 0xf0, 0x00, 0x00, 0x00
+#endif
   };
   static const uint8_t byte_01[1] = {0x01};
+#if FL_GAME_BUILD == 765779
+  static const uint8_t byte_b0[1] = {0xb0};
+#else
   static const uint8_t collision_group_offset[1] = {FL_PH_GROUP};
+#endif
 
   int adj_ok = 0, defer_ok = 0, phys_ok = 0, sub_ok = 0, slab_ok = 0;
 
@@ -675,7 +684,11 @@ static int sj_srv_install_opt1_bullet(int want_slab, int *out_adj, int *out_defe
 
   /* Layer C: Fix Klei PhysicsComponent::Deserialize 0xac -> 0xb0 typo */
   phys_ok = (fl_flags&FL_DESER) && sj_srv_patch_bytes(g_srv_rvas->bullet.phys_deser_typo, sig_phys_deser, sizeof(sig_phys_deser),
+#if FL_GAME_BUILD == 765779
+                               3, byte_b0, 1, "PhysicsComponent::Deserialize");
+#else
                                3, collision_group_offset, 1, "PhysicsComponent::Deserialize");
+#endif
 
   sub_ok=1; /* installed separately */
   /* Layer E: Bullet 16B-aligned multi-class slab via .data pointer swap */

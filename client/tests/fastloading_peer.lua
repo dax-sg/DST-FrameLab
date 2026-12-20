@@ -41,7 +41,7 @@ local function run(enabled,first)
         if symbol=="luaopen_framelab_loading" then
             return function(j,k) join,jump=j,k return "join="..j.." jump="..k end
         end
-        assert(symbol=="luaopen_framelab_dst_768513")
+        assert(symbol=="luaopen_framelab_dst")
         return function() return -59 end
     end}
     local env=setmetatable({GLOBAL=g},{__index=_G})

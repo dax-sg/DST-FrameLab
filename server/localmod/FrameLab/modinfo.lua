@@ -12,9 +12,9 @@ end
 
 name = languages("FrameLab · 服务端优化（房主 / 专服）", "FrameLab Server")
 description = languages(
-[[Windows 64 位房主与专服 · 1.8.0
+[[Windows 64 位房主与专服 · 1.10.0
 请先启用 DontStarveLuaJIT2。
-适配 DST 768513 / 前置 3.7.0。
+适配 DST 768736 / 前置 3.7.0。
 加入房间的其他玩家无需安装。
 
 地面和洞穴分别在内存中预读脚本。
@@ -26,10 +26,10 @@ description = languages(
 
 勿与 StarveJIT 或独立加载器叠加。
 更新或改加载配置后重启各分片。
-分片控制台检查 c_framelab()。]],
-[[Windows x64 | Server 1.8.0
+分片状态 c_framelab_health()。]],
+[[Windows x64 | Server 1.10.0
 Enable DontStarveLuaJIT2 first.
-DST 768513 and LuaJIT2 3.7.0.
+DST 768736 and LuaJIT2 3.7.0.
 Guests need no extra mod.
 
 Each shard loads scripts in RAM.
@@ -42,9 +42,9 @@ AI timing and decision order.
 
 Avoid StarveJIT and other loaders.
 Restart each shard after changes.
-Check with c_framelab().]])
+Check with c_framelab_health().]])
 author = "大雄(山哥)"
-version = "1.8.0"
+version = "1.10.0"
 api_version = 10
 icon_atlas = "modicon.xml"
 icon = "modicon.tex"

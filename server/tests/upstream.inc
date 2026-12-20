@@ -539,7 +539,13 @@ static void test_rm3_clean_kernels(void)
   uintptr_t base = (uintptr_t)fake_img;
   uint8_t comp[0x200];
   uint8_t snd_vec[0x20];
+#if FL_GAME_BUILD == 765779
+  void *getnet_this = (void *)(base + 0x22b070UL);
+#elif FL_GAME_BUILD == 768513
   void *getnet_this = (void *)(base + 0x22e3b0UL);
+#else
+  void *getnet_this = (void *)(base + 0x22e3c0UL);
+#endif
 
   printf("[12] Testing Opt 14 RM3 11-class clean-entity & SendSerializeIfChanged kernels...\n");
   memset(fake_img, 0, sizeof(fake_img));
@@ -547,39 +553,99 @@ static void test_rm3_clean_kernels(void)
   /* Populate +0x80 (slot 16) = GetNetworkInterface_This for networked vtables */
   {
     static const uintptr_t net_vts[] = {
+#if FL_GAME_BUILD == 765779
+      0x44d8f0UL, 0x44db30UL, 0x44e7a0UL, 0x44e970UL, 0x453eb0UL,
+      0x454390UL, 0x454930UL, 0x454db0UL, 0x455780UL, 0x455c00UL, 0x457410UL
+#elif FL_GAME_BUILD == 768513
       0x451be0UL, 0x451e20UL, 0x4531b0UL, 0x453370UL, 0x4589a0UL,
       0x458e20UL, 0x452ea0UL, 0x459260UL, 0x459bc0UL, 0x45a040UL, 0x45b800UL
+#else
+      0x451bd0UL, 0x451e10UL, 0x4531a0UL, 0x453360UL, 0x458990UL,
+      0x458e10UL, 0x452e90UL, 0x459250UL, 0x459bb0UL, 0x45a030UL, 0x45b7f0UL
+#endif
     };
     size_t i;
     for (i = 0; i < sizeof(net_vts) / sizeof(net_vts[0]); i++)
       *(void **)(fake_img + net_vts[i] + 0x80) = getnet_this;
   }
 
+#if FL_GAME_BUILD == 765779
+  /* Transform (0x453eb0): dirty u16 @ +0x1ba */
+#elif FL_GAME_BUILD == 768513
   /* Transform (0x4589a0): dirty u16 @ +0x1ba */
+#else
+  /* Transform (0x458990): dirty u16 @ +0x1ba */
+#endif
   memset(comp, 0, sizeof(comp));
+#if FL_GAME_BUILD == 765779
+  *(void **)comp = (void *)(base + 0x453eb0UL);
+#elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x4589a0UL);
+#else
+  *(void **)comp = (void *)(base + 0x458990UL);
+#endif
   CHECK(sj_srv_rm3_comp_is_clean(comp, base) == 1, "RM3 Transform clean");
   *(uint16_t *)(comp + 0x1ba) = 2;
   CHECK(sj_srv_rm3_comp_is_clean(comp, base) == 0, "RM3 Transform dirty");
 
+#if FL_GAME_BUILD == 765779
+  /* AnimState (0x454930): dirty u32 @ +0xa0 */
+#elif FL_GAME_BUILD == 768513
   /* AnimState (0x452ea0): dirty u32 @ +0xa0 */
+#else
+  /* AnimState (0x452e90): dirty u32 @ +0xa0 */
+#endif
   memset(comp, 0, sizeof(comp));
+#if FL_GAME_BUILD == 765779
+  *(void **)comp = (void *)(base + 0x454930UL);
+#elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x452ea0UL);
+#else
+  *(void **)comp = (void *)(base + 0x452e90UL);
+#endif
   CHECK(sj_srv_rm3_comp_is_clean(comp, base) == 1, "RM3 AnimState clean");
   *(uint32_t *)(comp + 0xa0) = 1;
   CHECK(sj_srv_rm3_comp_is_clean(comp, base) == 0, "RM3 AnimState dirty");
 
+#if FL_GAME_BUILD == 765779
+  /* Physics (0x454db0): dirty u16 @ +0xb4 */
+#elif FL_GAME_BUILD == 768513
   /* Physics (0x459260): dirty u16 @ +0xf4 */
+#else
+  /* Physics (0x459250): dirty u16 @ +0xf4 */
+#endif
   memset(comp, 0, sizeof(comp));
+#if FL_GAME_BUILD == 765779
+  *(void **)comp = (void *)(base + 0x454db0UL);
+#elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x459260UL);
+#else
+  *(void **)comp = (void *)(base + 0x459250UL);
+#endif
   CHECK(sj_srv_rm3_comp_is_clean(comp, base) == 1, "RM3 Physics clean");
+#if FL_GAME_BUILD == 765779
+  *(uint16_t *)(comp + 0xb4) = 4;
+#else
   *(uint16_t *)(comp + 0xf4) = 4;
+#endif
   CHECK(sj_srv_rm3_comp_is_clean(comp, base) == 0, "RM3 Physics dirty");
 
+#if FL_GAME_BUILD == 765779
+  /* SoundEmitter (0x454390): pending vec empty & +0x7b==0 */
+#elif FL_GAME_BUILD == 768513
   /* SoundEmitter (0x458e20): pending vec empty & +0x7b==0 */
+#else
+  /* SoundEmitter (0x458e10): pending vec empty & +0x7b==0 */
+#endif
   memset(comp, 0, sizeof(comp));
   memset(snd_vec, 0, sizeof(snd_vec));
+#if FL_GAME_BUILD == 765779
+  *(void **)comp = (void *)(base + 0x454390UL);
+#elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x458e20UL);
+#else
+  *(void **)comp = (void *)(base + 0x458e10UL);
+#endif
   *(void **)(comp + 0x80) = snd_vec;
   CHECK(sj_srv_rm3_comp_is_clean(comp, base) == 1, "RM3 SoundEmitter clean");
   comp[0x7b] = 1;
@@ -649,27 +715,65 @@ static void test_rm3_v3_kernels(void)
   uint8_t comp[0x200];
   uint8_t bs_buf[16];
   static const uintptr_t all_vtbls[] = {
+#if FL_GAME_BUILD == 765779
+    0x44d8f0UL, 0x44d9b0UL, 0x44db30UL, 0x44e7a0UL, 0x44e970UL, 0x453eb0UL,
+    0x454390UL, 0x454930UL, 0x454db0UL, 0x455780UL, 0x455c00UL, 0x457410UL
+#elif FL_GAME_BUILD == 768513
     0x451be0UL, 0x451ca0UL, 0x451e20UL, 0x4531b0UL, 0x453370UL, 0x4589a0UL,
     0x458e20UL, 0x452ea0UL, 0x459260UL, 0x459bc0UL, 0x45a040UL, 0x45b800UL
+#else
+    0x451bd0UL, 0x451c90UL, 0x451e10UL, 0x4531a0UL, 0x453360UL, 0x458990UL,
+    0x458e10UL, 0x452e90UL, 0x459250UL, 0x459bb0UL, 0x45a030UL, 0x45b7f0UL
+#endif
   };
   size_t i;
 
   printf("[14] Testing Opt 14 v3 RM3 PostSerialize, Uses32BitSize, & length headers...\n");
   memset(fake_img, 0, sizeof(fake_img));
   for (i = 0; i < sizeof(all_vtbls) / sizeof(all_vtbls[0]); i++) {
+#if FL_GAME_BUILD == 765779
+    *(void **)(fake_img + all_vtbls[i] + 0x80) = (void *)(base + 0x22b070UL);
+#elif FL_GAME_BUILD == 768513
     *(void **)(fake_img + all_vtbls[i] + 0x80) = (void *)(base + 0x22e3b0UL);
+#else
+    *(void **)(fake_img + all_vtbls[i] + 0x80) = (void *)(base + 0x22e3c0UL);
+#endif
     *(void **)(fake_img + all_vtbls[i] + 0x90) =
+#if FL_GAME_BUILD == 765779
+        (all_vtbls[i] == 0x457410UL) ? (void *)(base + 0x37b600UL)
+                                     : (void *)(base + 0x033b90UL);
+#elif FL_GAME_BUILD == 768513
         (all_vtbls[i] == 0x45b800UL) ? (void *)(base + 0x219b30UL)
                                      : (void *)(base + 0x14af40UL);
+#else
+        (all_vtbls[i] == 0x45b7f0UL) ? (void *)(base + 0x219b40UL)
+                                     : (void *)(base + 0x14af40UL);
+#endif
   }
   /* Non-networked component vtable at 0x440000 */
+#if FL_GAME_BUILD == 765779
+  *(void **)(fake_img + 0x440000UL + 0x80) = (void *)(base + 0x30e690UL);
+#else
   *(void **)(fake_img + 0x440000UL + 0x80) = (void *)(base + 0x123040UL);
+#endif
 
   /* Uses32BitSize check */
   memset(comp, 0, sizeof(comp));
+#if FL_GAME_BUILD == 765779
+  *(void **)comp = (void *)(base + 0x453eb0UL);
+#elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x4589a0UL);
+#else
+  *(void **)comp = (void *)(base + 0x458990UL);
+#endif
   CHECK(sj_srv_rm3_comp_uses_u32_size(comp, base) == 0, "RM3 v3 Transform uses 16-bit len");
+#if FL_GAME_BUILD == 765779
+  *(void **)comp = (void *)(base + 0x457410UL);
+#elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x45b800UL);
+#else
+  *(void **)comp = (void *)(base + 0x45b7f0UL);
+#endif
   CHECK(sj_srv_rm3_comp_uses_u32_size(comp, base) == 1, "RM3 v3 MapExplorer uses 32-bit len");
   *(void **)comp = (void *)(base + 0x440000UL);
   CHECK(sj_srv_rm3_comp_uses_u32_size(comp, base) == -1, "RM3 v3 unknown uses -1");
@@ -679,7 +783,13 @@ static void test_rm3_v3_kernels(void)
 
   /* Transform PostSerialize: p30==NULL inline, p30!=NULL fallback */
   memset(comp, 0, sizeof(comp));
+#if FL_GAME_BUILD == 765779
+  *(void **)comp = (void *)(base + 0x453eb0UL);
+#elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x4589a0UL);
+#else
+  *(void **)comp = (void *)(base + 0x458990UL);
+#endif
   *(uint16_t *)(comp + 0x1b8) = 0x0001u;
   *(uint16_t *)(comp + 0x1ba) = 0xffffu;
   CHECK(sj_srv_rm3_comp_postser_inline(comp, base) == 1, "RM3 v3 Transform PostSer inline");
@@ -690,7 +800,13 @@ static void test_rm3_v3_kernels(void)
 
   /* AnimState PostSerialize */
   memset(comp, 0, sizeof(comp));
+#if FL_GAME_BUILD == 765779
+  *(void **)comp = (void *)(base + 0x454930UL);
+#elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x452ea0UL);
+#else
+  *(void **)comp = (void *)(base + 0x452e90UL);
+#endif
   *(uint32_t *)(comp + 0x90) = 1u; /* != 2 -> sets bit 4 when r&4==0 and comp[0x99]==0 */
   *(uint32_t *)(comp + 0x9c) = 0x00000000u;
   *(uint32_t *)(comp + 0xa0) = 0x61010021u;
@@ -700,16 +816,36 @@ static void test_rm3_v3_kernels(void)
 
   /* Physics PostSerialize */
   memset(comp, 0, sizeof(comp));
+#if FL_GAME_BUILD == 765779
+  *(void **)comp = (void *)(base + 0x454db0UL);
+  *(uint16_t *)(comp + 0xb2) = 0x0401u;
+  *(uint16_t *)(comp + 0xb4) = 0x0403u;
+#elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x459260UL);
   *(uint16_t *)(comp + 0xf2) = 0x0401u;
   *(uint16_t *)(comp + 0xf4) = 0x0403u;
+#else
+  *(void **)comp = (void *)(base + 0x459250UL);
+  *(uint16_t *)(comp + 0xf2) = 0x0401u;
+  *(uint16_t *)(comp + 0xf4) = 0x0403u;
+#endif
   CHECK(sj_srv_rm3_comp_postser_inline(comp, base) == 1, "RM3 v3 Physics PostSer inline");
+#if FL_GAME_BUILD == 765779
+  CHECK(*(uint16_t *)(comp + 0xb2) == 0x0002u && *(uint16_t *)(comp + 0xb4) == 0u,
+#else
   CHECK(*(uint16_t *)(comp + 0xf2) == 0x0002u && *(uint16_t *)(comp + 0xf4) == 0u,
+#endif
         "RM3 v3 Physics PostSer exact bits");
 
   /* SoundEmitter PostSerialize (MSVC offsets 0x7b/0x7a!) */
   memset(comp, 0, sizeof(comp));
+#if FL_GAME_BUILD == 765779
+  *(void **)comp = (void *)(base + 0x454390UL);
+#elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x458e20UL);
+#else
+  *(void **)comp = (void *)(base + 0x458e10UL);
+#endif
   comp[0x7a] = 0x03u;
   comp[0x7b] = 0xffu;
   CHECK(sj_srv_rm3_comp_postser_inline(comp, base) == 1, "RM3 v3 SoundEmitter PostSer inline");
@@ -717,41 +853,83 @@ static void test_rm3_v3_kernels(void)
 
   /* DynShadow / MiniMap / Light / LightWatcher / Follower / MapExplorer / ShardClient */
   memset(comp, 0, sizeof(comp));
+#if FL_GAME_BUILD == 765779
+  *(void **)comp = (void *)(base + 0x44d8f0UL);
+#elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x451be0UL);
+#else
+  *(void **)comp = (void *)(base + 0x451bd0UL);
+#endif
   comp[0x29] = 0x01u; comp[0x2a] = 0x05u;
   CHECK(sj_srv_rm3_comp_postser_inline(comp, base) == 1 && comp[0x29] == 0x04u && comp[0x2a] == 0u,
         "RM3 v3 DynShadow PostSer exact");
 
   memset(comp, 0, sizeof(comp));
+#if FL_GAME_BUILD == 765779
+  *(void **)comp = (void *)(base + 0x44e970UL);
+#elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x453370UL);
+#else
+  *(void **)comp = (void *)(base + 0x453360UL);
+#endif
   comp[0x39] = 0x02u; comp[0x3a] = 0x07u;
   CHECK(sj_srv_rm3_comp_postser_inline(comp, base) == 1 && comp[0x39] == 0x05u && comp[0x3a] == 0u,
         "RM3 v3 MiniMap PostSer exact");
 
   memset(comp, 0, sizeof(comp));
+#if FL_GAME_BUILD == 765779
+  *(void **)comp = (void *)(base + 0x44e7a0UL);
+#elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x4531b0UL);
+#else
+  *(void **)comp = (void *)(base + 0x4531a0UL);
+#endif
   comp[0x37] = 0x41u; comp[0x38] = 0x47u;
   CHECK(sj_srv_rm3_comp_postser_inline(comp, base) == 1 && comp[0x37] == 0x06u && comp[0x38] == 0u,
         "RM3 v3 Light PostSer exact");
 
   memset(comp, 0, sizeof(comp));
+#if FL_GAME_BUILD == 765779
+  *(void **)comp = (void *)(base + 0x455c00UL);
+#elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x45a040UL);
+#else
+  *(void **)comp = (void *)(base + 0x45a030UL);
+#endif
   comp[0x4c] = 0x01u; comp[0x4d] = 0x06u;
   CHECK(sj_srv_rm3_comp_postser_inline(comp, base) == 1 && comp[0x4c] == 0x07u && comp[0x4d] == 0u,
         "RM3 v3 LightWatcher PostSer exact");
 
   memset(comp, 0, sizeof(comp));
+#if FL_GAME_BUILD == 765779
+  *(void **)comp = (void *)(base + 0x44db30UL);
+#elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x451e20UL);
+#else
+  *(void **)comp = (void *)(base + 0x451e10UL);
+#endif
   comp[0x20] = 0x03u;
   CHECK(sj_srv_rm3_comp_postser_inline(comp, base) == 1 && comp[0x20] == 0x01u,
         "RM3 v3 Follower PostSer exact");
 
   memset(comp, 0, sizeof(comp));
+#if FL_GAME_BUILD == 765779
+  *(void **)comp = (void *)(base + 0x457410UL);
+#elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x45b800UL);
+#else
+  *(void **)comp = (void *)(base + 0x45b7f0UL);
+#endif
   CHECK(sj_srv_rm3_comp_postser_inline(comp, base) == 1, "RM3 v3 MapExplorer PostSer noop");
 
   memset(comp, 0, sizeof(comp));
+#if FL_GAME_BUILD == 765779
+  *(void **)comp = (void *)(base + 0x455780UL);
+#elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x459bc0UL);
+#else
+  *(void **)comp = (void *)(base + 0x459bb0UL);
+#endif
   CHECK(sj_srv_rm3_comp_postser_inline(comp, base) == 0, "RM3 v3 ShardClient fallback");
 
   /* BitStream length header writer (16-bit & 32-bit, BE & LE) */

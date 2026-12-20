@@ -55,7 +55,11 @@ static void test_stability117(void) {
     fl117_calls=0; fl117_ptr=tr;
     CHECK(sj_srv_dir_fol_stop(cp)==-1 && sj_srv_dir_anim_set_haunted(cp,1)==-1,"unresolved component");
     *(void**)(cp+8)=tr; *(void**)(tr+0x18)=ent;
+#if FL_GAME_BUILD == 765779
+    *(void**)(pp+8)=phys; *(void**)(phys+0x28)=tr;
+#else
     *(void**)(pp+8)=phys; *(void**)(phys+0x68)=tr;
+#endif
     *(void**)ep=ent; *(void**)(ep+8)=sim; *(void**)other=child;
     *(void**)(ent+0xf0)=sim; *(void**)(sim+0xb8)=st; *(void**)(sim+0x78)=em;
     CHECK(sj_srv_dir_fol_stop(cp)==0 && fl117_calls==1,"stop calls exactly once");
@@ -69,7 +73,11 @@ static void test_stability117(void) {
     CHECK(sj_srv_dir_tr_set_twofaced(cp)==0 && fl117_calls==5,"matching facing stays a no-op");
     CHECK(!sj_srv_setpos_safe(tr,NULL,0,0,0),"small move with platform children");
     *(void**)(ent+0xb8)=NULL;
+#if FL_GAME_BUILD == 765779
+    *(void**)(tr+0x28)=phys; *(void**)(phys+0x20)=waker; waker[0x50]=1;
+#else
     *(void**)(tr+0x28)=phys; *(void**)(phys+0x60)=waker; waker[0x50]=1;
+#endif
     CHECK(sj_srv_dir_tr_set_rot(cp,45)==-1 && sj_srv_dir_tr_set_fourfaced(cp)==-1 && fl117_calls==5,"enabled waker");
     waker[0x50]=0;
     CHECK(!sj_srv_dir_tr_set_rot(cp,45) && fl117_calls==6,"disabled waker");
@@ -86,6 +94,8 @@ static void test_stability117(void) {
     fl117_ptr=ent; fl117_calls=0; em[0x268]=1;
     CHECK(sj_srv_dir_ent_set_parent_r28(ep,other)==-1,"same spawn tick and sleep enabled");
     *(uint32_t*)(sim+0x80)=1;
+    CHECK(sj_srv_dir_ent_set_parent_r28(ep,other)<0 && !fl117_calls,"stale SetParent goes to the game");
+    *(uint32_t*)(ep+0x14)=1; /* stock refresh */
     CHECK(!sj_srv_dir_ent_set_parent_r28(ep,other) && fl117_calls==1,"awake nonsleeping after spawn");
     ent[0x1c6]=1;
     CHECK(sj_srv_dir_ent_set_parent_r28(ep,other)==-1,"may sleep");

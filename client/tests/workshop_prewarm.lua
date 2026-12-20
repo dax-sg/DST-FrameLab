@@ -50,7 +50,7 @@ for _,client in ipairs({true,false}) do
                     return mode~="refuse"
                 end
             end
-            if symbol=="luaopen_framelab_dst_768513" then
+            if symbol=="luaopen_framelab_dst" then
                 mark("resolve")
                 return function(c) mark("core") return -59 end
             end

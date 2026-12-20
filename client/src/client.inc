@@ -353,8 +353,13 @@ static int64_t           g_qpc_freq = 0;
 
 static inline int sj_is_pure_client(void)
 {
+#if FL_GAME_BUILD == 765779
+  /* cNetworkManager *g_net_mgr = *(uint8_t**)(exe + 0x5faaf0); isServer = [0x309] */
+  uint8_t *net_mgr = *(uint8_t *const *)(g_opt_exe_base + 0x5faaf0UL);
+#else
   /* cNetworkManager *g_net_mgr = *(uint8_t**)(exe + 0x600b30); isServer = [0x309] */
   uint8_t *net_mgr = *(uint8_t *const *)(g_opt_exe_base + 0x600b30UL);
+#endif
   return (net_mgr != NULL && net_mgr[0x309] == 0);
 }
 
@@ -362,7 +367,11 @@ static inline int sj_client_done_loading_map(void)
 {
   /* cNetworkManager::m_doneLoadingMap = [0x500] (set by TheNet:DoneLoadingMap
      at 0x1401c8605; cleared on ctor/reset/disconnect at 0x1401c7cc8 & 0x1401c9758). */
+#if FL_GAME_BUILD == 765779
+  uint8_t *net_mgr = *(uint8_t *const *)(g_opt_exe_base + 0x5faaf0UL);
+#else
   uint8_t *net_mgr = *(uint8_t *const *)(g_opt_exe_base + 0x600b30UL);
+#endif
   return (net_mgr != NULL && net_mgr[0x500] != 0);
 }
 
@@ -1755,19 +1764,39 @@ static int sj_install_opt3_net_pacing(int *out_phys_defer)
   };
   static const uint8_t sig_rm3_dtor[16] = {
     0x40, 0x57, 0x48, 0x83, 0xec, 0x20, 0x48, 0x89,
+#if FL_GAME_BUILD == 765779
+    0x74, 0x24, 0x40, 0x48, 0x8d, 0x05, 0x6e, 0xdb
+#else
     0x74, 0x24, 0x40, 0x48, 0x8d, 0x05, 0x0e, 0xf7
+#endif
   };
   static const uint8_t sig_phys_add[16] = {
     0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b,
+#if FL_GAME_BUILD == 765779
+    0x51, 0x78, 0x48, 0x8b, 0xd9, 0x48, 0x85, 0xd2
+#else
     0x91, 0xb8, 0x00, 0x00, 0x00, 0x48, 0x8b, 0xd9
+#endif
   };
   static const uint8_t sig_phys_remove[16] = {
     0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b,
+#if FL_GAME_BUILD == 765779
+    0x41, 0x78, 0x48, 0x8b, 0xd9, 0x48, 0x85, 0xc0
+#else
     0x81, 0xb8, 0x00, 0x00, 0x00, 0x48, 0x8b, 0xd9
+#endif
   };
   static const uint8_t sig_phys_dtor[16] = {
+#if FL_GAME_BUILD == 765779
+    0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b,
+    0x91, 0x90, 0x00, 0x00, 0x00, 0x48, 0x8d, 0x05
+#elif FL_GAME_BUILD == 768513
     0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8d,
     0x05, 0xb3, 0x57, 0x42, 0x00, 0x48, 0x8b, 0xd9
+#else
+    0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8d,
+    0x05, 0xc3, 0x57, 0x42, 0x00, 0x48, 0x8b, 0xd9
+#endif
   };
   static const uint8_t sig_bt_set_com[8] = {
     0x8b, 0x81, 0xe8, 0x00, 0x00, 0x00, 0xd1, 0xe8
@@ -1780,6 +1809,30 @@ static int sj_install_opt3_net_pacing(int *out_phys_defer)
     size_t    len;
     const char *name;
   } helpers[] = {
+#if FL_GAME_BUILD == 765779
+    { 0x38d990UL, {0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x83}, 8, "rm3_check_flow" },
+    { 0x38acb0UL, {0xb8, 0xff, 0xff, 0x00, 0x00, 0x66, 0x89, 0x41}, 8, "raknet_guid_init" },
+    { 0x38c3b0UL, {0x33, 0xc0, 0xc7, 0x41, 0x04, 0x00, 0x08, 0x00}, 8, "bs_init_default" },
+    { 0x38c450UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x74}, 8, "bs_init_buf" },
+    { 0x38c510UL, {0x48, 0x83, 0xec, 0x28, 0x80, 0x79, 0x18, 0x00}, 8, "bs_dtor" },
+    { 0x38c540UL, {0x33, 0xc0, 0x89, 0x01, 0x89, 0x41, 0x08, 0xc3}, 8, "bs_reset" },
+    { 0x38c570UL, {0x44, 0x8b, 0x49, 0x08, 0x8b, 0x01, 0x4c, 0x8b}, 8, "bs_read_bit" },
+    { 0x38c630UL, {0x48, 0x89, 0x5c, 0x24, 0x10, 0x48, 0x89, 0x74}, 8, "bs_read_bits" },
+    { 0x38ccc0UL, {0x01, 0x51, 0x08, 0xc3, 0x00, 0x00, 0x00, 0x00}, 4, "bs_ignore_bits" },
+    { 0x38ccd0UL, {0x8d, 0x04, 0xd5, 0x00, 0x00, 0x00, 0x00, 0x01}, 8, "bs_ignore_bytes" },
+    { 0x38cfa0UL, {0x48, 0x83, 0xec, 0x28, 0x44, 0x8b, 0x49, 0x08}, 8, "bs_read_bs" },
+    { 0x03e100UL, {0x8b, 0x51, 0x08, 0x8b, 0x01, 0x3b, 0xd0, 0x76}, 8, "bs_unread_bits" },
+    { 0x03e5f0UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83}, 8, "bs_read_u32" },
+    { 0x09e670UL, {0x48, 0x89, 0x5c, 0x24, 0x18, 0x57, 0x48, 0x83}, 8, "bs_read_u64" },
+    { 0x3a6a80UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83}, 8, "netid_get_obj" },
+    { 0x3903f0UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x74}, 8, "conn_set_constr" },
+    { 0x38e760UL, {0x48, 0x89, 0x5c, 0x24, 0x18, 0x48, 0x89, 0x54}, 8, "rm3_ref_internal" },
+    { 0x38fa70UL, {0x48, 0x89, 0x5c, 0x24, 0x18, 0x48, 0x89, 0x74}, 8, "conn_add_constr" },
+    { 0x38f980UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x6c}, 8, "conn_add_query" },
+    { 0x38ed40UL, {0x4c, 0x8b, 0xdc, 0x56, 0x41, 0x54, 0x41, 0x55}, 8, "rm3_bcast_destr" },
+    { 0x392330UL, {0x48, 0x89, 0x5c, 0x24, 0x10, 0x48, 0x89, 0x6c}, 8, "rm3_deref" },
+    { 0x38e9d0UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x55, 0x56, 0x57}, 8, "rm3_on_serialize" }
+#elif FL_GAME_BUILD == 768513
     { 0x391750UL, {0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x83}, 8, "rm3_check_flow" },
     { 0x38ea70UL, {0xb8, 0xff, 0xff, 0x00, 0x00, 0x66, 0x89, 0x41}, 8, "raknet_guid_init" },
     { 0x390170UL, {0x33, 0xc0, 0xc7, 0x41, 0x04, 0x00, 0x08, 0x00}, 8, "bs_init_default" },
@@ -1802,6 +1855,30 @@ static int sj_install_opt3_net_pacing(int *out_phys_defer)
     { 0x392b00UL, {0x4c, 0x8b, 0xdc, 0x56, 0x41, 0x54, 0x41, 0x55}, 8, "rm3_bcast_destr" },
     { 0x3960f0UL, {0x48, 0x89, 0x5c, 0x24, 0x10, 0x48, 0x89, 0x6c}, 8, "rm3_deref" },
     { 0x392790UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x55, 0x56, 0x57}, 8, "rm3_on_serialize" }
+#else
+    { 0x391750UL, {0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x83}, 8, "rm3_check_flow" },
+    { 0x38ea60UL, {0xb8, 0xff, 0xff, 0x00, 0x00, 0x66, 0x89, 0x41}, 8, "raknet_guid_init" },
+    { 0x390160UL, {0x33, 0xc0, 0xc7, 0x41, 0x04, 0x00, 0x08, 0x00}, 8, "bs_init_default" },
+    { 0x390200UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x74}, 8, "bs_init_buf" },
+    { 0x3902c0UL, {0x48, 0x83, 0xec, 0x28, 0x80, 0x79, 0x18, 0x00}, 8, "bs_dtor" },
+    { 0x3902f0UL, {0x33, 0xc0, 0x89, 0x01, 0x89, 0x41, 0x08, 0xc3}, 8, "bs_reset" },
+    { 0x390320UL, {0x44, 0x8b, 0x49, 0x08, 0x8b, 0x01, 0x4c, 0x8b}, 8, "bs_read_bit" },
+    { 0x3903e0UL, {0x48, 0x89, 0x5c, 0x24, 0x10, 0x48, 0x89, 0x74}, 8, "bs_read_bits" },
+    { 0x390980UL, {0x01, 0x51, 0x08, 0xc3, 0x00, 0x00, 0x00, 0x00}, 4, "bs_ignore_bits" },
+    { 0x390990UL, {0x8d, 0x04, 0xd5, 0x00, 0x00, 0x00, 0x00, 0x01}, 8, "bs_ignore_bytes" },
+    { 0x390c70UL, {0x48, 0x83, 0xec, 0x28, 0x44, 0x8b, 0x49, 0x08}, 8, "bs_read_bs" },
+    { 0x3f050UL, {0x8b, 0x51, 0x08, 0x8b, 0x01, 0x3b, 0xd0, 0x76}, 8, "bs_unread_bits" },
+    { 0x42350UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83}, 8, "bs_read_u32" },
+    { 0x423f0UL, {0x48, 0x89, 0x5c, 0x24, 0x18, 0x57, 0x48, 0x83}, 8, "bs_read_u64" },
+    { 0x3aa920UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83}, 8, "netid_get_obj" },
+    { 0x3941b0UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x74}, 8, "conn_set_constr" },
+    { 0x392520UL, {0x48, 0x89, 0x5c, 0x24, 0x18, 0x48, 0x89, 0x54}, 8, "rm3_ref_internal" },
+    { 0x393830UL, {0x48, 0x89, 0x5c, 0x24, 0x18, 0x48, 0x89, 0x74}, 8, "conn_add_constr" },
+    { 0x393740UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x6c}, 8, "conn_add_query" },
+    { 0x392b00UL, {0x4c, 0x8b, 0xdc, 0x56, 0x41, 0x54, 0x41, 0x55}, 8, "rm3_bcast_destr" },
+    { 0x3960f0UL, {0x48, 0x89, 0x5c, 0x24, 0x10, 0x48, 0x89, 0x6c}, 8, "rm3_deref" },
+    { 0x392790UL, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x55, 0x56, 0x57}, 8, "rm3_on_serialize" }
+#endif
   };
 
   size_t i;
@@ -1811,16 +1888,32 @@ static int sj_install_opt3_net_pacing(int *out_phys_defer)
   *out_phys_defer = 0;
 
   /* Verify all 4 hook sites and all 22 helper RVAs BEFORE patching anything. */
+#if FL_GAME_BUILD == 765779
+  if (!sj_srv_verify_bytes(0x393ad0UL, sig_on_frame, sizeof(sig_on_frame), "RM3::OnFramePacket") ||
+      !sj_srv_verify_bytes(0x392220UL, sig_rm3_dtor, sizeof(sig_rm3_dtor), "RM3::dtor") ||
+      !sj_srv_verify_vtable_slot(0x540680UL, 0xb8 / 8, 0x39cbd0UL, "RakPeer::Receive") ||
+      !sj_srv_verify_vtable_slot(0x4f4ad0UL, 0x38 / 8, 0x240350UL, "cNetworkRM::OnClosedConn")) {
+#elif FL_GAME_BUILD == 768513
   if (!sj_srv_verify_bytes(0x397890UL, sig_on_frame, sizeof(sig_on_frame), "RM3::OnFramePacket") ||
       !sj_srv_verify_bytes(0x395fe0UL, sig_rm3_dtor, sizeof(sig_rm3_dtor), "RM3::dtor") ||
       !sj_srv_verify_vtable_slot(0x545fe0UL, 0xb8 / 8, 0x3a0a70UL, "RakPeer::Receive") ||
       !sj_srv_verify_vtable_slot(0x4fa0a0UL, 0x38 / 8, 0x244d60UL, "cNetworkRM::OnClosedConn")) {
+#else
+  if (!sj_srv_verify_bytes(0x397890UL, sig_on_frame, sizeof(sig_on_frame), "RM3::OnFramePacket") ||
+      !sj_srv_verify_bytes(0x395fe0UL, sig_rm3_dtor, sizeof(sig_rm3_dtor), "RM3::dtor") ||
+      !sj_srv_verify_vtable_slot(0x545fe0UL, 0xb8 / 8, 0x3a0a70UL, "RakPeer::Receive") ||
+      !sj_srv_verify_vtable_slot(0x4fa0d0UL, 0x38 / 8, 0x244da0UL, "cNetworkRM::OnClosedConn")) {
+#endif
     return 0;
   }
   for (i = 0; i < sizeof(helpers) / sizeof(helpers[0]); i++) {
     /* Unified engine Opt 31 already verified & detoured rm3_bcast_destr / rm3_deref
        before sj_dst_opt_win64_install runs; skip redundant raw-prologue check. */
+#if FL_GAME_BUILD == 765779
+    if ((helpers[i].rva == 0x38ed40UL || helpers[i].rva == 0x392330UL) &&
+#else
     if ((helpers[i].rva == 0x392b00UL || helpers[i].rva == 0x3960f0UL) &&
+#endif
         sj_dst_opt_win64_server_rm3_deref_hooks_active()) {
       continue;
     }
@@ -1828,6 +1921,31 @@ static int sj_install_opt3_net_pacing(int *out_phys_defer)
       return 0;
   }
 
+#if FL_GAME_BUILD == 765779
+  g_rm3_check_flow        = (rm3_check_flow_fn)(g_opt_exe_base + 0x38d990UL);
+  g_raknet_guid_init      = (raknet_guid_init_fn)(g_opt_exe_base + 0x38acb0UL);
+  g_bs_init_default       = (bs_init_default_fn)(g_opt_exe_base + 0x38c3b0UL);
+  g_bs_init_buf           = (bs_init_buf_fn)(g_opt_exe_base + 0x38c450UL);
+  g_bs_dtor               = (bs_dtor_fn)(g_opt_exe_base + 0x38c510UL);
+  g_bs_reset              = (bs_reset_fn)(g_opt_exe_base + 0x38c540UL);
+  g_bs_read_bit           = (bs_read_bit_fn)(g_opt_exe_base + 0x38c570UL);
+  g_bs_read_bits          = (bs_read_bits_fn)(g_opt_exe_base + 0x38c630UL);
+  g_bs_ignore_bits        = (bs_ignore_bits_fn)(g_opt_exe_base + 0x38ccc0UL);
+  g_bs_ignore_bytes       = (bs_ignore_bytes_fn)(g_opt_exe_base + 0x38ccd0UL);
+  g_bs_read_bs            = (bs_read_bs_fn)(g_opt_exe_base + 0x38cfa0UL);
+  g_bs_unread_bits        = (bs_unread_bits_fn)(g_opt_exe_base + 0x03e100UL);
+  g_bs_read_u32           = (bs_read_u32_fn)(g_opt_exe_base + 0x03e5f0UL);
+  g_bs_read_u64           = (bs_read_u64_fn)(g_opt_exe_base + 0x09e670UL);
+  g_netid_get_obj         = (netid_get_obj_fn)(g_opt_exe_base + 0x3a6a80UL);
+  g_conn_set_constr       = (conn_set_constr_fn)(g_opt_exe_base + 0x3903f0UL);
+  g_rm3_ref_internal      = (rm3_ref_internal_fn)(g_opt_exe_base + 0x38e760UL);
+  g_conn_add_constr       = (conn_add_constr_fn)(g_opt_exe_base + 0x38fa70UL);
+  g_conn_add_query        = (conn_add_query_fn)(g_opt_exe_base + 0x38f980UL);
+  g_rm3_bcast_destr       = (rm3_bcast_destr_fn)(g_opt_exe_base + 0x38ed40UL);
+  g_rm3_deref             = (rm3_deref_fn)(g_opt_exe_base + 0x392330UL);
+  g_rm3_on_serialize      = (rm3_on_serialize_fn)(g_opt_exe_base + 0x38e9d0UL);
+  g_destruct_min_bits_ptr = (uint32_t *)(g_opt_exe_base + 0x5f8f30UL);
+#elif FL_GAME_BUILD == 768513
   g_rm3_check_flow        = (rm3_check_flow_fn)(g_opt_exe_base + 0x391750UL);
   g_raknet_guid_init      = (raknet_guid_init_fn)(g_opt_exe_base + 0x38ea70UL);
   g_bs_init_default       = (bs_init_default_fn)(g_opt_exe_base + 0x390170UL);
@@ -1851,29 +1969,72 @@ static int sj_install_opt3_net_pacing(int *out_phys_defer)
   g_rm3_deref             = (rm3_deref_fn)(g_opt_exe_base + 0x3960f0UL);
   g_rm3_on_serialize      = (rm3_on_serialize_fn)(g_opt_exe_base + 0x392790UL);
   g_destruct_min_bits_ptr = (uint32_t *)(g_opt_exe_base + 0x5fef70UL);
+#else
+  g_rm3_check_flow        = (rm3_check_flow_fn)(g_opt_exe_base + 0x391750UL);
+  g_raknet_guid_init      = (raknet_guid_init_fn)(g_opt_exe_base + 0x38ea60UL);
+  g_bs_init_default       = (bs_init_default_fn)(g_opt_exe_base + 0x390160UL);
+  g_bs_init_buf           = (bs_init_buf_fn)(g_opt_exe_base + 0x390200UL);
+  g_bs_dtor               = (bs_dtor_fn)(g_opt_exe_base + 0x3902c0UL);
+  g_bs_reset              = (bs_reset_fn)(g_opt_exe_base + 0x3902f0UL);
+  g_bs_read_bit           = (bs_read_bit_fn)(g_opt_exe_base + 0x390320UL);
+  g_bs_read_bits          = (bs_read_bits_fn)(g_opt_exe_base + 0x3903e0UL);
+  g_bs_ignore_bits        = (bs_ignore_bits_fn)(g_opt_exe_base + 0x390980UL);
+  g_bs_ignore_bytes       = (bs_ignore_bytes_fn)(g_opt_exe_base + 0x390990UL);
+  g_bs_read_bs            = (bs_read_bs_fn)(g_opt_exe_base + 0x390c70UL);
+  g_bs_unread_bits        = (bs_unread_bits_fn)(g_opt_exe_base + 0x3f050UL);
+  g_bs_read_u32           = (bs_read_u32_fn)(g_opt_exe_base + 0x42350UL);
+  g_bs_read_u64           = (bs_read_u64_fn)(g_opt_exe_base + 0x423f0UL);
+  g_netid_get_obj         = (netid_get_obj_fn)(g_opt_exe_base + 0x3aa920UL);
+  g_conn_set_constr       = (conn_set_constr_fn)(g_opt_exe_base + 0x3941b0UL);
+  g_rm3_ref_internal      = (rm3_ref_internal_fn)(g_opt_exe_base + 0x392520UL);
+  g_conn_add_constr       = (conn_add_constr_fn)(g_opt_exe_base + 0x393830UL);
+  g_conn_add_query        = (conn_add_query_fn)(g_opt_exe_base + 0x393740UL);
+  g_rm3_bcast_destr       = (rm3_bcast_destr_fn)(g_opt_exe_base + 0x392b00UL);
+  g_rm3_deref             = (rm3_deref_fn)(g_opt_exe_base + 0x3960f0UL);
+  g_rm3_on_serialize      = (rm3_on_serialize_fn)(g_opt_exe_base + 0x392790UL);
+  g_destruct_min_bits_ptr = (uint32_t *)(g_opt_exe_base + 0x5fef70UL);
+#endif
 
+#if FL_GAME_BUILD == 765779
+  if (!sj_srv_install_detour(0x393ad0UL, sig_on_frame, sizeof(sig_on_frame), 5,
+#else
   if (!sj_srv_install_detour(0x397890UL, sig_on_frame, sizeof(sig_on_frame), 5,
+#endif
                              (uintptr_t)sj_on_frame_packet_hook, &o_frame,
                              "RM3::OnFramePacket")) {
     return 0;
   }
   g_orig_on_frame_packet = (rm3_on_frame_packet_fn)o_frame;
 
+#if FL_GAME_BUILD == 765779
+  if (!sj_srv_install_detour(0x392220UL, sig_rm3_dtor, sizeof(sig_rm3_dtor), 6,
+#else
   if (!sj_srv_install_detour(0x395fe0UL, sig_rm3_dtor, sizeof(sig_rm3_dtor), 6,
+#endif
                              (uintptr_t)sj_rm3_dtor_hook, &o_dtor,
                              "RM3::dtor")) {
     return 0;
   }
   g_orig_rm3_dtor = (rm3_dtor_fn)o_dtor;
 
+#if FL_GAME_BUILD == 765779
+  if (!sj_srv_patch_vtable_slot(0x540680UL, 0xb8 / 8, 0x39cbd0UL,
+#else
   if (!sj_srv_patch_vtable_slot(0x545fe0UL, 0xb8 / 8, 0x3a0a70UL,
+#endif
                                 (uintptr_t)sj_rakpeer_receive_hook, &o_recv,
                                 "RakPeer::Receive")) {
     return 0;
   }
   g_orig_rakpeer_receive = (rakpeer_receive_fn)o_recv;
 
+#if FL_GAME_BUILD == 765779
+  if (!sj_srv_patch_vtable_slot(0x4f4ad0UL, 0x38 / 8, 0x240350UL,
+#elif FL_GAME_BUILD == 768513
   if (!sj_srv_patch_vtable_slot(0x4fa0a0UL, 0x38 / 8, 0x244d60UL,
+#else
+  if (!sj_srv_patch_vtable_slot(0x4fa0d0UL, 0x38 / 8, 0x244da0UL,
+#endif
                                 (uintptr_t)sj_on_closed_conn_hook, &o_closed,
                                 "cNetworkRM::OnClosedConn")) {
     return 0;
@@ -1886,20 +2047,46 @@ static int sj_install_opt3_net_pacing(int *out_phys_defer)
      (0,0,0) during multi-frame PHASE_CONSTRUCT don't stack in Bullet before
      PHASE_SERIALIZE positions them. Cleanup hooks (~PhysicsComponent inlines
      RemoveRigidBody!) are installed BEFORE AddRigidBody. */
+#if FL_GAME_BUILD == 765779
+  if (sj_srv_verify_bytes(0x0a4e90UL, sig_phys_add, sizeof(sig_phys_add), "Physics::AddRigidBody") &&
+      sj_srv_verify_bytes(0x0a4f00UL, sig_phys_remove, sizeof(sig_phys_remove), "Physics::RemoveRigidBody") &&
+      sj_srv_verify_bytes(0x0a53a0UL, sig_phys_dtor, sizeof(sig_phys_dtor), "Physics::~PhysicsComponent") &&
+      sj_srv_verify_bytes(0x3dcb40UL, sig_bt_set_com, sizeof(sig_bt_set_com), "btRigidBody::setComXform")) {
+    g_bt_set_com_xform = (bt_set_com_xform_fn)(g_opt_exe_base + 0x3dcb40UL);
+    if (sj_srv_install_detour(0x0a4f00UL, sig_phys_remove, sizeof(sig_phys_remove), 6,
+#elif FL_GAME_BUILD == 768513
   if (sj_srv_verify_bytes(0x0a7ee0UL, sig_phys_add, sizeof(sig_phys_add), "Physics::AddRigidBody") &&
       sj_srv_verify_bytes(0x0a7f60UL, sig_phys_remove, sizeof(sig_phys_remove), "Physics::RemoveRigidBody") &&
       sj_srv_verify_bytes(0x0ab4d0UL, sig_phys_dtor, sizeof(sig_phys_dtor), "Physics::~PhysicsComponent") &&
       sj_srv_verify_bytes(0x3e0830UL, sig_bt_set_com, sizeof(sig_bt_set_com), "btRigidBody::setComXform")) {
     g_bt_set_com_xform = (bt_set_com_xform_fn)(g_opt_exe_base + 0x3e0830UL);
     if (sj_srv_install_detour(0x0a7f60UL, sig_phys_remove, sizeof(sig_phys_remove), 6,
+#else
+  if (sj_srv_verify_bytes(0xa7ed0UL, sig_phys_add, sizeof(sig_phys_add), "Physics::AddRigidBody") &&
+      sj_srv_verify_bytes(0xa7f50UL, sig_phys_remove, sizeof(sig_phys_remove), "Physics::RemoveRigidBody") &&
+      sj_srv_verify_bytes(0x0ab4d0UL, sig_phys_dtor, sizeof(sig_phys_dtor), "Physics::~PhysicsComponent") &&
+      sj_srv_verify_bytes(0x3e07e0UL, sig_bt_set_com, sizeof(sig_bt_set_com), "btRigidBody::setComXform")) {
+    g_bt_set_com_xform = (bt_set_com_xform_fn)(g_opt_exe_base + 0x3e07e0UL);
+    if (sj_srv_install_detour(0xa7f50UL, sig_phys_remove, sizeof(sig_phys_remove), 6,
+#endif
                               (uintptr_t)sj_phys_remove_rigid_body_hook, &o_phys_rem,
                               "Physics::RemoveRigidBody")) {
       g_orig_phys_remove_body = (phys_rigid_body_fn)o_phys_rem;
+#if FL_GAME_BUILD == 765779
+      if (sj_srv_install_detour(0x0a53a0UL, sig_phys_dtor, sizeof(sig_phys_dtor), 6,
+#else
       if (sj_srv_install_detour(0x0ab4d0UL, sig_phys_dtor, sizeof(sig_phys_dtor), 6,
+#endif
                                 (uintptr_t)sj_phys_dtor_hook, &o_phys_dtor,
                                 "Physics::~PhysicsComponent")) {
         g_orig_phys_dtor = (phys_dtor_fn)o_phys_dtor;
+#if FL_GAME_BUILD == 765779
+        if (sj_srv_install_detour(0x0a4e90UL, sig_phys_add, sizeof(sig_phys_add), 6,
+#elif FL_GAME_BUILD == 768513
         if (sj_srv_install_detour(0x0a7ee0UL, sig_phys_add, sizeof(sig_phys_add), 6,
+#else
+        if (sj_srv_install_detour(0xa7ed0UL, sig_phys_add, sizeof(sig_phys_add), 6,
+#endif
                                   (uintptr_t)sj_phys_add_rigid_body_hook, &o_phys_add,
                                   "Physics::AddRigidBody")) {
           g_orig_phys_add_body = (phys_rigid_body_fn)o_phys_add;
@@ -2173,41 +2360,89 @@ static int sj_install_opt7_bloom_cull(void)
   };
   uintptr_t o_rt = 0, o_anim = 0, o_vfx = 0, o_img = 0;
 
+#if FL_GAME_BUILD == 765779
+  if (!sj_srv_verify_bytes(0x379fb0UL, sig_set_rt, sizeof(sig_set_rt), "SetRenderTarget") ||
+      !sj_srv_verify_bytes(0x01e6e0UL, sig_get_mat, sizeof(sig_get_mat), "GetMatrix") ||
+      !sj_srv_verify_bytes(0x0f2f80UL, sig_bloom_sym, sizeof(sig_bloom_sym), "DoesAnimHaveAnyBloomingSymbol") ||
+      !sj_srv_verify_vtable_slot(0x4d1350UL, 0, 0x0f4080UL, "cRenderAnimData::Render") ||
+      !sj_srv_verify_vtable_slot(0x4ccfe0UL, 0, 0x0b4910UL, "cVFXEffect::Render") ||
+      !sj_srv_verify_vtable_slot(0x4cff90UL, 0, 0x0e4700UL, "cImageDrawable::Render")) {
+#elif FL_GAME_BUILD == 768513
   if (!sj_srv_verify_bytes(0x37dc10UL, sig_set_rt, sizeof(sig_set_rt), "SetRenderTarget") ||
       !sj_srv_verify_bytes(0x01e760UL, sig_get_mat, sizeof(sig_get_mat), "GetMatrix") ||
       !sj_srv_verify_bytes(0x0dc860UL, sig_bloom_sym, sizeof(sig_bloom_sym), "DoesAnimHaveAnyBloomingSymbol") ||
       !sj_srv_verify_vtable_slot(0x4d5110UL, 0, 0x0ddb90UL, "cRenderAnimData::Render") ||
       !sj_srv_verify_vtable_slot(0x4d22c0UL, 0, 0x0b7e90UL, "cVFXEffect::Render") ||
       !sj_srv_verify_vtable_slot(0x4d5530UL, 0, 0x0f0650UL, "cImageDrawable::Render")) {
+#else
+  if (!sj_srv_verify_bytes(0x37dc00UL, sig_set_rt, sizeof(sig_set_rt), "SetRenderTarget") ||
+      !sj_srv_verify_bytes(0x1e750UL, sig_get_mat, sizeof(sig_get_mat), "GetMatrix") ||
+      !sj_srv_verify_bytes(0xdc870UL, sig_bloom_sym, sizeof(sig_bloom_sym), "DoesAnimHaveAnyBloomingSymbol") ||
+      !sj_srv_verify_vtable_slot(0x4d5120UL, 0, 0xddba0UL, "cRenderAnimData::Render") ||
+      !sj_srv_verify_vtable_slot(0x4d22d0UL, 0, 0x0b7e90UL, "cVFXEffect::Render") ||
+      !sj_srv_verify_vtable_slot(0x4d5540UL, 0, 0x0f0650UL, "cImageDrawable::Render")) {
+#endif
     return 0;
   }
 
   sj_bloom_reset(&g_bloom);
+#if FL_GAME_BUILD == 765779
+  g_get_matrix      = (get_matrix_fn)(g_opt_exe_base + 0x01e6e0UL);
+  g_does_anim_bloom = (does_anim_bloom_fn)(g_opt_exe_base + 0x0f2f80UL);
+#elif FL_GAME_BUILD == 768513
   g_get_matrix      = (get_matrix_fn)(g_opt_exe_base + 0x01e760UL);
   g_does_anim_bloom = (does_anim_bloom_fn)(g_opt_exe_base + 0x0dc860UL);
+#else
+  g_get_matrix      = (get_matrix_fn)(g_opt_exe_base + 0x1e750UL);
+  g_does_anim_bloom = (does_anim_bloom_fn)(g_opt_exe_base + 0xdc870UL);
+#endif
 
+#if FL_GAME_BUILD == 765779
+  if (!sj_srv_install_detour(0x379fb0UL, sig_set_rt, sizeof(sig_set_rt), 5,
+#elif FL_GAME_BUILD == 768513
   if (!sj_srv_install_detour(0x37dc10UL, sig_set_rt, sizeof(sig_set_rt), 5,
+#else
+  if (!sj_srv_install_detour(0x37dc00UL, sig_set_rt, sizeof(sig_set_rt), 5,
+#endif
                              (uintptr_t)sj_set_render_target_hook, &o_rt,
                              "SetRenderTarget")) {
     return 0;
   }
   g_orig_set_render_target = (set_render_target_fn)o_rt;
 
+#if FL_GAME_BUILD == 765779
+  if (!sj_srv_patch_vtable_slot(0x4ccfe0UL, 0, 0x0b4910UL,
+#elif FL_GAME_BUILD == 768513
   if (!sj_srv_patch_vtable_slot(0x4d22c0UL, 0, 0x0b7e90UL,
+#else
+  if (!sj_srv_patch_vtable_slot(0x4d22d0UL, 0, 0x0b7e90UL,
+#endif
                                 (uintptr_t)sj_vfx_render_bloom_hook, &o_vfx,
                                 "cVFXEffect::Render")) {
     return 0;
   }
   g_orig_vfx_render = (drawable_render_fn)o_vfx;
 
+#if FL_GAME_BUILD == 765779
+  if (!sj_srv_patch_vtable_slot(0x4cff90UL, 0, 0x0e4700UL,
+#elif FL_GAME_BUILD == 768513
   if (!sj_srv_patch_vtable_slot(0x4d5530UL, 0, 0x0f0650UL,
+#else
+  if (!sj_srv_patch_vtable_slot(0x4d5540UL, 0, 0x0f0650UL,
+#endif
                                 (uintptr_t)sj_image_render_bloom_hook, &o_img,
                                 "cImageDrawable::Render")) {
     return 0;
   }
   g_orig_image_render = (drawable_render_fn)o_img;
 
+#if FL_GAME_BUILD == 765779
+  if (!sj_srv_patch_vtable_slot(0x4d1350UL, 0, 0x0f4080UL,
+#elif FL_GAME_BUILD == 768513
   if (!sj_srv_patch_vtable_slot(0x4d5110UL, 0, 0x0ddb90UL,
+#else
+  if (!sj_srv_patch_vtable_slot(0x4d5120UL, 0, 0xddba0UL,
+#endif
                                 (uintptr_t)sj_anim_render_bloom_hook, &o_anim,
                                 "cRenderAnimData::Render")) {
     return 0;
@@ -2596,12 +2831,33 @@ static int sj_install_opt8_uniform_cache(int *out_bones_trim)
 
   *out_bones_trim = 0;
 
+#if FL_GAME_BUILD == 765779
+  if (!sj_srv_verify_bytes(0x387610UL, sig_apply_uniforms, sizeof(sig_apply_uniforms), "cShader::ApplyUniforms") ||
+      !sj_srv_verify_bytes(0x386f90UL, sig_apply_list, sizeof(sig_apply_list), "cShader::ApplyUniformList") ||
+      !sj_srv_verify_vtable_slot(0x53f988UL, 0, 0x387610UL, "cShader::ApplyUniforms_vt1")) {
+#elif FL_GAME_BUILD == 768513
   if (!sj_srv_verify_bytes(0x38b100UL, sig_apply_uniforms, sizeof(sig_apply_uniforms), "cShader::ApplyUniforms") ||
       !sj_srv_verify_bytes(0x38aa80UL, sig_apply_list, sizeof(sig_apply_list), "cShader::ApplyUniformList") ||
       !sj_srv_verify_vtable_slot(0x5452e8UL, 0, 0x38b100UL, "cShader::ApplyUniforms_vt1")) {
+#else
+  if (!sj_srv_verify_bytes(0x38b0f0UL, sig_apply_uniforms, sizeof(sig_apply_uniforms), "cShader::ApplyUniforms") ||
+      !sj_srv_verify_bytes(0x38aa70UL, sig_apply_list, sizeof(sig_apply_list), "cShader::ApplyUniformList") ||
+      !sj_srv_verify_vtable_slot(0x5452e8UL, 0, 0x38b0f0UL, "cShader::ApplyUniforms_vt1")) {
+#endif
     return 0;
   }
 
+#if FL_GAME_BUILD == 765779
+  g_iat_glUniform1f        = (gl_uniform1f_fn *)(g_opt_exe_base + 0x4bb590UL);
+  g_iat_glUniform2fv       = (gl_uniform_fv_fn *)(g_opt_exe_base + 0x4bb598UL);
+  g_iat_glUniform3fv       = (gl_uniform_fv_fn *)(g_opt_exe_base + 0x4bb5a0UL);
+  g_iat_glUniform4fv       = (gl_uniform_fv_fn *)(g_opt_exe_base + 0x4bb5a8UL);
+  g_iat_glUniformMatrix2fv = (gl_uniform_mat_fv_fn *)(g_opt_exe_base + 0x4bb5b0UL);
+  g_iat_glUniformMatrix3fv = (gl_uniform_mat_fv_fn *)(g_opt_exe_base + 0x4bb5b8UL);
+  g_iat_glUniformMatrix4fv = (gl_uniform_mat_fv_fn *)(g_opt_exe_base + 0x4bb5c0UL);
+  g_iat_glUniform1fv       = (gl_uniform_fv_fn *)(g_opt_exe_base + 0x4bb5c8UL);
+  g_iat_glUseProgram       = (gl_use_program_fn *)(g_opt_exe_base + 0x4bb628UL);
+#else
   g_iat_glUniform1f        = (gl_uniform1f_fn *)(g_opt_exe_base + 0x4c0588UL);
   g_iat_glUniform2fv       = (gl_uniform_fv_fn *)(g_opt_exe_base + 0x4c0590UL);
   g_iat_glUniform3fv       = (gl_uniform_fv_fn *)(g_opt_exe_base + 0x4c0598UL);
@@ -2611,6 +2867,7 @@ static int sj_install_opt8_uniform_cache(int *out_bones_trim)
   g_iat_glUniformMatrix4fv = (gl_uniform_mat_fv_fn *)(g_opt_exe_base + 0x4c05b8UL);
   g_iat_glUniform1fv       = (gl_uniform_fv_fn *)(g_opt_exe_base + 0x4c05c0UL);
   g_iat_glUseProgram       = (gl_use_program_fn *)(g_opt_exe_base + 0x4c0620UL);
+#endif
 
   if (!*g_iat_glUniform1f || !*g_iat_glUniform2fv || !*g_iat_glUniform3fv ||
       !*g_iat_glUniform4fv || !*g_iat_glUniformMatrix2fv || !*g_iat_glUniformMatrix3fv ||
@@ -2622,9 +2879,21 @@ static int sj_install_opt8_uniform_cache(int *out_bones_trim)
 
   memset(&g_uc_val_cache, 0, sizeof(g_uc_val_cache));
   memset(&g_uc_slot_cache, 0, sizeof(g_uc_slot_cache));
+#if FL_GAME_BUILD == 765779
+  g_orig_apply_uniform_list = (apply_uniform_list_fn)(g_opt_exe_base + 0x386f90UL);
+#elif FL_GAME_BUILD == 768513
   g_orig_apply_uniform_list = (apply_uniform_list_fn)(g_opt_exe_base + 0x38aa80UL);
+#else
+  g_orig_apply_uniform_list = (apply_uniform_list_fn)(g_opt_exe_base + 0x38aa70UL);
+#endif
 
+#if FL_GAME_BUILD == 765779
+  if (!sj_srv_patch_vtable_slot(0x53f988UL, 0, 0x387610UL,
+#elif FL_GAME_BUILD == 768513
   if (!sj_srv_patch_vtable_slot(0x5452e8UL, 0, 0x38b100UL,
+#else
+  if (!sj_srv_patch_vtable_slot(0x5452e8UL, 0, 0x38b0f0UL,
+#endif
                                 (uintptr_t)sj_apply_uniforms_hook, &o_apply,
                                 "cShader::ApplyUniforms_vt1")) {
     return 0;
@@ -2632,17 +2901,35 @@ static int sj_install_opt8_uniform_cache(int *out_bones_trim)
   g_orig_apply_uniforms = (apply_uniforms_fn)o_apply;
 
   /* Both shader tables share the uniform cache. Require the complete pair. */
+#if FL_GAME_BUILD == 765779
+  if (!sj_srv_patch_vtable_slot(0x53f9f0UL, 0, 0x387610UL,
+#elif FL_GAME_BUILD == 768513
   if (!sj_srv_patch_vtable_slot(0x545350UL, 0, 0x38b100UL,
+#else
+  if (!sj_srv_patch_vtable_slot(0x545350UL, 0, 0x38b0f0UL,
+#endif
                                 (uintptr_t)sj_apply_uniforms_hook, &o_apply2,
                                 "cShader::ApplyUniforms_vt2"))
     return 0;
 
   /* Opt 8B: DrawAnimFrame prologue detour to trim fastanim_bones vec4 upload. */
   if (!r3_selected && !(fl_compat&FL_COMPAT_TWEEN) &&
+#if FL_GAME_BUILD == 765779
+      sj_srv_verify_bytes(0x0f30e0UL, sig_draw_anim, sizeof(sig_draw_anim), "DrawAnimFrame")) {
+#elif FL_GAME_BUILD == 768513
       sj_srv_verify_bytes(0x0dcbf0UL, sig_draw_anim, sizeof(sig_draw_anim), "DrawAnimFrame")) {
+#else
+      sj_srv_verify_bytes(0xdcc00UL, sig_draw_anim, sizeof(sig_draw_anim), "DrawAnimFrame")) {
+#endif
     g_fastanim_tls_idx = TlsAlloc();
     if (g_fastanim_tls_idx != TLS_OUT_OF_INDEXES) {
+#if FL_GAME_BUILD == 765779
+      if (sj_srv_install_detour(0x0f30e0UL, sig_draw_anim, sizeof(sig_draw_anim), 5,
+#elif FL_GAME_BUILD == 768513
       if (sj_srv_install_detour(0x0dcbf0UL, sig_draw_anim, sizeof(sig_draw_anim), 5,
+#else
+      if (sj_srv_install_detour(0xdcc00UL, sig_draw_anim, sizeof(sig_draw_anim), 5,
+#endif
                                 (uintptr_t)sj_draw_anim_frame_hook, &o_draw,
                                 "DrawAnimFrame")) {
         g_orig_draw_anim_frame = (draw_anim_frame_fn)o_draw;

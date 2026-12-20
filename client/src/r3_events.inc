@@ -16,6 +16,19 @@ static int r3_no_writes(void){
     return r3_int(0x8009)==0x8006&&r3_int(0x883d)==0x8006&&
            r3_int(0x80c8)==0x0303&&r3_int(0x80ca)==0x0303;
 }
+/* Only allow passes with no possible framebuffer writes. Never use an
+ * alpha threshold. A zero colour mask alone is insufficient for stencil. */
+static int r3_masked_pass(void){
+    if(r3g.IsEnabled(0x0b90) && r3_int(0x0d57)>0 &&
+       r3_int(0x0b92)==0x0200 && r3_int(0x8800)==0x0200 &&
+       (r3_int(0x0b94)==0x1e00||!r3_int(0x0b98)) &&
+       (r3_int(0x8801)==0x1e00||!r3_int(0x8ca5))) return 1;
+    int colour[4]={1,1,1,1};
+    r3g.GetIntegerv(0x0c23,colour);
+    if(colour[0]||colour[1]||colour[2]||colour[3])return 0;
+    if(r3g.IsEnabled(0x0b71)&&r3_int(0x0b72))return 0;
+    return !r3g.IsEnabled(0x0b90)||(!r3_int(0x0b98)&&!r3_int(0x8ca5));
+}
 static int r3_take(R3Renderer *r,unsigned mode,int first,int count,unsigned type,const void *indices){
     R3Program *s=r3_program(r);
     if(!s){R3_INC(R3_UNSUPPORTED);return 0;}
@@ -25,6 +38,14 @@ static int r3_take(R3Renderer *r,unsigned mode,int first,int count,unsigned type
     if(!r->attrib_valid||!r->attrib_enabled||!r->vertex||(type&&!r->element)||
        count<3||first<0||(mode!=4&&mode!=5)){
         R3_INC(R3_FORMAT);return 0;
+    }
+    if(r3_mask_opt){
+        if(!r->guard_valid){
+            r->masked=r3_masked_pass();
+            r->transparent_ok=r3_no_writes();
+            r->guard_valid=1;
+        }
+        if(r->masked){R3_INC(R3_MASKED);return 1;}
     }
     if(r3_zero_colour(s)){
         R3_INC(R3_ALPHACHECK);
@@ -47,6 +68,7 @@ static void r3_cleanup(R3Renderer *r,int owns){
         if(r->vao)r3g.DeleteVertexArrays(1,&r->vao);
         if(r->vbo)r3g.DeleteBuffers(1,&r->vbo);
     }
+    __atomic_store_n(&r3_api_level,0,__ATOMIC_RELEASE);
     int failure=r->failed;
     r3_release_sources(r);
     memset(r,0,sizeof(*r));r->failed=failure;
@@ -60,23 +82,31 @@ static void r3_snapshot_attribute(R3Renderer *r){
     r3g.GetVertexAttribiv(0,0x8624,&stride);
     r3g.GetVertexAttribiv(0,0x8625,&type);
     r3g.GetVertexAttribiv(0,0x889f,&vb);
-    r3g.GetVertexAttribiv(0,0x88fe,&d);
+    if(r->has_divisor)r3g.GetVertexAttribiv(0,0x88fe,&d);
     r3g.GetVertexAttribPointerv(0,0x8645,&off);
     r->vertex=(unsigned)vb;r->offset=(uintptr_t)off;
     r->attrib_valid=n==4&&(stride==16||!stride)&&type==0x1406&&!d&&!(r->offset&3);
 }
 static int r3_begin(R3Renderer *r,void *ctx,int epoch){
     const char *v=r3g.GetString(0x1f02),*renderer=r3g.GetString(0x1f01);
-    if(!ctx||!v||!renderer||!strstr(v,"OpenGL ES 3.")||!strstr(renderer,"ANGLE")||
-       (!strstr(renderer,"Vulkan")&&!strstr(renderer,"Direct3D11")&&!strstr(renderer,"D3D11")))return 0;
+    if(!ctx||!v||!renderer||!strstr(renderer,"ANGLE"))return 0;
+    r->es2=strstr(v,"OpenGL ES 2.")!=NULL;
+    const int stock=r->es2 && strstr(v,"ANGLE 1.0.0.2249")!=NULL;
+    if(!stock && !strstr(renderer,"Vulkan") && !strstr(renderer,"Direct3D11") &&
+       !strstr(renderer,"D3D11"))return 0;
+    if(!r->es2 && (!strstr(v,"OpenGL ES 3.") || !r3g.MapBufferRange || !r3g.UnmapBuffer ||
+        !r3g.GenVertexArrays || !r3g.BindVertexArray || !r3g.DeleteVertexArrays))return 0;
+    const char *extensions=r->es2?r3g.GetString(0x1f03):NULL;
+    r->has_divisor=!r->es2||(extensions&&strstr(extensions,"GL_ANGLE_instanced_arrays"));
     unsigned prior=r3g.GetError();if(prior){if(!r3_pending_error)r3_pending_error=prior;return 0;}
     r->context=ctx;r->epoch=(unsigned)epoch;
     r->max_units=r3_int(0x8872);
     if(r->max_units>R3_UNITS)r->max_units=R3_UNITS;
-    if(r->max_units<8||r3_int(0x8dfd)<64||r3_int(0x8dfb)<256)return 0;
+    if(r->max_units<8||r3_int(0x8dfd)<(r->es2?24:64)||r3_int(0x8dfb)<(r->es2?128:256))return 0;
     /* Only temporarily borrow high units, never the five stock samplers. */
     r->slots=r->max_units-5;
     if(r->slots>R3_PAGES)r->slots=R3_PAGES;
+    if(r->es2&&r->slots>5)r->slots=5;
     for(int i=0;i<r->slots;i++)r->units[i]=5+i;
     R3_SET(R3_MAXSLOTS,r->slots);
     r->cur=r3_int(0x84e0)-R3_UNIT;
@@ -87,19 +117,24 @@ static int r3_begin(R3Renderer *r,void *ctx,int epoch){
     }
     r3g.ActiveTexture(R3_UNIT+(unsigned)r->cur);
     r3_snapshot_attribute(r);
-    int vao=r3_int(0x85b5);
-    r3g.GenVertexArrays(1,&r->vao);r3g.GenBuffers(1,&r->vbo);
-    if(!r->vao||!r->vbo)return 0;
-    r3g.BindVertexArray(r->vao);
-    r3g.EnableVertexAttribArray(0);r3g.EnableVertexAttribArray(1);
-    r3g.BindVertexArray((unsigned)vao);
+    r3g.GenBuffers(1,&r->vbo);
+    if(!r->vbo)return 0;
+    if(!r->es2){
+        int vao=r3_int(0x85b5);
+        r3g.GenVertexArrays(1,&r->vao);
+        if(!r->vao)return 0;
+        r3g.BindVertexArray(r->vao);
+        r3g.EnableVertexAttribArray(0);r3g.EnableVertexAttribArray(1);
+        r3g.BindVertexArray((unsigned)vao);
+    }
     LARGE_INTEGER f;
     if(r3g.GetError()||!QueryPerformanceFrequency(&f)||f.QuadPart<=0)return 0;
     r->last_present=r->sample_count=r->sample_at=0;
     r->frequency=(uint64_t)f.QuadPart;
+    __atomic_store_n(&r3_api_level,r->es2?2:3,__ATOMIC_RELEASE);
     r->enabled=1;r3_status(2);
-    fl_log("R3 ready slots=%d tween=%d backend=%s",r->slots,!!(fl_compat&FL_COMPAT_TWEEN),
-        strstr(renderer,"Vulkan")?"Vulkan":"D3D11");
+    fl_log("R3 ready slots=%d tween=%d backend=%s ES=%d mask=%d",r->slots,!!(fl_compat&FL_COMPAT_TWEEN),
+        stock?"DST-ANGLE":strstr(renderer,"Vulkan")?"Vulkan":"D3D11",r->es2?2:3,r3_mask_opt);
     return 1;
 }
 static int r3_compare_time(const void *a,const void *b){
@@ -122,13 +157,36 @@ static void r3_measure(R3Renderer *r){
     }
     r->last_present=end;R3_INC(R3_FRAMENO);
 }
+/* Once a swap establishes the owner, observe static uploads during loading.
+ * ES2 has no readable buffer map. Never read a pointer after BufferData.
+ * A manual pause may keep copies, but an epoch or context change discards them. */
+static R3Renderer *r3_buffer_owner(void){
+    R3Renderer *r=r3_owner();
+    if(!r||r->failed)return NULL;
+    if(r->enabled)return r;
+    return r->es2 && r->capture_context && r3_current()==r->capture_context &&
+        r->epoch==(unsigned)__atomic_load_n(&r3_reset,__ATOMIC_ACQUIRE)?r:NULL;
+}
+static void r3_pause(R3Renderer *r){
+    R3Stream *keep=(R3Stream*)malloc(sizeof(r->sources));
+    if(!keep){r3_cleanup(r,1);return;}
+    unsigned used=r->used,epoch=r->epoch;
+    uint64_t access=r->access;
+    void *ctx=r->context;
+    memcpy(keep,r->sources,sizeof(r->sources));
+    memset(r->sources,0,sizeof(r->sources));
+    r3_cleanup(r,1);
+    memcpy(r->sources,keep,sizeof(r->sources));free(keep);
+    r->capture_context=ctx;r->epoch=epoch;r->es2=1;
+    r->used=used;r->access=access;R3_SET(R3_MEM,used);
+}
 static void r3_present(void){
     if(!r3_installed){mx_on_present();return;}
     void *ctx=r3_current();
     if(!ctx)return;
     int wanted=__atomic_load_n(&r3_wanted,__ATOMIC_ACQUIRE);
     int reset=__atomic_load_n(&r3_reset,__ATOMIC_ACQUIRE);
-    if(!__atomic_load_n(&r3_thread,__ATOMIC_ACQUIRE)&&wanted){
+    if(!__atomic_load_n(&r3_thread,__ATOMIC_ACQUIRE)){
         DWORD empty=0;
         if(__atomic_compare_exchange_n(&r3_thread,&empty,GetCurrentThreadId(),0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE)){
             r3_render=(R3Renderer*)calloc(1,sizeof(R3Renderer));
@@ -139,8 +197,18 @@ static void r3_present(void){
     if(!r)return;
     if(r->context&&ctx!=r->context){r3_cleanup(r,0);r3_stop(r,-6);return;}
     if(r->enabled)r3_flush(r,R3_BARRIERS);
-    if(r->context&&(r->failed||!wanted||r->epoch!=(unsigned)reset))r3_cleanup(r,1);
+    if((r->context||r->capture_context) && (r->failed || r->epoch!=(unsigned)reset ||
+           (r->capture_context && r->capture_context!=ctx)))r3_cleanup(r,r->context==ctx);
     if(r->failed)return;
+    if(!wanted && r->context){
+        if(r->es2)r3_pause(r);else r3_cleanup(r,1);
+    }
+    if(!r->capture_context){
+        const char *v=r3g.GetString(0x1f02);
+        r->capture_context=ctx;r->epoch=(unsigned)reset;
+        r->es2=v&&strstr(v,"OpenGL ES 2.")&&strstr(v,"ANGLE");
+    }
+    r->clock_ms=GetTickCount64();r3_reap(r);
     if(!wanted){
         if(__atomic_load_n(&r3_sampling,__ATOMIC_ACQUIRE)){
             if(!r->frequency){
@@ -155,5 +223,5 @@ static void r3_present(void){
     if(!r->enabled&&!r3_begin(r,ctx,reset)){
         r3_stop(r,-5);r3_cleanup(r,1);return;
     }
-    r->clock_ms=GetTickCount64();r3_reap(r);r3_measure(r);
+    r3_measure(r);
 }

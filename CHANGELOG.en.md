@@ -4,6 +4,36 @@
 
 **Author · 大雄(山哥)**
 
+## 2026-12-20 · Client 1.12.0 / Server 1.10.0
+
+Windows x64 · DST 768736 · DontStarveLuaJIT2 3.7.0
+
+[Client settings](client/README.en.md) · [Server settings](server/README.en.md) · [Downloads and verification](docs/release-1120-1100/README.md)
+
+### FrameLab Client 1.12.0 (11200) · Upgrading from Workshop 1.10.0
+
+- Open FrameLab at the bottom right of the main or pause menu, or run `c_framelab_panel()` locally. Six pages cover runtime, feature fallbacks, compatibility, rendering and interpolation, RAM loading, saves and transfers. Chinese locales use Chinese and other locales use English. Closing the panel stops detailed sampling.
+- Compare metadata, scripts and the actual DLL build. Look for stale copies, missing host responses, pending restarts and loader conflicts. Run `c_framelab_health()` for local diagnostics. Unsupported features can fall back individually after game updates.
+- R3 adds a checked ANGLE GLES2 path and geometry reuse. The optional blending and stencil experiment handles only verified states. Rendering reconnects across world changes and leaves interpolation to the tween plugin.
+- R3 and Workshop DST Animation Tween 0.1.14 were active together on the surface, in caves and after returning. When WildRender takes over, R3 yields and shows -2. Disable WildRender's native plugin and restart fully to restore R3.
+- Fast transfers check map source, settings, assets and topology. Only completed world setup and entry notifications count as success. Fallback reasons are visible. Improved large map validation, stale entity and light handling. RAM loading and stock physics precision remain intact.
+
+All 12 existing options are retained. The new status button defaults on and the R3 blending and stencil experiment defaults off. Fresh installs enable fast joining and prefetch, with R3 and fast transfers off. Fully quit and relaunch after the update. No need to resubscribe.
+
+### FrameLab Server 1.10.0 (11000) · Upgrading from Workshop 1.8.0
+
+- Run `c_framelab_health()` or `c_framelab_shard()` separately on Master and Caves. Five groups cover runtime, feature fallbacks, compatibility, RAM loading, saves and transfers. Each shard reports its own data in Chinese or English. Joining players need no client component.
+- Compare the game, host, metadata, scripts and the loaded DLL. Check for stale copies, missing host responses, pending restarts and loader conflicts. Look for 1.10.0 and build 11000. Native optimizations run only where checks pass after game updates.
+- Improved validation of large surface maps, caves and prefab groups. On a LuaJIT constant limit, recovery retries supported data in RAM. Check `c_framelab_save()` for the latest read. World initialization still follows successful decoding. The save format is unchanged.
+- Strengthened entity generation, GUID, component ownership, stale light and rotation checks. Collider updates validate dimensions and callbacks. Stock physics steps, substeps, contacts and AI decision order are preserved.
+- Separate the old decompression entry, fast loading, prefetch hits and failures. Check physics, queries, entities, save reading and AI individually. No large disk cache is created.
+
+All four existing settings are retained. Fast loading and automatic large save recovery default on. CPU split and loading profiles default off. Back up the world, let downloads finish and restart both shards. The six-page graphical panel and fast cave transfers belong to FrameLab Client.
+
+### Validation scope
+
+Two offline runs covered WildRender and R3 separately, both with Workshop DST Animation Tween 0.1.14. Four transfers between the surface and ordinary caves finished with no fallback and no skipped physics substeps. Large saves were checked separately offline. Public multiplayer, every third-party mod combination and long sessions were outside these tests.
+
 ## 2026-12-18 · Client 1.10.0 / Server 1.8.0
 
 Windows x64 · DST 768513 · DontStarveLuaJIT2 3.7.0 standard

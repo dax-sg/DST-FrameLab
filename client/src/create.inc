@@ -8,6 +8,9 @@ static int fl_create_entity(lua_State *L,void *sim_proxy) {
     typedef void (*Free)(void*);
     typedef void *(*Create)(void*,uint8_t);
     typedef void *(*Construct)(void*,void*);
+    /* Defer before allocating Lua userdata, reserving a GUID or making
+       any call through the game's allocator. The stock method runs once. */
+    if (fl_compat&FL_COMPAT_WILD) return 0;
     if (!sim_proxy || fl_create_mismatch || G(L)!=g_srv_lua_cache_g ||
         g_srv_ent_mt_ref<=0 || !lua_checkstack(L,9)) return 0;
     const int saved=lua_gettop(L);

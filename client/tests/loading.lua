@@ -15,7 +15,7 @@ local function metadata(client)
     end
     local info = {}
     setfenv(assert(loadfile(base(client).."modinfo.lua")), info)()
-    check(info.version == (client and "1.10.0" or "1.8.0"), "mod version")
+    check(info.version == (client and "1.12.0" or "1.10.0"), "mod version")
     for _, opt in ipairs(info.configuration_options) do
         if opt.name:match("^Fast") then
             check(expected[opt.name] ~= nil and opt.default == expected[opt.name], opt.name)
@@ -52,9 +52,10 @@ local function run(client, config, expected, mode)
     local function q(key)
         if key == 0 or key == 36 or key == 48 or key == 942 or (key == 16 and client) then return 1 end
         if mode=="r3" then
-            if key==932 then return 11000 end
-            if key==930 or key==934 or key==953 or key==933 then return 1 end
+            if key==932 then return 11200 end
+            if key==930 or key==934 or key==953 or key==933 or key==950 then return 1 end -- installed, waiting on frame
             if key==951 or key==952 or key==949 then
+                state.last_control=key
                 state.enabled=key==951
                 state.controls=(state.controls or 0)+1
                 return 1
@@ -70,7 +71,7 @@ local function run(client, config, expected, mode)
     local paths = {}
     local function loadlib(path, name)
         paths[#paths+1] = path
-        if name == "luaopen_framelab_dst_768513" then
+        if name == "luaopen_framelab_dst" then
             return function(role)
                 check(role == client, "role")
                 order[#order+1]="core"
@@ -317,6 +318,7 @@ do
         s.hooks.BeforeLeave(w)
         s.hooks.BeforeLeave(w)
         check(not s.enabled and s.controls==start+1 and p.watches==0 and w.tasks==0,"R3 suspended once")
+        check(s.last_control==952,"in-place migration preserves ES2 sources")
         s.hooks.Fallback("save_failed")
         s.hooks.Fallback("schedule_failed")
         check(s.controls==start+2 and s.enabled==enable,"preserve R3 pause state on rollback")

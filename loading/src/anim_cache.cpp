@@ -1,4 +1,6 @@
 #include "work_budget.hpp"
+#include "build_select.hpp"
+#include <string_view>
 #include "stream.hpp"
 #include "catalog.hpp"
 #include "profiler.hpp"
@@ -51,6 +53,34 @@ constexpr Priority priority[]={
 #include "asset_order.inc"
 };
 constexpr size_t count=std::size(priority);
+// A different build can change ZIP offsets without changing the executable
+// layout. Keep original IDs so the RAM schedule can still be validated.
+static const Priority& priority_for(int build,size_t id) noexcept{
+    if(build==768736){
+        switch(id){
+#define FL_ASSET(slot,name,crc,compressed,raw,offset) \
+        case slot: { \
+            static_assert(std::string_view(priority[slot].file)==name); \
+            static constexpr Priority entry{name,{crc,compressed,raw,offset}}; \
+            return entry; \
+        }
+#define FL_RETIRED(slot,name) \
+        case slot: { \
+            static_assert(std::string_view(priority[slot].file)==name); \
+            static constexpr Priority empty{nullptr,{}}; \
+            return empty; \
+        }
+#include "../../profiles/768736/assets.inc"
+#undef FL_RETIRED
+#undef FL_ASSET
+        default:break;
+        }
+    }
+    return priority[id];
+}
+static const Priority& asset_at(size_t id) noexcept{
+    return priority_for(fl_current_build(),id);
+}
 constexpr uint64_t mib=1ull<<20;
 struct MemberHash{
     size_t operator()(const Member& m)const noexcept{
@@ -102,7 +132,7 @@ struct Queue {
     Schedule<count> plan;
     Archives archives;
     bool train=true;
-    const Priority& scheduled(size_t i)const{return priority[plan.order[i]];}
+    const Priority& scheduled(size_t i)const{return asset_at(plan.order[i]);}
     fs::path source;
     Change animNotice,dataNotice;
     std::unordered_set<std::string> paths;
@@ -328,7 +358,8 @@ void prime_stream(const fs::path& data,unsigned requested) noexcept try{
     const auto limit=std::min<uint64_t>(uint64_t(chosen)*mib/8,12*mib);
     size_t used=0;
     for(size_t i=0;i<count&&i<256;++i){
-        const auto& p=priority[i];
+        const auto& p=asset_at(i);
+        if(!p.file)break;
         const auto n=Queue::cost(p.member);
         if(!n||used+n>limit||n>2*mib)break;
         work::Lease lane;
@@ -397,8 +428,9 @@ void prepare_stream(const fs::path& data,Log log) {
     }
     candidate->index.reserve(count);
     for(size_t i=0;i<count;i++){
-        candidate->index.emplace(priority[i].member,i);
-        candidate->plan.fingerprint=libdeflate_crc32(candidate->plan.fingerprint,&priority[i].member,sizeof(Member));
+        const auto& p=asset_at(i);
+        if(p.file)candidate->index.emplace(p.member,i);
+        candidate->plan.fingerprint=libdeflate_crc32(candidate->plan.fingerprint,&p.member,sizeof(Member));
     }
     candidate->train=setting("DSTFAST_LEARN",1);
     if(candidate->train&&candidate->plan.restore(memory.data)&&candidate->prefix){
@@ -406,7 +438,7 @@ void prepare_stream(const fs::path& data,Log log) {
         // Return the original slots before consuming a different order.
         for(size_t i=0;i<candidate->prefix;++i){
             auto& slot=candidate->entries[i];
-            if(slot.buffer)candidate->give(slot.buffer,Queue::cost(priority[i].member));
+            if(slot.buffer)candidate->give(slot.buffer,Queue::cost(asset_at(i).member));
             slot={};
         }
         candidate->next=candidate->prefix=0;
@@ -434,7 +466,7 @@ bool decode_member(const Member& m,const Byte* data,Byte* out) noexcept{
     auto* q=queue.load();
     if(q&&profile::active()){
         auto it=q->index.find(m);
-        profile::request(it==q->index.end()?nullptr:priority[it->second].file,m.crc,m.packed,m.bytes,m.offset);
+        profile::request(it==q->index.end()?nullptr:asset_at(it->second).file,m.crc,m.packed,m.bytes,m.offset);
     }
     if(q&&q->cap&&q->consume(m,data,out)){profile::decoded(m.bytes,true);return true;}
     if(catalog::consume(m,data,out)){profile::decoded(m.bytes,true);return true;}

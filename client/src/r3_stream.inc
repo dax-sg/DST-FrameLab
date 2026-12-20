@@ -4,12 +4,14 @@
  */
 static void r3_drop_stream(R3Renderer *r,R3Stream *b,int why){
     if(!b->bytes)return;
+    ++r->geometry_epoch;
     r->used-=b->size;free(b->bytes);memset(b,0,sizeof(*b));
     R3_SET(R3_MEM,r->used);
     if(why>=0)R3_INC(why);
 }
 static R3Stream *r3_bucket(R3Renderer *r,unsigned id) {
-    return r->sources+(((id*2654435761u)>>26)*4u);
+    _Static_assert(R3_INPUTS==16384,"4-way source cache bucket count");
+    return r->sources+(((id*2654435761u)>>20)*4u);
 }
 static void r3_invalidate(R3Renderer *r,unsigned id){
     R3Stream *b=r3_bucket(r,id);
@@ -29,11 +31,15 @@ static void r3_release_sources(R3Renderer *r){
 static int r3_room(R3Renderer *r,R3Stream *slot,unsigned bytes){
     if(!bytes||bytes>4*1024*1024)return 0;
     if(slot->bytes)r3_drop_stream(r,slot,R3_EVICTS);
-    while(r->used>R3_INPUT_BYTES-bytes){
+    unsigned limit=r->es2?R3_ES2_BYTES:R3_INPUT_BYTES;
+    while(r->used>limit-bytes){
         R3Stream *old=NULL;
+        /* Coldest in a rotating sample. Keep upload work bounded even
+           when a map streams thousands of non-animation resources. */
         for(unsigned i=0;i<R3_INPUTS;i++){
-            R3Stream *s=r->sources+i;
+            R3Stream *s=r->sources+(r->evict_at++%(unsigned)R3_INPUTS);
             if(s->bytes&&(!old||s->order<old->order))old=s;
+            if(old&&i>=63)break;
         }
         if(!old)return 0;
         r3_drop_stream(r,old,R3_EVICTS);
@@ -52,6 +58,23 @@ static R3Stream *r3_source(R3Renderer *r,unsigned id){
         if(!s->bytes||s->order<choice->order)choice=s;
     }
     R3_INC(R3_MISSES);
+    if(r->es2){
+        /* Bounded diagnostics, never request a readback or rebind a buffer. */
+        static unsigned reports;
+        if(reports<4){
+            ++reports;
+            int t=id==(unsigned)r->element?R3_INDEX:R3_ARRAY;
+            int bound=0,len=0,usage=0;
+            r3g.GetIntegerv(t==R3_ARRAY?0x8894:0x8895,&bound);
+            if(bound==(int)id){
+                r3g.GetBufferParameteriv(t,0x8764,&len);
+                r3g.GetBufferParameteriv(t,0x8765,&usage);
+            }
+            fl_log("R3 ES2 passthrough id=%u bind=%d target=%x bytes=%d usage=%x ram=%u",
+                   id,bound,t,len,usage,r->used);
+        }
+        return NULL;
+    }
     int prev=0,len=0,mapped=0,usage=0;
     r3g.GetIntegerv(0x8f36,&prev);
     r3g.BindBuffer(0x8f36,id);
@@ -106,9 +129,10 @@ static int r3_unpack(R3Vertex *to,const unsigned char *src,size_t available,
     *bones=max_bones;
     return 1;
 }
-static int r3_fill(R3Renderer *r,const R3Original *o,unsigned output,
+static int r3_fill_source(R3Renderer *r,const R3Original *o,unsigned output,
                    const uint16_t tag[4],unsigned *bones){
     int iw=o->type==0x1403?2:o->type==0x1405?4:o->type==0x1401?1:0;
+    if(r->es2&&iw==4)return 0;
     if(o->indices&&(!iw||o->index_offset%(unsigned)iw))return 0;
     /* Loading a second buffer can evict the first. Copy just the referenced
        index range before looking up a vertex buffer, including hash collisions. */
@@ -123,7 +147,7 @@ static int r3_fill(R3Renderer *r,const R3Original *o,unsigned output,
     R3Stream *vb=r3_source(r,o->source);
     if(!vb||o->vertex_offset>vb->size||o->first<0)return 0;
     uint64_t start=o->vertex_offset+(uint64_t)o->first*16;
-    if(start>vb->size)return 0;
+    if(start<o->vertex_offset||start>vb->size)return 0;
     return r3_unpack(r->q.vertices+r->q.verts,vb->bytes+start,(vb->size-start)/16,
                     indexed,iw,output,o->mode==5,r->shader->skin,tag,bones);
 }

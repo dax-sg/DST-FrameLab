@@ -1,6 +1,7 @@
 // One FrameLab module per role. Runs on the owning VM, never from DllMain.
 #include "client768513.hpp"
 #include "jit_api.hpp"
+#include "build_select.hpp"
 #include <cstdarg>
 #include <cstdio>
 #include "options.hpp"
@@ -65,16 +66,7 @@ unsigned number(lua_State* L,int i,unsigned def,unsigned limit){
 // Fingerprint the process image once, with no dependence on the current Lua
 // state or on which of the I/O and owner threads reaches it first.
 Compatibility actual_layout() noexcept{
-    static const auto result=[]()noexcept{
-        try{
-            wchar_t path[32768]{};
-            DWORD n=GetModuleFileNameW(nullptr,path,32768);
-            if(n&&n<32768&&GetModuleHandleW(nullptr)==GetModuleHandleW(L"dontstarve_steam_x64.exe"))
-                return classify_client(path);
-        }catch(...){}
-        return Compatibility::portable;
-    }();
-    return result;
+    return fl_current_build() ? Compatibility::native : Compatibility::portable;
 }
 Compatibility requested_layout() noexcept{
     return setting("DSTFAST_PORTABLE",0)?Compatibility::portable:actual_layout();
@@ -139,7 +131,7 @@ const char* start(const Config& requested){
 #ifdef FL_LOADING_CLIENT
     if(cfg.join&&cfg.assets)hint_bundles(bundles,cfg.mb,false);
     auto grade=requested_layout();
-    layout=label(grade);
+    layout=grade==Compatibility::native?fl_build_label():label(grade);
     if(grade!=Compatibility::portable){
         bool jump=grade==Compatibility::native&&cfg.jump&&dst12_jump_registration()->init(&host)==OK;
         earlyCallbacks=enable(trace,cfg.join?dst12_setup_vm:idle,jump?dst12_jump_world:nullptr);
@@ -229,7 +221,7 @@ DST_EXPORT int luaopen_framelab_loading(lua_State* L)try{
     std::snprintf(state,sizeof state,"join=%d jump=%d early=%d assets_requested=%d workers=%u ram_mb=%u profile=%d layout=%s",
         int(owns.load()),int(jumping),int(earlyCallbacks&&cfg.join),int(assets),assets?cfg.workers:0,
         assets?cfg.mb:0,int(dst768513::profile::active()),layout);
-    trace("V6 %s",state);
+    trace("V7 %s",state);
     return respond(L,state,requested);
 }catch(...){trace("Loading unavailable for current VM");return 0;}
 

@@ -136,7 +136,7 @@ end
 local function copy_data_table(t, seen, foreign, copies)
     local copy = {}
     seen[t] = copy
-    copies[copy] = true
+    copies[copy] = t  -- restore the original object, including shared and cyclic references
     for k, v in next, t do
         if type(v) == "table" and not foreign[v] and debug.getmetatable(v) == nil then
             copy[k] = seen[v] or copy_data_table(v, seen, foreign, copies)
@@ -147,18 +147,60 @@ local function copy_data_table(t, seen, foreign, copies)
     return copy
 end
 
-local function restore_data_table(t, copy, copies, seen)
-    seen[t] = true
+-- Record only keys introduced by a world init. Late edits and one-shot
+-- GamePostInit registrations must survive a round trip. No foreign table
+-- is traversed, even if it replaces a nested table from the snapshot.
+local function extra_fields()
+    local out = {}
+    for copy, t in next, snapshot.tuning_copies do
+        for k in next, t do
+            if rawget(copy, k) == nil then
+                local keys = out[copy] or {}
+                out[copy], keys[k] = keys, true
+            end
+        end
+    end
+    return out
+end
+
+local preserved_fields
+local function keep_vm_fields(before)
+    if not before or not preserved_fields then return end
+    for copy, keys in next, extra_fields() do
+        for k in next, keys do
+            if not before[copy] or not before[copy][k] then
+                local kept = preserved_fields[copy] or {}
+                preserved_fields[copy], kept[k] = kept, true
+            end
+        end
+    end
+end
+
+local function world_fields(before)
+    local added = extra_fields()
+    for copy, keys in next, before do
+        if added[copy] then
+            for k in next, keys do added[copy][k] = nil end
+        end
+    end
+    return added
+end
+
+local function restore_data_table(t, copy, copies, seen, added)
+    if seen[copy] then return end
+    seen[copy] = true
+    if t ~= copies[copy] then error("TUNING identity changed", 0) end
+    local keys = added and added[copy]
+    if keys then
+        for k in next, keys do rawset(t, k, nil) end
+    end
     for k, v in next, copy do
-        if copies[v] then
-            if type(t[k]) ~= "table" then
-                t[k] = {}
-            end
-            if not seen[t[k]] then
-                restore_data_table(t[k], v, copies, seen)
-            end
+        local original = copies[v]
+        if original then
+            rawset(t, k, original)
+            restore_data_table(original, v, copies, seen, added)
         else
-            t[k] = v
+            rawset(t, k, v)
         end
     end
 end
@@ -331,7 +373,8 @@ local function restore_snapshot()
             end
         end
     end
-    restore_data_table(TUNING, snapshot.tuning, snapshot.tuning_copies, {})
+    restore_data_table(TUNING, snapshot.tuning, snapshot.tuning_copies, {}, snapshot.world_added)
+    snapshot.world_added = nil
     restore_input_handlers(snapshot.input)
     log("restored", #changed, "patched functions, cpu", os.clock() - t0)
     return changed
@@ -379,26 +422,30 @@ end
 
 -- 世界初始化事务的统一入口：记录任务，结束后停止记录。
 local function run_world_init(init_fn, ...)
-    local previous = tracking_world_tasks
-    tracking_world_tasks = true
+    local previous, prior_fields = tracking_world_tasks, preserved_fields
+    tracking_world_tasks, preserved_fields = true, extra_fields()
     local ok, err = pcall(init_fn, ...)
-    tracking_world_tasks = previous
+    local keep = preserved_fields
+    tracking_world_tasks, preserved_fields = previous, prior_fields
     if not ok then error(err, 0) end
+    snapshot.world_added = world_fields(keep)
 end
 
--- 在复用的 VM 上重跑世界初始化。已知只初始化静态数据的回调单独按 VM 执行一次；
--- 其它回调仍随世界重跑。意外报错时记录日志，不让游戏禁用 mod 并弹错误窗口。
--- 报错的 mod 没重新打上的补丁由 reapply_guarded_patches 放回去。
+-- Stock runmodfn reports a failed protected callback via RemoveBadMod.
+-- Restore the manager even on exceptions. Never permanently disable a mod
+-- based on a VM-reuse failure, or count a partial world as a success.
 local function rerun_world_init(init_fn, ...)
-    local manager = ModManager
+    local manager, failed = ModManager, false
     local previous = rawget(manager, "RemoveBadMod")
     rawset(manager, "RemoveBadMod", function(_, modname)
+        failed = true
         ClearLuaError()
-        log("mod error during world re-init, keeping it", modname)
+        log("mod error during world re-init", modname)
     end)
     local ok, err = pcall(run_world_init, init_fn, ...)
     rawset(manager, "RemoveBadMod", previous)
     if not ok then error(err, 0) end
+    return not failed and not rawget(_G, "global_error_widget")
 end
 
 --------------------------------------------------------------------------
@@ -454,7 +501,9 @@ hook_vm_sim_postinits = function()
                             return
                         end
                         local before = functions_patched_since_snapshot()
+                        local fields = preserved_fields and extra_fields()
                         fn(...)
+                        keep_vm_fields(fields)
                         keep_new_function_patches(before)
                         complete = true
                     end
@@ -483,11 +532,13 @@ local orig_SetPostEnv = ModManager.SetPostEnv
 ModManager.SetPostEnv = function(...)
     local before = copy_input_handlers()
     local patched_before = snapshot ~= nil and functions_patched_since_snapshot() or nil
+    local vm_fields = preserved_fields and extra_fields()
     local was_tracking = tracking_world_tasks
     tracking_world_tasks = false
     local ok, err = pcall(orig_SetPostEnv, ...)
     tracking_world_tasks = was_tracking
     if not ok then error(err, 0) end
+    keep_vm_fields(vm_fields)
     if snapshot == nil then
         return
     end
@@ -809,15 +860,27 @@ end
 local baseline_lua_kb = nil
 local last_lua_kb = nil
 
+local function native_done(result)
+    return result == "ok" or result == "empty"
+end
+local function native_ready()
+    if type(FlushEntities) ~= "function" or type(ClearCollisionMeshes) ~= "function"
+        or type(ClearRoads) ~= "function" then return false end
+    for _, op in ipairs({FlushEntities, ClearCollisionMeshes, ClearRoads}) do
+        local ok, result = pcall(op, "check")
+        if not ok or not native_done(result) then return false end
+    end
+    return true
+end
 local function teardown_world()
     if TheWorld ~= nil then
         remove_entity(TheWorld)
         -- 世界的 OnRemoveEntity 负责清这个全局。mod 包了它又出错时清不掉，新世界就建不起来。
         TheWorld = nil
     end
-    FlushEntities()
-    ClearCollisionMeshes()
-    ClearRoads()
+    if not native_done(FlushEntities()) then error("entity flush failed", 0) end
+    if not native_done(ClearCollisionMeshes()) then error("collision cleanup failed", 0) end
+    if not native_done(ClearRoads()) then error("road cleanup failed", 0) end
     Roads = nil
     -- 积雪显示是 C 层全局开关，地上下雪时跳到洞穴不能带过去；新世界的 worldstate 会按需重新打开。
     TheSim:HandleAllSnowSymbols(false)
@@ -893,7 +956,7 @@ local function notify(name, ...)
         if fn then
             local ok, result = pcall(fn, ...)
             if not ok then log("callback failed", row.id, name, result) end
-            if not ok or (name == "CanReuse" and result == false) then
+            if not ok or ((name == "CanReuse" or name == "AfterEnter") and result == false) then
                 accepted = false
                 if name == "CanReuse" then return false end
             end
@@ -901,7 +964,7 @@ local function notify(name, ...)
     end
     return accepted
 end
-local metrics = { attempts=0, successful=0, fallbacks=0, last="none", reasons={},
+local metrics = { attempts=0, successful=0, fallbacks=0, cave_success=0, forest_success=0, last="none", last_fallback="none", reasons={},
     map_reads=0, map_recoveries=0, map_errors=0, map_result="none", map_bytes=0, map_ms=0 }
 -- A callback may arrive after another map has superseded it. Only publish
 -- the matching transaction, never keep the old world, the file name or its text.
@@ -932,6 +995,7 @@ end
 local function bypassed(why)
     metrics.fallbacks=metrics.fallbacks+1
     metrics.last=why
+    metrics.last_fallback=why
     metrics.reasons[why]=(metrics.reasons[why] or 0)+1
 end
 local function report_jump()
@@ -940,7 +1004,8 @@ local function report_jump()
     return {attempts=metrics.attempts, successful=metrics.successful, fallbacks=metrics.fallbacks,
         map_reads=metrics.map_reads, map_recoveries=metrics.map_recoveries, map_errors=metrics.map_errors,
         map_result=metrics.map_result, map_bytes=metrics.map_bytes, map_ms=metrics.map_ms,
-        last=metrics.last, reasons=reasons, phase=migration and migration.phase or "idle"}
+        cave_success=metrics.cave_success, forest_success=metrics.forest_success, last_fallback=metrics.last_fallback,
+        last=metrics.last, reasons=reasons, reuse_disabled=reuse_disabled, phase=migration and migration.phase or "idle"}
 end
 if rawget(_G, "DSTFastJump") == nil then
     rawset(_G, "DSTFastJump", {
@@ -949,9 +1014,15 @@ if rawget(_G, "DSTFastJump") == nil then
         Status=function() return migration and migration.phase or "idle" end,
     })
 end
-local function finish_request(request, reason)
+local function cancel_read(request)
+    local task = request.read_timer
+    request.read_timer = nil
+    if task then pcall(function() task:Cancel() end) end
+end
+local function finish_request(request, reason, destination)
     if migration ~= request or request.phase == "finished" then return end
     request.phase = "finished"
+    cancel_read(request)
     request.world, request.password = nil, nil
     if request.joined then ChatHistory.join_server = nil end
     if reason then
@@ -959,6 +1030,9 @@ local function finish_request(request, reason)
         log("leaving fast path", reason)
         notify("Fallback", reason)
     else
+        -- Count confirmed destinations only, never a port, a source world or an attempted jump.
+        if destination=="cave" then metrics.cave_success=metrics.cave_success+1
+        elseif destination=="forest" then metrics.forest_success=metrics.forest_success+1 end
         metrics.successful=metrics.successful+1
         metrics.last="success"
     end
@@ -982,7 +1056,10 @@ local function finish_switch(request)
     if migration ~= request or request.phase ~= "draining" then return end
     request.phase = "joining"
     local ok, connected = pcall(function()
-        FlushEntities()
+        if not native_done(FlushEntities()) then
+            reuse_disabled = true
+            return false
+        end
         request.joined = true
         ChatHistory:JoinServer()
         ShowLoading()
@@ -1016,6 +1093,29 @@ local function do_switch(request)
     end) then return fail_connect(request, "schedule_failed") end
 end
 
+-- The stock wrapper contains only GetPersistentString + its file callback.
+-- Reuse that exact callback (including its scoped FrameLabSave reader), with
+-- a request-local pcall around asynchronous completion. Never replace TheSim,
+-- RunInSandbox or another mod's custom GetSaveDataFile.
+local function shard_source(fn, line)
+    if type(fn) ~= "function" then return false end
+    local info = debug.getinfo(fn, "S")
+    local path = info and info.source and info.source:gsub("\\", "/"):gsub("^@", "")
+    return path and info.linedefined == line and
+        (path == "scripts/shardindex.lua" or path:sub(-23) == "/scripts/shardindex.lua")
+end
+local function stock_reader()
+    local method = ShardGameIndex and ShardGameIndex.GetSaveDataFile
+    if not shard_source(method, 217) then return nil end
+    local name, fn = debug.getupvalue(method, 1)
+    if (name ~= "OnLoadSaveDataFile" and name ~= "") or not shard_source(fn, 196)
+        or debug.getupvalue(method, 2) ~= nil then return nil end
+    return fn
+end
+local function stable_tuning()
+    return snapshot and snapshot.tuning_copies[snapshot.tuning] == TUNING
+end
+
 local REUSABLE_WORLDS = { forest = true, cave = true }
 local uses_incompatible_mod
 rawset(_G, "MigrateToServer", function(ip, port, password, netid)
@@ -1040,6 +1140,13 @@ rawset(_G, "MigrateToServer", function(ip, port, password, netid)
         or not staticScheduler or not staticScheduler.ExecuteInTime
         or not ShardGameIndex or not ShardGameIndex.GetSaveDataFile then
         return fallback("incompatible_source")
+    end
+    local can_read, reader = pcall(stock_reader)
+    if not can_read or not reader then return fallback("reader_unsupported") end
+    if not stable_tuning() then return fallback("tuning_changed") end
+    if not native_ready() then
+        reuse_disabled = true
+        return fallback("native_preflight")
     end
     local ok, incompatible = pcall(uses_incompatible_mod)
     if not ok or incompatible or not notify("CanReuse", TheWorld, "before", nil) then
@@ -1338,6 +1445,53 @@ end
 -- 内存安全阀：mod 把旧世界对象存在自己的局部表里时清不掉。累积超过这个值就走一次原版流程，重建 VM 回收。
 local MAX_LUA_GROWTH_KB = 300 * 1024
 
+-- DoInitGame requires these *after* stock upgrades, including for ordinary
+-- network maps which did not need the bounded save reader.
+local function init_shape(savedata, target)
+    if type(savedata.meta) ~= "table" or type(savedata.ents) ~= "table" then return false end
+    local map = savedata.map
+    if type(map) ~= "table" or map.prefab ~= target or type(map.tiles) ~= "string"
+        or type(map.width) ~= "number" or map.width <= 0 or map.width % 1 ~= 0
+        or type(map.height) ~= "number" or map.height <= 0 or map.height % 1 ~= 0 then return false end
+    local topo = map.topology
+    return type(topo) == "table" and type(topo.ids) == "table" and type(topo.colours) == "table"
+        and type(topo.nodes) == "table" and type(topo.edges) == "table" and topo.level_type
+        and type(topo.overrides) == "table"
+end
+
+-- Match the BACKEND -> BACKEND delta in gamelogic.LoadAssets. A changed
+-- active event set requires vanilla registration in a new VM. Do not re-run
+-- global prefab and recipe registration against the current VM.
+local function asset_plan(map)
+    local old = Settings.last_world_asset
+    if Settings.current_asset_set ~= "BACKEND" or Settings.last_asset_set ~= "BACKEND"
+        or not REUSABLE_WORLDS[old] or old ~= Settings.current_world_asset
+        or Settings.current_world_specialevent ~= Settings.last_world_specialevent
+        or type(GetAllActiveEvents) ~= "function" or type(TheSim.LoadPrefabs) ~= "function"
+        or type(TheSim.UnloadPrefabs) ~= "function" then return nil, "asset_state" end
+    local override = map.topology.overrides.specialevent
+    local event = override ~= "default" and override or WORLD_SPECIAL_EVENT
+    local extra = {}
+    local current = GetAllActiveEvents(Settings.current_world_specialevent, Settings.current_world_extraevents)
+    local last = GetAllActiveEvents(Settings.last_world_specialevent, Settings.last_world_extraevents)
+    local wanted = GetAllActiveEvents(event, extra)
+    for k in pairs(last) do if not current[k] or not wanted[k] then return nil, "event_change" end end
+    for k in pairs(current) do if not last[k] then return nil, "asset_state" end end
+    for k in pairs(wanted) do if not last[k] then return nil, "event_change" end end
+    return {old=old, target=map.prefab, event=event, extra=extra}
+end
+local function commit_assets(plan)
+    if plan.old ~= plan.target then
+        if TheSim:UnloadPrefabs({plan.old}) == false then error("world asset unload failed", 0) end
+    end
+    Settings.current_asset_set, Settings.last_asset_set = "BACKEND", "BACKEND"
+    Settings.current_world_asset, Settings.last_world_asset = plan.target, plan.target
+    Settings.current_world_specialevent, Settings.last_world_specialevent = plan.event, plan.event
+    Settings.current_world_extraevents, Settings.last_world_extraevents = plan.extra, plan.extra
+    log("world assets", plan.old, "->", plan.target)
+end
+local READ_TIMEOUT = 30
+
 local function load_map_in_place(map_name, request)
     if migration ~= request or request.phase ~= "queued" then return end
     request.phase = "reading"
@@ -1346,7 +1500,9 @@ local function load_map_in_place(map_name, request)
         if migration ~= request then return end
         -- Once the old Map is gone, the vanilla LoadMapFile must use its
         -- synchronous branch. A portal fade could insert a frame with no Map.
-        if request.phase == "restoring" then inGamePlay = true end
+        if request.phase == "restoring" then
+            reuse_disabled, inGamePlay = true, true
+        end
         finish_request(request, reason)
         return orig_LoadMapFile(map_name)
     end
@@ -1366,11 +1522,37 @@ local function load_map_in_place(map_name, request)
         end
         if not notify("CanReuse", TheWorld, "target", target) then return "target_veto" end
         if migration ~= request then return end
-        if reload_stateful_modules() then return "module_reload_failed" end
+        if type(savedata.meta) ~= "table" or (savedata.meta.saveversion ~= nil
+            and type(savedata.meta.saveversion) ~= "number") then return "invalid_meta" end
         internals.UpgradeSaveFile(savedata)
-        Settings.current_world_asset = target
+        if not init_shape(savedata, target) then return "invalid_map" end
+        local plan, why = asset_plan(savedata.map)
+        if not plan then return why end
+        if not stable_tuning() then return "tuning_changed" end
+        if not native_ready() then
+            reuse_disabled = true
+            return "native_preflight"
+        end
+        if reload_stateful_modules() then return "module_reload_failed" end
+        if migration ~= request then return end
+        -- Keep the old map until the new resources are loaded. If teardown
+        -- fails, drop just our extra load and keep the old asset bookkeeping.
+        local switched = plan.target ~= plan.old
+        if switched and TheSim:LoadPrefabs({plan.target}) == false then return "asset_load_failed" end
+        if migration ~= request then
+            if switched then pcall(TheSim.UnloadPrefabs, TheSim, {plan.target}) end
+            return
+        end
         request.phase = "restoring"
-        with_guarded_events(teardown_world)
+        local retired, failure = pcall(function()
+            with_guarded_events(teardown_world)
+            commit_assets(plan)
+        end)
+        if not retired then
+            if switched then pcall(TheSim.UnloadPrefabs, TheSim, {plan.target}) end
+            log("world cleanup failed", failure)
+            return "cleanup_failed"
+        end
         if teardown_errors > MAX_LOGGED_TEARDOWN_ERRORS then
             log("ignored errors while removing the old world, total", teardown_errors)
         end
@@ -1379,18 +1561,21 @@ local function load_map_in_place(map_name, request)
         replaced_handlers, replaced_tick = 0, nil
         log("cancelled world tasks", cancelled)
         skip_one_time_init()
-        local ok, err = pcall(rerun_world_init, internals.DoInitGame, savedata, Profile)
+        local ok, complete = pcall(rerun_world_init, internals.DoInitGame, savedata, Profile)
         reapply_guarded_patches(changed)
-        if not ok then error(err, 0) end
+        if not ok then error(complete, 0) end
+        if not complete then return "mod_init_failed" end
         if migration ~= request then return end
         if not TheWorld then return "world_missing" end
-        if not notify("AfterEnter", TheWorld) then reuse_disabled = true end
-        finish_request(request)
+        if not notify("AfterEnter", TheWorld) then return "after_enter_failed" end
+        if migration ~= request then return end
+        finish_request(request, nil, target)
         log("in-place world ready")
         if DEBUG == "profile" then start_lua_profile() end
     end
     local function loaded(savedata)
         if migration ~= request or request.phase ~= "reading" then return end
+        cancel_read(request)
         track_map(request,false)
         request.phase = "validating"
         local ok, reason = pcall(apply, savedata)
@@ -1403,11 +1588,34 @@ local function load_map_in_place(map_name, request)
     local before=reader_status()
     request.serial=before and before.reads
     request.read_start=os.clock()
-    local ok, err = pcall(ShardGameIndex.GetSaveDataFile, ShardGameIndex, map_name, loaded)
+    local function failed(reason)
+        if migration ~= request or request.phase ~= "reading" then return end
+        track_map(request, true)
+        return fallback(reason)
+    end
+    local function dispatch()
+        local onload = stock_reader()
+        if not onload then return failed("reader_unsupported") end
+        request.read_timer = staticScheduler:ExecuteInTime(READ_TIMEOUT, function()
+            request.read_timer = nil
+            failed("read_timeout")
+        end)
+        if migration ~= request then return end
+        if not request.read_timer then return failed("timer_unavailable") end
+        TheSim:GetPersistentString(map_name, function(success, text)
+            if migration ~= request or request.phase ~= "reading" then return end
+            local ok, err = pcall(onload, map_name, loaded, success, text)
+            if not ok then
+                -- Errors in vanilla after handoff belong to vanilla.
+                if migration ~= request then error(err, 0) end
+                failed("read_failed")
+            end
+        end)
+    end
+    local ok, err = pcall(dispatch)
     if not ok then
         if migration ~= request then error(err, 0) end
-        track_map(request,true)
-        return fallback("read_failed")
+        return failed("read_failed")
     end
 end
 

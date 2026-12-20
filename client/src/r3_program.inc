@@ -73,6 +73,7 @@ static int r3_vertex_shader(char *text,const R3Program *s){
         r3_append(text,R3_TEXT_MAX,"\nvoid main(){flIndex=vec3(mod(flTag.y,16.0),flTag.zw);flOriginalVertex();}\n");
 }
 static int r3_pixel_shader(char *text,const R3Program *s,int slots){
+    const int mats=s->mat_limit?s->mat_limit:R3_MATS;
     if(slots<2||slots>R3_PAGES)return 0;
     char helper[6144]={0};
     if(!r3_append(helper,sizeof(helper),
@@ -90,11 +91,11 @@ static int r3_pixel_shader(char *text,const R3Program *s,int slots){
         for(int b=0;b<2;b++){
             const char *type=b?"mat4":"vec3",*name=b?"flColour":"flParams";
             if(!r3_append(helper,sizeof(helper),"uniform %s %s[%d];\n%s get_%s(){\n",
-                          type,name,R3_MATS,type,name))return 0;
-            for(int j=0;j<R3_MATS-1;j++)if(!r3_append(helper,sizeof(helper),
+                          type,name,mats,type,name))return 0;
+            for(int j=0;j<mats-1;j++)if(!r3_append(helper,sizeof(helper),
                "if(flIndex.x<%d.5)return %s[%d];\n",j,name,j))return 0;
             if(!r3_append(helper,sizeof(helper),"return %s[%d];}\n#define %s get_%s()\n",
-                 name,R3_MATS-1,b?"COLOUR_XFORM":"PARAMS",name))return 0;
+                 name,mats-1,b?"COLOUR_XFORM":"PARAMS",name))return 0;
         }
     }else if(!r3_replace(text,"uniform sampler2D SAMPLER[2];",""))return 0;
     if(!r3_append(helper,sizeof(helper),"void main()"))return 0;
@@ -202,8 +203,9 @@ static int r3_identify(R3Renderer *r,R3Program *s){
     }
     if(seen!=n-1||!r3_read_uniforms(r,s))return 0;
     r3g.GetIntegerv(0x8dfb,&limit);
-    if(limit<256)return 0;
-    s->pose_limit=s->skin?24:(limit>=288?R3_CALLS:48);
+    if(limit<(r->es2?128:256))return 0;
+    s->mat_limit=r->es2?2:R3_MATS;
+    s->pose_limit=r->es2?8:(s->skin?24:(limit>=288?R3_CALLS:48));
     s->bone_limit=limit-24-s->pose_limit*4;
     if(s->bone_limit>R3_BONE_VECTORS)s->bone_limit=R3_BONE_VECTORS;
     if(!s->skin)s->bone_limit=64;

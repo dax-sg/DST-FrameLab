@@ -56,6 +56,11 @@ def verify(game, deps):
     src = Path(__file__).resolve().parents[1] / "src"
     text = "\n".join((src / filename).read_text(encoding="utf8") for filename in ("r3_bind.inc", "r3_hooks.inc"))
     pattern = r'(?:r3_verify_entry|R3_ENTRY|R3_ENDPOINT|\bF)\(\s*(0x[0-9a-fA-F]+),\s*"?(\w+)'
+    build=(game/"version.txt").read_text(encoding="utf-8-sig").strip()
+    if build not in {"765779","768513","768736"}:
+        raise ValueError("Unreviewed client")
+    text=re.sub(r"(?ms)^#if FL_GAME_BUILD == 765779\n(.*?)^#else\n(.*?)^#endif\n",
+                lambda found: found[1] if build=="765779" else found[2],text)
     pairs = re.findall(pattern, text)
     expected = {int(address, 16): (name if name.startswith("egl") else "gl"+name) for address, name in pairs}
     if len(expected) != len(pairs) or len(set(expected.values())) != 48:

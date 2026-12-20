@@ -2,13 +2,26 @@
 -- Opens only the module bundled with the enabled owner. No files are installed.
 local ctx = ...
 local G = GLOBAL
-local function skip(why)
+-- The stock mod entry can still explain a host/VM failure when no
+-- native export is usable. Never publish a loader, path or raw error.
+local key="FrameLabBoot_client"
+local owner_env=ctx and ctx.mod_env
+local function publish(code)
+    local old=G.rawget(G,key)
+    if G.type(old)=="table" and code=="duplicate" then old.duplicate=true return end
+    G.rawset(G,key,{stage=code,host=ctx and ctx.has_luajit==true or false,
+        folder=G.type(owner_env)=="table" and G.rawget(owner_env,"modname") or nil,version="1.12.0"})
+end
+local function skip(code,why)
+    if not why then why,code=code,"native-rejected" end
+    publish(code)
     G.print("[FrameLab] 模组未启动，" .. G.tostring(why))
 end
-if not ctx or not ctx.has_luajit or not ctx.is_windows then return skip("需要 Windows x64 和 LuaJIT2") end
+if not ctx or not ctx.has_luajit or not ctx.is_windows then return skip("starvejit","host-api","loadlib","path","workshop","folder","duplicate","host","需要 Windows x64 和 LuaJIT2") end
 if ctx.is_client ~= true then return end
 if G.rawget(G,"WORLDGEN_MAIN") ~= nil then return end
 if G.rawget(G,"FrameLabSnapshot") or G.rawget(G,"c_framelab") or G.rawget(G,"c_framelab_sample") then return skip("检测到已运行的 FrameLab，已跳过重复加载") end
+publish("enter")
 local owner = ctx.mod_env
 local folder = G.type(owner) == "table" and G.rawget(owner, "modname")
 if G.type(folder) ~= "string" or not folder:match("^[%w_%-]+$") then return skip("请保留英文模组文件夹名") end
@@ -62,9 +75,100 @@ local function external(api)
 end
 compat.external=external(loader) or external(jumper)
 compat.tween=ctx.is_client and not not G.rawget(G,"DST_ANIMATION_TWEEN")
+-- Resolve the native owner before staging any renderer. DST may provide the
+-- complete roster before the other mod's Lua environment is constructed.
+-- Reading metadata never executes code in another mod or changes its config.
+local function language()
+    local loc=G.rawget(G,"LOC")
+    if loc and G.type(loc.GetLocaleCode)=="function" then
+        local ok,v=G.pcall(loc.GetLocaleCode)
+        if ok and G.type(v)=="string" and v~="" then return v end
+    end
+    local tr=G.rawget(G,"LanguageTranslator")
+    local code=G.rawget(G,"locale") or (G.type(tr)=="table" and G.rawget(tr,"defaultlang"))
+    if G.type(code)=="string" then return code end
+    local info=G.rawget(owner,"modinfo")
+    if G.type(info)=="table" and G.rawget(info,"name")=="FrameLab · 客户端优化" then return "zh" end
+    return "en"
+end
+local lang=language()
+compat.chinese=lang=="zh" or lang=="zhr" or lang=="zht"
+local wild_id="autonoelle.render_batch"
+local function manifest_id(id)
+    -- Only candidate mods with a matching configuration key are inspected.
+    -- Resolve a single, fixed file on the active host. Do not enumerate
+    -- installed folders or read disabled subscriptions / arbitrary paths.
+    local io,js=G.rawget(G,"io"),G.rawget(G,"json")
+    if not io or G.type(io.open)~="function" or not js or G.type(js.decode)~="function" then return end
+    local base
+    local num=id:match("^workshop%-(%d+)$")
+    if num and #num<=20 then
+        local get=ctx.injector and ctx.injector.DS_LUAJIT_get_workshop_dir
+        if G.type(get)=="function" then
+            local dir=get()
+            if G.type(dir)=="string" then base=dir:gsub("\\","/"):gsub("/+$","").."/"..num end
+        end
+    elseif id:match("^[%w_%-]+$") then
+        local cwd=G.rawget(G,"CWD")
+        local game=G.type(cwd)=="string" and cwd:gsub("\\","/"):gsub("/+$",""):match("^(.*)/[dD][aA][tT][aA]$")
+        if game then base=game.."/mods/"..id end
+    end
+    if not base or not base:match("^%a:/") or base:find("//",1,true)
+        or base:sub(3):find('[%c:*?"<>|]') or base:find("[%. ]/") then return end
+    local file=io.open(base.."/plugin.json","rb")
+    if not file then return end
+    local ok,bytes=G.pcall(file.read,file,8193)
+    file:close()
+    if not ok or G.type(bytes)~="string" or #bytes>8192 then return end
+    local spec=js.decode(bytes)
+    if G.type(spec)=="table" then return G.rawget(spec,"id") end
+end
+local function render_peer(id,key,flat,title,info)
+    local meta=G.type(info)=="table" and info or {}
+    local explicit=G.rawget(meta,"plugin_id")
+    local spec=G.rawget(meta,"plugin")
+    if G.type(spec)=="table" then explicit=G.rawget(spec,"id") or explicit end
+    local source
+    if key=="workshop-3858124859" then source="workshop"
+    elseif key==wild_id or explicit==wild_id then source="manifest"
+    elseif flat=="dstrenderbatch" or flat=="plugindstbatch" or flat=="wildrender"
+        or title=="野生渲染加速" or title=="wildrender·nativerenderbooster" then source="mod" end
+    local options=G.rawget(meta,"configuration_options")
+    local opt
+    if G.type(options)=="table" then
+        for _,v in G.pairs(options) do
+            if G.type(v)=="table" and G.rawget(v,"name")=="EnableRenderBatch" then opt=v break end
+        end
+    end
+    if not source and not opt then return end
+    local enabled
+    local get=G.rawget(G,"GetModConfigData")
+    if G.type(get)=="function" then
+        local ok,v=G.pcall(get,"EnableRenderBatch",id,true)
+        if ok and G.type(v)=="boolean" then enabled=v end
+    end
+    if enabled==nil and opt then
+        for _,field in G.ipairs({"saved_client","saved","default"}) do
+            local v=G.rawget(opt,field)
+            if G.type(v)=="boolean" then enabled=v break end
+        end
+    end
+    if enabled==false then
+        if source then compat.wild_disabled=true end
+        return
+    end
+    if not source then
+        local ok,v=G.pcall(manifest_id,id)
+        if ok and v==wild_id then source="manifest" end
+    end
+    if source then
+        compat.wild=true
+        compat.wild_source=compat.wild_source or source
+    end
+end
 local function active_mods()
     local manager,index=G.rawget(G,"ModManager"),G.rawget(G,"KnownModIndex")
-    if G.type(manager)~="table" then return end
+    if G.type(manager)~="table" then manager={} end
     local checked={}
     -- 3833494568 registers its own cross-world connection handler in
     -- AddSimPostInit. Resolve this before the process-wide loader starts.
@@ -108,6 +212,12 @@ local function active_mods()
         if key=="workshop-3853257361" or title=="starvejit" or flat=="starvejit" then compat.sj=true end
         if key=="workshop-3846243786" or title:find("快速进服与快速跳转",1,true) then compat.installer=true end
         if not ctx.is_client then return end
+        if not checked["render:"..key] then
+            render_peer(id,key,flat,title,info)
+            if compat.wild or G.type(info)=="table" and G.rawget(info,"configuration_options") then
+                checked["render:"..key]=true
+            end
+        end
         local known_loader=key=="workshop-3833494568" or flat=="dstfastloading"
         if (known_loader or title=="快速加载") and not checked["migration:"..key] then
             local enabled=migration_enabled(id,info,known_loader)
@@ -141,6 +251,20 @@ local function active_mods()
     scan(G.rawget(manager,"enabledmods"))
     scan(G.rawget(manager,"modnames"))
     scan(G.rawget(manager,"mods"))
+    -- Some front-end loads expose KnownModIndex before manager.names.
+    -- Do not treat a subscription as an enabled mod.
+    local wild="workshop-3858124859"
+    if index and not checked[wild] then
+        local function is_set(method)
+            local f=index[method]
+            if G.type(f)=="function" then
+                local ok,v=G.pcall(f,index,wild)
+                return ok and v==true
+            end
+        end
+        if (is_set("IsModEnabled") or is_set("IsModForceEnabled") or is_set("IsModTempEnabled"))
+            and not is_set("IsModTempDisabled") then inspect(wild) end
+    end
 end
 local roster_ok=G.pcall(active_mods)
 local function notice(message) G.print("[FrameLabCompat] "..message) end
@@ -177,11 +301,22 @@ if workshop_id and join == 1 and not compat.external then
         if G.type(open) == "function" then return open(workers, assets, memory) end
     end)
     if ok and requested == true then
-        G.print("[FrameLabLoading] V6 workshop prewarm requested id="..workshop_id)
+        G.print("[FrameLabLoading] V7 workshop prewarm requested id="..workshop_id)
     end
 end
 local profile = option("FastProfile", 0)
 compat.save_mode = option("LargeSaveMode", 1, 0, 2)
 compat.r3 = option("R3Batch", 0)==1
+compat.r3_mask = compat.r3 and option("R3Mask", 0)==1
+local boot=G.rawget(G,key)
+local injector=ctx.injector
+if G.type(injector)=="table" then
+    local ok,v=G.pcall(function()
+        local get=injector.DS_LUAJIT_get_mod_version
+        if G.type(get)=="function" then return get() end
+    end)
+    if ok and G.type(v)=="string" and v:match("^%d+%.%d+%.%d+") then boot.provider=v end
+end
+boot.stage="runtime"
 local start = ctx.import("framelab_runtime.lua")
 return start(pkg, dll, skip, join, jump, assets, workers, memory, profile, compat)

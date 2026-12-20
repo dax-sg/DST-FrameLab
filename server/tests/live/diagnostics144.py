@@ -66,12 +66,12 @@ def shadow_text(original):
 
 def audit():
     source=(ROOT/'localmod/FrameLab/framelab_runtime.lua').read_text(encoding='utf-8-sig')
-    if source.count('v=1.8.0 mod=1')!=2 or 'candidate=' in source:
+    if source.count('v=1.10.0 mod=1')!=2 or 'candidate=' in source:
         raise ValueError('Different FrameLab version')
     result=shadow_text(source)
     if result.count(H)!=1 or result.count('comparequeue(self.updaters,self._safe_updaters,count)')!=1:
         raise ValueError('Diagnostic instrumentation missing')
-    print('PASS FrameLab 1.8.0 in-memory diagnostic entry',hashlib.sha256(result.encode()).hexdigest())
+    print('PASS FrameLab 1.10.0 in-memory diagnostic entry',hashlib.sha256(result.encode()).hexdigest())
 
 def archived_audit(root):
     base=root/'tests/live'

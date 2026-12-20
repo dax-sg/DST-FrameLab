@@ -26,6 +26,19 @@ local function prewarm()
     local game=data:gsub("\\","/"):gsub("/+$",""):match("^(%a:/.*)/[dD][aA][tT][aA]$")
     if not game then return end
     local open=pkg.loadlib(game.."/mods/"..folder.."/FrameLabClient.dll","luaopen_framelab_prewarm")
-    if open and open(workers,get("FastAssets",client),get("FastMemory",client)) then G.print("[FrameLabLoading] V6 early pack requested") end
+    if open and open(workers,get("FastAssets",client),get("FastMemory",client)) then G.print("[FrameLabLoading] V7 early pack requested") end
 end
 if G then G.pcall(prewarm) end
+
+-- Loaded by stock DST even when the external plugin never started.
+local owner=G.getfenv(1)
+local import=G.rawget(owner,"modimport")
+if G.type(import)=="function" and G.rawget(G,"WORLDGEN_MAIN")==nil then
+    G.rawset(owner,"FrameLabStatusRole","client")
+    local ok,err=G.pcall(import,"framelab_health.lua")
+    if not ok then G.print("[FrameLabHealth] "..G.tostring(err)) end
+    if ok and G.rawget(owner,"FrameLabStatusUI") then
+        ok,err=G.pcall(import,"framelab_panel.lua")
+        if not ok then G.print("[FrameLabPanel] "..G.tostring(err)) end
+    end
+end

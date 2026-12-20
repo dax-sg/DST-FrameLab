@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <cstring>
 #include "options.hpp"
+#include "build_select.hpp"
 #include "client768513.hpp"
 namespace dst768513 {
 template<class T> struct List {
@@ -32,7 +33,14 @@ struct Shared {
 };
 struct RoadManager {
     char pad[0x100];
-    struct Range {void *begin,*end,*limit;void clear(){end=begin;}};
+    struct Range {
+        void *begin,*end,*limit;
+        bool valid()const{
+            auto p=uintptr_t(begin),q=uintptr_t(end),r=uintptr_t(limit);
+            return (p||!r) && p<=q && q<=r && r-p<=512ull*1024*1024;
+        }
+        void clear(){end=begin;}
+    };
     Range edges;
     int selected;
     char reserved[12];
@@ -70,29 +78,59 @@ void event(const char* part){
 bool current(lua_State* L){
     return world && game && world->lua && L;
 }
+// Keep the six-argument attach ABI. "check" never changes engine state.
+// An empty vector is a valid success. A missing owner or bad layout is not.
+enum class Operation { invalid, check, apply };
+Operation operation(lua_State* L){
+    if(!current(L)||!game->lua.gettop||!game->lua.tolstring||!game->lua.pushstring)return Operation::invalid;
+    int n=game->lua.gettop(L);
+    if(n==0)return Operation::apply;
+    size_t len=0;
+    auto* p=n==1?game->lua.tolstring(L,1,&len):nullptr;
+    return p&&len==5&&!std::memcmp(p,"check",5)?Operation::check:Operation::invalid;
+}
+int done(lua_State* L,bool empty=false){
+    game->lua.pushstring(L,empty?"empty":"ok");
+    return 1;
+}
 int flush(lua_State* L){
-    if(current(L)&&world->entities){game->flush(world->entities);event("flush");logline("entities flushed");}
-    return 0;
+    auto op=operation(L);
+    if(op==Operation::invalid||!world->entities||!game->flush)return 0;
+    if(op==Operation::apply){game->flush(world->entities);event("flush");logline("entities flushed");}
+    return done(L);
 }
 int collision(lua_State* L){
-    if(!current(L)||!world->collision)return 0;
+    auto op=operation(L);
+    if(op==Operation::invalid||!world->collision||!game->destroy||!game->dispose)return 0;
     auto& list=world->collision->meshes;
     if(!list.valid()){logline("unexpected collision layout");return 0;}
     size_t count=list.size();
+    if(op==Operation::check)return done(L,!count);
     for(auto it=list.first;it!=list.last;++it){
         if(*it){game->destroy(*it);game->dispose(*it);}
     }
     list.clear();
     event("collision");
     logline("collision cleared: %zu meshes",count);
-    return 0;
+    return done(L,!count);
 }
 int roads(lua_State* L){
-    if(!current(L)||!world->entities)return 0;
+    auto op=operation(L);
+    if(op==Operation::invalid||!world->entities||!game->roads||!game->dispose)return 0;
     auto* r=game->roads(world->entities);
-    if(!r||!r->sections.valid()||!r->paths.valid()){logline("unexpected road layout");return 0;}
+    if(!r||!r->sections.valid()||!r->paths.valid()||!r->edges.valid()||
+        !r->vertices.valid()||!r->batches.valid()){logline("unexpected road layout");return 0;}
     const size_t paths=r->paths.size(),parts=r->sections.size();
-    if(r->renderer && parts) {
+    if(parts && (!r->renderer||!r->renderer->buffers||!game->release_buffer)){
+        logline("road buffers unavailable");return 0;
+    }
+    auto* ref=r->texture_ref;
+    if(ref && (!ref->methods || !ref->methods->dispose || !ref->methods->destroy ||
+               ref->owners<=0 || ref->refs<=0)){logline("road texture unavailable");return 0;}
+    const bool empty=!paths&&!parts&&!ref&&!r->texture&&r->vertices.begin==r->vertices.end&&
+        r->edges.begin==r->edges.end&&r->batches.begin==r->batches.end;
+    if(op==Operation::check)return done(L,empty);
+    if(parts) {
         auto* buffers=r->renderer->buffers;
         for(auto it=r->sections.first;it!=r->sections.last;++it)
             for(auto& v:it->handles)game->release_buffer(buffers,v.id);
@@ -111,7 +149,7 @@ int roads(lua_State* L){
     r->batches.clear();
     event("roads");
     logline("roads cleared: %zu paths, %zu sections",paths,parts);
-    return 0;
+    return done(L,empty);
 }
 int reset_error(lua_State* L){
     if(current(L)){game->reset_error();logline("pending Lua error reset");}
@@ -126,7 +164,7 @@ int start(Simulation* s,const Game* bindings,Log output) {
     char mode[64]{};
     auto len=GetEnvironmentVariableA("FASTJUMP_DEBUG",mode,sizeof mode);
     if(!len||len>=sizeof mode)mode[0]=0;
-    WorldAPI ops{flush,roads,collision,reset_error,mode,"DST Steam 768513 / C++ source"};
+    WorldAPI ops{flush,roads,collision,reset_error,mode,fl_build_label()};
     return dst_fastjump_attach(s->lua,&bindings->lua,&ops);
 }
 }

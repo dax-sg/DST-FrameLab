@@ -27,11 +27,15 @@ local function prewarm()
     local game=data:gsub("\\","/"):gsub("/+$",""):match("^(%a:/.*)/[dD][aA][tT][aA]$")
     if not game then return end
     local open=pkg.loadlib(game.."/mods/"..folder.."/FrameLabWorld.dll","luaopen_framelab_prewarm")
-    if open and open(workers) then G.print("[FrameLabLoading] V6 early pack requested") end
+    if open and open(workers) then G.print("[FrameLabLoading] V7 early pack requested") end
 end
 if G then G.pcall(prewarm) end
-AddSimPostInit(function()
-    if G.TheWorld and G.TheWorld.ismastersim and not G.rawget(G, "FrameLabSnapshot") then
-        G.print("[FrameLab] 未启用。请检查 Windows 版本、LuaJIT2 和本模组的启动日志。")
-    end
-end)
+
+-- Loaded by stock DST even when the external plugin never started.
+local owner=G.getfenv(1)
+local import=G.rawget(owner,"modimport")
+if G.type(import)=="function" and G.rawget(G,"WORLDGEN_MAIN")==nil then
+    G.rawset(owner,"FrameLabStatusRole","server")
+    local ok,err=G.pcall(import,"framelab_health.lua")
+    if not ok then G.print("[FrameLabHealth] "..G.tostring(err)) end
+end

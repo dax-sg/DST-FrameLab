@@ -6,7 +6,40 @@
 #include <random>
 using namespace dst768513;
 #define VERIFY(x) do{ if(!(x)){std::fprintf(stderr,"Failure at %d: %s\n",__LINE__,#x);return 2;} }while(false)
+// Build selection itself is exercised separately with the installed EXEs.
+int fl_current_build() noexcept{return 768736;}
 int main(){
+    size_t changed=0,retired=0;
+    for(size_t i=0;i<std::size(priority);++i){
+        VERIFY(&priority_for(765779,i)==&priority[i]);
+        VERIFY(&priority_for(768513,i)==&priority[i]);
+        VERIFY(&priority_for(0,i)==&priority[i]);
+        const auto& p=asset_at(i);
+        if(!p.file){
+            VERIFY(!p.member.packed&&!p.member.bytes);
+            ++retired;
+        }else if(!(p.member==priority[i].member))++changed;
+    }
+    VERIFY(changed==22 && retired==1);
+    if(auto path=_wgetenv(L"FRAMELAB_VERIFY_ANIM_768736");path && *path){
+        auto queue=std::make_unique<Queue>();
+        queue->source=path;
+        Decoder decoder;
+        std::vector<Byte> scratch;
+        size_t valid=0;
+        for(size_t i=0;i<std::size(priority);++i){
+            const auto& p=queue->scheduled(i);
+            if(!p.file)continue;
+            scratch.resize(size_t(p.member.packed)+p.member.bytes);
+            if(!queue->read(p,decoder,scratch.data())){
+                std::fprintf(stderr,"Mismatch: %zu %s\n",i,p.file);
+                return 2;
+            }
+            ++valid;
+        }
+        VERIFY(valid+retired==std::size(priority));
+        std::printf("768736: %zu verified, %zu updated, %zu retired\n",valid,changed,retired);
+    }
     VERIFY(data_key(".\\scripts\\update.lua")=="scripts/update.lua");
     VERIFY(data_key("scripts/../foo").empty() && data_key("C:\\mods").empty());
     VERIFY(data_key(std::string("abc\0def",7)).empty());

@@ -45,7 +45,7 @@ SJ_SRV_API void sj_srv_ut_setup_phys_mocks(const SjSrvUtPhysMockFns *fns)
   g_srv_phys_suppress_wake_lua = 0;
   g_srv_phys_in_direct_bridge = 0;
   if (!fns) {
-    g_srv_rvas = &g_sj_win64_rvas_srv_768513;
+    g_srv_rvas = &g_sj_win64_rvas_srv_active;
     g_srv_base = 0;
     g_orig_srv_phys_update_active = NULL;
     g_srv_phys_update_active_hooked = 0;

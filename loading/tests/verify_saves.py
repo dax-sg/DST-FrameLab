@@ -1,7 +1,7 @@
-"""Win64 in-memory regression for DST 768513. Never reads or runs user saves.
-Pass the scripts.zip and the standard 3.7.0 lua51DS.dll.pkg from the game.
+"""Win64 in-memory regression for reviewed DST Win64 builds. Never reads or runs user saves.
+Pass the scripts.zip and the standard 3.7.0 lua51DS.dll from the game.
 """
-import argparse
+import argparse, json
 from pathlib import Path
 import ctypes as ct, os, hashlib, zipfile
 parser=argparse.ArgumentParser(description=__doc__)
@@ -14,7 +14,11 @@ def verify(f,expected):
     if hashlib.sha256(f.read_bytes()).hexdigest()!=expected:
         raise ValueError('Unexpected input build: '+f.name)
 verify(vm,'ffbae9249b1625f3407b8accc42a30b83f781cd94423eceed0c6af58a4cbfd80')
-verify(args.scripts,'8148f737cd9d55018de3008fba8fd1c27fd0337e8c152a7c945472e318805590')
+manifest=json.loads((p/'profiles/manifest.json').read_text('utf-8'))
+script_hash=hashlib.sha256(args.scripts.read_bytes()).hexdigest()
+supported=[v for v in ('768513','768736') if script_hash in manifest[v]['scripts_sha256']]
+if not supported:raise ValueError('Unreviewed script archive')
+print('Scripts',supported,script_hash)
 z=zipfile.ZipFile(args.scripts)
 def lines(name):
     return z.read('scripts/'+name+'.lua').decode('utf-8-sig').splitlines()
@@ -143,7 +147,7 @@ local function large(s,realSave,entity)
     assert(ok==nil and error:find("65536 constants",1,true),"no baseline limit")
     local r=deliver(s,"file",true)
     local info=FrameLabSaveStatus()
-    assert(info.last.result=="recovered" and info.last.world=="cave")
+    assert(info.last.result=="recovered" and info.last.phase=="decoded" and info.last.world=="cave")
     local m=r.map
     local a,b,c=m.flqa_cells,m.flqa_points,entity and r.ents.flqa_records or m.flqa_records
     assert(#a==650000 and #b==70000 and #c==80000)
@@ -171,9 +175,13 @@ pre=b'''local savedata = {}
 local tablefunctions = {}
 savedata["ents"] = {}
 tablefunctions["map_fn"] = function()
-return {prefab="cave",width=1,height=1,tiles="original",topology={}}
+return {prefab="cave",width=1,height=1,tiles="original",topology={ids={},colours={},edges={},nodes={},level_type="SURVIVAL",overrides={}}}
 end
 savedata["map"] = tablefunctions["map_fn"]()
+tablefunctions["meta_fn"] = function()
+return {saveversion=5.27}
+end
+savedata["meta"] = tablefunctions["meta_fn"]()
 return savedata
 '''
 print('original scalars:',run(L,compare,'reference',pre))
@@ -191,11 +199,50 @@ for mode in ['large','entities']:
     print(mode,run(L,compare,mode,b,pre))
 packet=augmented(pre).split(b'function()\nreturn ',1)[1].split(b'\nend\n')[0]
 def net(m):
-    return b'return {ents={},map='+m.replace(b'tiles="original"',b'tiles="",tiledata="VlJTTgABAAAAAAA=",nodeidtilemap="VlJTTgABAAAAAAA="')+b'}'
+    return b'return {meta={saveversion=5.27},ents={},map='+m.replace(b'tiles="original"',b'tiles="",tiledata="VlJTTgABAAAAAAA=",nodeidtilemap="VlJTTgABAAAAAAA="')+b'}'
 normal=pre.split(b'function()\nreturn ',1)[1].split(b'\nend\n')[0]
 run(L,'DSTFastJump={FrameLabOwner="framelab.windows.v6",Status=function() return "reading" end}')
 print('network',run(L,compare,'network',net(packet),net(normal)))
 run(L,'local a=FrameLabSaveStatus();assert(a.last.network_layers and a.last.jump and a.failed==0)')
 close(L)
+malformed=r"""
+local text,expected=...
+local ok,why=RunInSandbox(text)
+assert(ok==nil and why:find("65536 constants",1,true))
+local sent=0
+ShardIndex:GetSaveDataFile("fixture",function(t)sent=sent+1 end)
+assert(not pcall(pending,true,text) and sent==0)
+local s=FrameLabSaveStatus()
+assert(s.last.result=="rejected" and s.last.reason==expected and s.last.phase=="failed")
+assert(s.recovered==0 and s.decoded==0 and s.failed==s.reads)
+return s.last.reason
+"""
+for client in (False,True):
+    L=fresh()
+    try:
+        boot(L)
+        run(L,'print=function()end;assert(install(1,'+str(client).lower()+'))')
+        row=b'return {meta={saveversion=5.27},ents={},map={prefab="cave",tiles="a",width=1,height=1,topology={ids={},nodes={},colours={},edges={},level_type="CAVE",overrides={}},qa={'+b'{x=1},'*65537+b'}}}'
+        checked=[]
+        for key,expected in ((b'meta',b'meta'),(b'ents',b'entities'),(b'topology',b'topology'),(b'edges',b'topology'),(b'overrides',b'overrides')):
+            broken=row.replace(key+b'=',b'missing=',1)
+            assert run(L,malformed,broken,expected)==expected
+            checked.append(key.decode())
+        print("rejected 65537 tables", "client" if client else "server", ",".join(checked))
+    finally:close(L)
+local,fixtures=p/'loading/scripts',p/'loading/tests/jump'
+
+for jit in ('on','off'):
+    L=fresh()
+    try:
+        boot(L)
+        run(L,'jit.'+jit+'()')
+        jump=(local/'fastjump.lua').read_bytes()+b'\n'+(fixtures/'checks.lua').read_bytes()
+        result=run(L,(fixtures/'setup.lua').read_bytes(),jump,
+            script("constants",841,859)+script("constants",1114,1124),
+            script("mods",153,166)+script("mods",807,816),
+            script("gamelogic",159,342),script("gamelogic",1022,1031))
+        print("jump",jit,result.decode())
+    finally:close(L)
 z.close()
 print('PASS: normal, 650000 cells, 70000 pairs, 80000 records, entity groups, network layers')

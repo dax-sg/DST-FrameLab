@@ -7,7 +7,7 @@ for _,client in ipairs({true,false}) do
     local id = client and "3856217180" or "3856217184"
     local mod = client and "framelab.windows.client" or "framelab.windows.world"
     local dll = client and "FrameLabClient.dll" or "FrameLabWorld.dll"
-    local version = client and "1.10.0" or "1.8.0"
+    local version = client and "1.12.0" or "1.10.0"
     local function read(file)
         assert(not file:find("[/\\]"))
         local f = assert(io.open(base..file,"rb"))
@@ -63,7 +63,7 @@ for _,client in ipairs({true,false}) do
             elseif symbol=="luaopen_framelab_loading" then
                 return function(...) args={...} note("loader") return "mock" end
             end
-            assert(symbol=="luaopen_framelab_dst_768513")
+            assert(symbol=="luaopen_framelab_dst")
             return function(c) assert(c==client) note("engine") return -59 end
         end}
         local descriptor={is_client=client,is_windows=true,has_luajit=true,config={},

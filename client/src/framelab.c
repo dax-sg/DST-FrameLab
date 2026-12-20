@@ -1,4 +1,4 @@
-/* FrameLab, an external DontStarveLuaJIT2 package for DST 768513 x64. */
+/* FrameLab, an external DontStarveLuaJIT2 package for DST x64. */
 #ifndef _WIN64
 #error Requires Windows x64
 #endif
@@ -33,7 +33,8 @@ typedef void (*sj_dst_opt_sim_gc_cb_fn)(void*,lua_State*);
 FL_GLOBAL int fl_client, fl_state, fl_flags, fl_abi, fl_render_fast;
 enum {
     FL_COMPAT_TWEEN=1, FL_COMPAT_DRAW=2, FL_COMPAT_SHADER=4,
-    FL_COMPAT_BLOOM=8, FL_COMPAT_PROXY=16, FL_COMPAT_EXTERNAL_LOAD=32
+    FL_COMPAT_BLOOM=8, FL_COMPAT_PROXY=16, FL_COMPAT_EXTERNAL_LOAD=32,
+    FL_COMPAT_WILD=64, FL_COMPAT_WILD_DLL=128
 };
 FL_GLOBAL int fl_compat FL_INIT(0);
 static volatile LONG fl_started;

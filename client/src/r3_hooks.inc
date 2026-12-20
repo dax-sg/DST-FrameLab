@@ -1,4 +1,4 @@
-/* Entry points already used by the 768513 renderer. Touch only the game
+/* Entry points already used by the selected renderer. Touch only the game
  * module's verified calls. Never replace a DLL, a driver export or the
  * animation/bone entry. All private commands use the saved GLES interface.
  */
@@ -13,21 +13,28 @@ static unsigned r3_context_event(void *d,void *draw,void *read,void *ctx){
         if(ctx!=r->context)r3_cleanup(r,r3_current()==r->context);
         else r3_flush(r,R3_BARRIERS);
     }
+    if(r&&!r->context&&r->capture_context&&ctx!=r->capture_context)r3_cleanup(r,0);
     return r3_current_call(d,draw,read,ctx);
 }
 static void r3_on_BufferData(unsigned t,intptr_t n,const void *p,unsigned usage){
-    R3Renderer *r=r3_active();
-    if(r)r3_flush(r,R3_BARRIERS);
-    if((t==R3_ARRAY||t==R3_INDEX)&&((r&&r->used)||(!r3_installed&&t==R3_ARRAY))){
-        unsigned id=(unsigned)r3_int(t==R3_ARRAY?0x8894:0x8895);
+    R3Renderer *r=r3_buffer_owner();
+    if(r&&r->enabled)r3_flush(r,R3_BARRIERS);
+    unsigned id=0;
+    if((t==R3_ARRAY||t==R3_INDEX)&&(r||(!r3_installed&&t==R3_ARRAY))){
+        id=(unsigned)r3_int(t==R3_ARRAY?0x8894:0x8895);
         if(r)r3_invalidate(r,id);
         if(t==R3_ARRAY)mx_uploaded(id);
     }
     r3g.BufferData(t,n,p,usage);
+    if(r&&r->es2&&id&&p&&usage==0x88e4){
+        unsigned err=r3g.GetError();
+        if(err){if(!r3_pending_error)r3_pending_error=err;}
+        else if(t==R3_INDEX||r3_xyuv_candidate(n,p))r3_es2_capture(r,id,n,p,usage);
+    }
 }
 static void r3_on_DeleteBuffers(int n,const unsigned *ids){
-    R3Renderer *r=r3_active();
-    if(r)r3_flush(r,R3_BARRIERS);
+    R3Renderer *r=r3_buffer_owner();
+    if(r&&r->enabled)r3_flush(r,R3_BARRIERS);
     if(ids)for(int i=0;i<n;i++)if(ids[i]){
         unsigned id=ids[i];mx_uploaded(id);
         if(r){
@@ -175,6 +182,35 @@ static unsigned r3_on_GetError(void){
     return r3g.GetError();
 }
 /* Calls that can change the target, coverage, blend, order or visibility. */
+#if FL_GAME_BUILD == 765779
+#define R3_BOUNDARIES(F) \
+ F(0x4bb610,DeleteFramebuffers,(int n,const unsigned *ids),(n,ids)) \
+ F(0x4bb650,Viewport,(int x,int y,int w,int h),(x,y,w,h)) \
+ F(0x4bb668,StencilMask,(unsigned m),(m)) \
+ F(0x4bb670,ColorMask,(unsigned char a,unsigned char b,unsigned char c,unsigned char d),(a,b,c,d)) \
+ F(0x4bb678,DepthMask,(unsigned char m),(m)) \
+ F(0x4bb688,Clear,(unsigned m),(m)) \
+ F(0x4bb698,CompressedTexImage2D,(unsigned t,int l,unsigned f,int w,int h,int b,int size,const void *d),(t,l,f,w,h,b,size,d)) \
+ F(0x4bb6a0,TexImage2D,(unsigned t,int l,int f,int w,int h,int b,unsigned fmt,unsigned ty,const void *d),(t,l,f,w,h,b,fmt,ty,d)) \
+ F(0x4bb6c8,ReadPixels,(int x,int y,int w,int h,unsigned fmt,unsigned ty,void *d),(x,y,w,h,fmt,ty,d)) \
+ F(0x4bb6e0,RenderbufferStorage,(unsigned t,unsigned f,int w,int h),(t,f,w,h)) \
+ F(0x4bb6e8,FramebufferTexture2D,(unsigned t,unsigned a,unsigned tt,unsigned tex,int m),(t,a,tt,tex,m)) \
+ F(0x4bb6f8,FramebufferRenderbuffer,(unsigned t,unsigned a,unsigned tt,unsigned buf),(t,a,tt,buf)) \
+ F(0x4bb720,BindFramebuffer,(unsigned t,unsigned id),(t,id)) \
+ F(0x4bb730,StencilOp,(unsigned a,unsigned b,unsigned c),(a,b,c)) \
+ F(0x4bb738,StencilFunc,(unsigned f,int ref,unsigned m),(f,ref,m)) \
+ F(0x4bb740,DepthFunc,(unsigned f),(f)) \
+ F(0x4bb748,PolygonOffset,(float a,float b),(a,b)) \
+ F(0x4bb750,CullFace,(unsigned v),(v)) \
+ F(0x4bb758,FrontFace,(unsigned v),(v)) \
+ F(0x4bb760,DeleteRenderbuffers,(int n,const unsigned *ids),(n,ids)) \
+ F(0x4bb768,Scissor,(int x,int y,int w,int h),(x,y,w,h)) \
+ F(0x4bb778,Finish,(void),()) \
+ F(0x4bb780,Disable,(unsigned cap),(cap)) \
+ F(0x4bb788,Enable,(unsigned cap),(cap)) \
+ F(0x4bb790,BlendEquation,(unsigned what),(what)) \
+ F(0x4bb798,BlendFunc,(unsigned a,unsigned b),(a,b))
+#else
 #define R3_BOUNDARIES(F) \
  F(0x4c0608,DeleteFramebuffers,(int n,const unsigned *ids),(n,ids)) \
  F(0x4c0648,Viewport,(int x,int y,int w,int h),(x,y,w,h)) \
@@ -202,7 +238,31 @@ static unsigned r3_on_GetError(void){
  F(0x4c0780,Enable,(unsigned cap),(cap)) \
  F(0x4c0788,BlendEquation,(unsigned what),(what)) \
  F(0x4c0790,BlendFunc,(unsigned a,unsigned b),(a,b))
+#endif
 #define R3_MAKE(offset,name,proto,args) static void (*r3_##name)proto; \
     static void r3_on_##name proto{r3_barrier();r3_##name args;}
+#define r3_on_BlendFunc r3_flush_BlendFunc
+#define r3_on_StencilMask r3_flush_StencilMask
 R3_BOUNDARIES(R3_MAKE)
+#undef r3_on_StencilMask
+#undef r3_on_BlendFunc
 #undef R3_MAKE
+/* Keep translucent triangles in submission order across redundant state
+ * requests. Always forward the driver command, even when no flush is due. */
+static void r3_on_BlendFunc(unsigned src,unsigned dst) {
+    R3Renderer *r=r3_active();
+    if(r3_mask_opt && r && r->q.calls &&
+       (unsigned)r3_int(0x80c9)==src && (unsigned)r3_int(0x80cb)==src &&
+       (unsigned)r3_int(0x80c8)==dst && (unsigned)r3_int(0x80ca)==dst){
+        R3_INC(R3_STABLE_STATE);
+        r3_BlendFunc(src,dst);
+    } else r3_flush_BlendFunc(src,dst);
+}
+static void r3_on_StencilMask(unsigned mask) {
+    R3Renderer *r=r3_active();
+    if(r3_mask_opt && r && r->q.calls &&
+       (unsigned)r3_int(0x0b98)==mask && (unsigned)r3_int(0x8ca5)==mask){
+        R3_INC(R3_STABLE_STATE);
+        r3_StencilMask(mask);
+    } else r3_flush_StencilMask(mask);
+}

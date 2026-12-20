@@ -241,7 +241,7 @@ static void test_activation(void) {
     CHECK(fl_plan_all(-1)==-5 && fl_plan_all(64)==-5 && fl_plan_all(32)==-5,"invalid configurations");
     uint8_t memory[128]={0},after[64]={1};
     g_srv_base=(uintptr_t)memory;
-    g_srv_rvas=&g_sj_win64_rvas_srv_768513;
+    g_srv_rvas=&g_sj_win64_rvas_srv_active;
     CHECK(!fl_stage(memory,after,65),"oversized change");
     CHECK(!fl_stage((void*)(g_srv_base+g_srv_rvas->access_end-1),after,3),"outside known image");
     CHECK(fl_stage(memory,after,4) && !fl_stage(memory+1,after,1),"overlap rejected");
@@ -274,7 +274,7 @@ static int file_check(const wchar_t *path,int client) {
     uint8_t *file=malloc(bytes);
     if (!file || fread(file,1,bytes,f)!=(size_t)bytes) return 0;
     fclose(f);
-    g_srv_rvas=client?&g_sj_win64_rvas_cli_768513:&g_sj_win64_rvas_srv_768513;
+    g_srv_rvas=client?&g_sj_win64_rvas_cli_active:&g_sj_win64_rvas_srv_active;
     if (bytes<(long)sizeof(IMAGE_DOS_HEADER)) return 0;
     const IMAGE_DOS_HEADER *dos=(const IMAGE_DOS_HEADER*)file;
     if (dos->e_magic!=IMAGE_DOS_SIGNATURE || dos->e_lfanew<0 ||
@@ -329,7 +329,7 @@ static int file_check(const wchar_t *path,int client) {
     CHECK(!fl_meter_signature() && !fl_count,"moved vtable target refused before staging");
     *slot^=1;
     int state=fl_plan_all(FL_ALL);
-    printf("DST profile 768513 %s preflight=%d sites=%d\n",client?"host":"server",state,fl_count);
+    printf("DST profile " FL_BUILD_TEXT " %s preflight=%d sites=%d\n",client?"host":"server",state,fl_count);
     CHECK(state==1 && fl_count>65,"all planned sites matched");
     const uint8_t *entry=image+g_srv_rvas->spatial.em_upd_ent_pos;
     CHECK(fl_em_site && fl_em_site->address==entry && fl_em_site->length==10 &&
@@ -347,7 +347,13 @@ static int file_check(const wchar_t *path,int client) {
           "movement optimization disabled means no joined dispatch");
     fl_drop_plan();
     if(!client){
+#if FL_GAME_BUILD == 765779
+        const unsigned calls[]={0x3919f5u,0x391a09u,0x391bf3u,0x391c11u};
+#elif FL_GAME_BUILD == 768513
         const unsigned calls[]={0x396065u,0x396079u,0x396263u,0x396281u};
+#else
+        const unsigned calls[]={0x396025u,0x396039u,0x396223u,0x396241u};
+#endif
         for(unsigned n=0;n<4;++n) {
             unsigned last=calls[n]+4;
             image[last]^=1;
@@ -436,8 +442,16 @@ static int file_check(const wchar_t *path,int client) {
     image[g_srv_rvas->direct.fn_fol_stop+15]^=1;
     CHECK(fl_plan_all(FL_ALL)==-29,"FollowSymbol mismatch at final signature byte");
     fl_drop_plan();
+    image[g_srv_rvas->bullet.sync_motion_states]^=1;
+    CHECK(fl_plan_resilient(FL_ALL)==1 && fl_retry_count==2 &&
+          fl_disabled_mask==(128|FL_DIRECT) && (fl_flags&FL_SPATIAL) && (fl_flags&FL_NET) &&
+          !(fl_flags&FL_DIRECT) && !g_srv_direct_verified && !g_srv_phys_update_active_hooked,
+          "two independent faults only disable the affected groups");
+    fl_drop_plan();
+    image[g_srv_rvas->bullet.sync_motion_states]^=1;
     image[g_srv_rvas->direct.fn_fol_stop+15]^=1;
     image[g_srv_rvas->bullet.step_sim]^=1;
+    CHECK(fl_plan_resilient(FL_ALL)==-10 && !fl_count,"shared meter is mandatory");
     CHECK(!fl_meter_signature(),"changed mandatory bytes refused before staging");
     CHECK(fl_plan_all(767)==-10,"incompatible physics is refused");
     fl_drop_plan();
@@ -451,11 +465,15 @@ static int file_check(const wchar_t *path,int client) {
     free(copy);
     return 1;
 }
+#if FL_GAME_BUILD != 765779
 #include "layout768513.inc"
+#endif
 
+#include "../../profiles/regression.inc"
 int wmain(int argc,wchar_t **argv) {
     setvbuf(stdout,NULL,_IONBF,0);
     fl_upstream_tests();
+    fl_guard_tests();
     fl_groups_enabled=1;
     test_index_130();
     test_order130();
@@ -471,12 +489,18 @@ int wmain(int argc,wchar_t **argv) {
     test_pairs144();
     test_stability117();
     test_stability124();
+#if FL_GAME_BUILD != 765779
     test_layout768513();
+#endif
     test_options();
     test_physics_modes();
     test_pace();
     test_activation();
     fl_pairs_enabled=1;
+    if(argc==2 && !wcscmp(argv[1],L"--kernels")){
+        printf("%d kernel checks, %d failed (no executable checks requested)\n",g_tests_run,g_tests_failed);
+        return g_tests_failed?1:0;
+    }
     CHECK(argc==3,"supply the server and client images to run the signature tests");
     if (argc==3) {
         CHECK(file_check(argv[1],0),"read server");

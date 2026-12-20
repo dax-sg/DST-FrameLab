@@ -1,6 +1,10 @@
 static double fl_query(int32_t key) {
+    if (key==936) return FL_GAME_BUILD;
+    if (key==937) return fl_disabled_mask;
+    if (key==938) return fl_retry_count;
+    if (key==939) return fl_last_rejection;
     if (key==930) return fl_compat;
-    if (key==932) return 10800;
+    if (key==932) return 11000;
     if (key==933) return fl_pacer.recoveries;
     if (key==934) return fl_pacer.capped*1000.;
     if (key==935) return fl_pacer.catching_up;

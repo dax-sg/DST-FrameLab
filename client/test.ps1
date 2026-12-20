@@ -57,6 +57,14 @@ try {
         if ($LASTEXITCODE -ne 0) {throw "Mesh controller tests failed"}
         & $LuaJIT -joff tests/mesh_controller.lua
         if ($LASTEXITCODE -ne 0) {throw "Mesh interpreted tests failed"}
+        & $LuaJIT tests/wildrender111.lua
+        if ($LASTEXITCODE -ne 0) {throw 'WildRender ownership checks failed'}
+        & $LuaJIT -joff tests/wildrender111.lua
+        if ($LASTEXITCODE -ne 0) {throw 'Interpreted WildRender ownership checks failed'}
+        & $LuaJIT tests/profile_fallback.lua
+        if ($LASTEXITCODE -ne 0) {throw 'Unknown profile fallback failure'}
+        & $LuaJIT -joff tests/profile_fallback.lua
+        if ($LASTEXITCODE -ne 0) {throw 'Interpreted profile fallback failure'}
         & $LuaJIT tests/workshop_prewarm.lua
         if ($LASTEXITCODE -ne 0) {throw 'Workshop prewarm checks failed'}
         & $LuaJIT -joff tests/workshop_prewarm.lua

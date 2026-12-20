@@ -17,7 +17,7 @@ function Index:GetSaveData(cb)
 end
 ]]
 local limit='test:1: main function has more than 65536 constants'
-local good='return {map={width=1,height=1,tiles="a",prefab="cave"},ents={}}'
+local good='return {meta={saveversion=5.27},map={width=1,height=1,tiles="a",prefab="cave",topology={ids={},colours={},edges={},nodes={},level_type="SURVIVAL",overrides={}}},ents={}}'
 local function instance(mode,client,changed)
     local pending,calls,received,log=nil,0,nil,{}
     local api={TheSim={},SaveIndex={},ShardIndex={},print=function(s)log[#log+1]=s end}
@@ -56,7 +56,7 @@ end
 local off,original=instance(0,false)
 original(good,false)
 check(off.FrameLabSaveStatus().state=="off" and off.FrameLabSaveStatus().reads==0)
-local packet='return {map={width=1,height=1,prefab="cave",topology={},tiles="",tiledata="VlJTTgABAAAAAAA=",nodeidtilemap="VlJTTgABAAAAAAA="}}'
+local packet='return {meta={saveversion=5.27},ents={},map={width=1,height=1,prefab="cave",topology={ids={},colours={},edges={},nodes={},level_type="SURVIVAL",overrides={}},tiles="",tiledata="VlJTTgABAAAAAAA=",nodeidtilemap="VlJTTgABAAAAAAA="}}'
 local srv,serverRead=instance(1,false)
 serverRead(packet,false)
 check(srv.FrameLabSaveStatus().last.reason=="structure")
@@ -66,7 +66,7 @@ check(cli.FrameLabSaveStatus().last.network_layers)
 network(packet:gsub('height=1','height=5'),false)
 network(packet:gsub('VlJTTgAB','invalid!'),false)
 network(packet:gsub('AAA=','AA=='),false)
-network(packet:gsub('topology={}%,',''),false)
+network(packet:gsub('topology=%b{}%,',''),false)
 check(cli.FrameLabSaveStatus().recovered==1 and cli.FrameLabSaveStatus().failed==4)
 local changed,foreign=instance(1,false,true)
 foreign(good,false)
@@ -81,10 +81,10 @@ info.last.result="tampered"
 check(api.FrameLabSaveStatus().last.result=="recovered")
 check(read(good.."\n\0",true).map.width==1)
 local function wrapped(body,key)
-    return 'local savedata={} local tablefunctions={} tablefunctions["map_fn"]=function() return '..body..
+    return 'local savedata={} local tablefunctions={} savedata["ents"]={} tablefunctions["meta_fn"]=function() return {saveversion=5.27} end savedata["meta"]=tablefunctions["meta_fn"]() tablefunctions["map_fn"]=function() return '..body..
         ' end savedata["map"]=tablefunctions["'..(key or "map_fn")..'"]() return savedata'
 end
-local map='{width=8,height=8,tiles="abc",prefab="forest"}'
+local map='{width=8,height=8,tiles="abc",prefab="forest",topology={ids={},colours={},edges={},nodes={},level_type="SURVIVAL",overrides={}}}'
 check(read(wrapped(map),true).map.width==8)
 local bad={good.." trailing", good.."\0\0",good:sub(1,-2),good.." ; run()",string.char(27).."Lua",
     "return {map={}}","return {map={width=1,height=1,prefab=\"cave\"}}","return {map="..map..",ents=2}",
@@ -104,7 +104,7 @@ for _,pair in ipairs({{false,limit},{nil,limit.."!"},{nil,"binary bytecode prohi
     read(good,false)
     check(api.FrameLabSaveStatus().last.result=="failed")
 end
-local rich='return {map='..map..',meta={false,true,[false]=4,["local"]={x=-1.5e+3,s="a\\"b\\\\c\\000\\010",t="\\228\\184\\173\\230\\150\\135"},[4]=12345}}'
+local rich='return {ents={},map='..map..',meta={false,true,[false]=4,["local"]={x=-1.5e+3,s="a\\"b\\\\c\\000\\010",t="\\228\\184\\173\\230\\150\\135"},[4]=12345}}'
 local details,run,_,output=instance(2,false)
 local parsed=run(rich,true,"ShardIndex",true)
 local expected=assert(loadstring(rich))()
@@ -113,7 +113,7 @@ check(parsed.meta[1]==false and parsed.meta[false]==4 and parsed.meta[4]==12345)
 check(details.FrameLabSaveStatus().last.jump==false)
 details.c_framelab_save()
 check(#output==3 and not table.concat(output):find("12345",1,true))
-local huge='return {map={width=2,height=2,tiles="a",prefab="cave",points={'..string.rep('{x=1},',65537)..'}}}'
+local huge='return {meta={saveversion=5.27},ents={},map={topology={ids={},colours={},edges={},nodes={},level_type="SURVIVAL",overrides={}},width=2,height=2,tiles="a",prefab="cave",points={'..string.rep('{x=1},',65537)..'}}}'
 details.RunInSandbox=function(text)
     local fn,err=loadstring(text)
     if not fn then return nil,err end
@@ -122,4 +122,20 @@ end
 local data=run(huge,true)
 check(#data.map.points==65537 and data.map.points[1]~=data.map.points[65537])
 check(details.FrameLabSaveStatus().last.result=="recovered")
+check(details.FrameLabSaveStatus().last.phase=="decoded")
+for _,client in ipairs({true,false}) do
+    local g,dispatch=instance(1,client)
+    for _,key in ipairs({"meta","ents","topology","ids","colours","edges","nodes","level_type","overrides"}) do
+        dispatch((good:gsub(key.."=","missing=")),false)
+        local state=g.FrameLabSaveStatus()
+        check(state.last.phase=="failed" and state.recovered==0 and state.decoded==0)
+    end
+    dispatch((good:gsub("saveversion=5.27","saveversion=false")),false)
+    dispatch((good:gsub("ents={}","ents={bat=false}")),false)
+    check(g.FrameLabSaveStatus().last.reason=="entity_group")
+    local old=good:gsub("saveversion=5.27",""):gsub(",overrides={}","")
+    check(dispatch(old,true).map.topology.overrides==nil)
+    local status=g.FrameLabSaveStatus()
+    check(status.last.result=="awaiting_upgrade" and status.last.phase=="decoded" and status.decoded==1 and status.recovered==0)
+end
 print("FrameLab world reader checks",checks,"negative fixtures",#bad)

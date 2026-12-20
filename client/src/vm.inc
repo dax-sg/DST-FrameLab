@@ -4,6 +4,11 @@ FL_GLOBAL lua_State *fl_owner;
 FL_GLOBAL DWORD fl_owner_thread;
 FL_GLOBAL uint64_t fl_relocated_thread,fl_other_l;
 FL_GLOBAL uint64_t fl_registered_fast,fl_find_calls, fl_luna_calls, fl_luna_hits, fl_direct_calls, fl_zip_hits;
+#ifdef FL_NAMESPACED
+#define fl_find_fast_results FL_UNIQUE(fl_find_fast_results)
+#define fl_find_stock_results FL_UNIQUE(fl_find_stock_results)
+#endif
+FL_GLOBAL uint64_t fl_find_fast_results, fl_find_stock_results;
 FL_GLOBAL int fl_tag_index;
 FL_GLOBAL int g_srv_direct_verified;
 static int fl_direct_count;
@@ -59,7 +64,7 @@ static int fl_vm_layout(lua_State *L) {
         tabref(L->env)!=lua_topointer(L,LUA_GLOBALSINDEX)) return 0;
     lua_pushinteger(L,42);
     int ok=tvisnum(L->top-1) && numV(L->top-1)==42;
-    lua_pushliteral(L,"FrameLab:768513");
+    lua_pushliteral(L,"FrameLab:" FL_BUILD_TEXT);
     ok=ok && tvisstr(L->top-1) && strV(L->top-1)->len==15 &&
        strVdata(L->top-1)==lua_tolstring(L,-1,NULL);
     void *ud=lua_newuserdata(L,24);

@@ -83,11 +83,14 @@ local function run(k)
     local on=loops[k]
     if not mode(on) then return finish(false,"mode rejected "..k) end
     inst:DoStaticTaskInTime(.65,function()
+        local sample=G.rawget(G,"FrameLabTweenSample")
+        local initial=sample and sample()
         local before=tween.GetStats()
         local a=snapshot()
         inst:DoStaticTaskInTime(2.1,function()
             local b=snapshot()
             local after=tween.GetStats()
+            local joint=sample and sample(initial)
             local frames=b.r3.frames-a.r3.frames
             local ms=b[1]-a[1]
             local msg=fmt("SAMPLE i=%d on=%d status=%d ms=%.3f frames=%d hz=%.2f p50=%.3f p95=%.3f interp=%d elements=%d phys_skip=%d",
@@ -96,15 +99,16 @@ local function run(k)
                 after.tweened_elements-before.tweened_elements,b[7]-a[7])
             for _,key in G.ipairs({"input","batches","saved","skinned","bloom","multi_texture","multi_material","native","replayed",
                 "hits","misses","transparent","failures","unsupported","buffer_fallback","layout_fallback","singles","repeated_geometry",
-                "shader_fallback","state_breaks","barriers","source_switches","submit_us"}) do
+                "shader_fallback","state_breaks","barriers","source_switches","submit_us","captures","geometry_hits","geometry_misses","masked","stable_state"}) do
                 msg=msg..fmt(" %s=%.0f",key,b.r3[key]-a.r3[key])
             end
-            emit(msg..fmt(" ram=%.0f slots=%d",b.r3.cache_bytes,b.r3.slots))
+            emit(msg..fmt(" ram=%.0f slots=%d gles=%s joint=%s",b.r3.cache_bytes,b.r3.slots,
+                G.tostring(b.r3.gles),G.tostring(joint and joint.joint_active)))
             valid=check_actors() and valid and frames>0 and ms>0 and before.enabled and after.enabled and
                 after.installed and after.interpolated_frames>before.interpolated_frames and
                 after.tweened_elements>before.tweened_elements and b.r3.failures==0 and
                 b[7]==a[7] and b.r3.requested==on and
-                (on and b.r3.saved>a.r3.saved and b.r3.batches>a.r3.batches and b.r3.status==3
+                (on and joint and joint.joint_active and b.r3.saved>a.r3.saved and b.r3.batches>a.r3.batches and b.r3.status==3
                 or not on and b.r3.saved==a.r3.saved and b.r3.status==1)
             run(k+1)
         end)

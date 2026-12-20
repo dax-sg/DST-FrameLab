@@ -1,93 +1,88 @@
-# FrameLab Client 1.10.0
+# FrameLab Client 1.12.0
 
-[简体中文](README.md) · [Project](../README.en.md) · [Changelog](../CHANGELOG.en.md) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180&l=english) · [Download ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768513-c1.10.0-s1.8.0/FrameLab-ClientMod-768513-v1.10.0.zip)
+[简体中文](README.md) · [Project](../README.en.md) · [Server guide](../server/README.en.md) · [Changelog](../CHANGELOG.en.md) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180&l=english)
 
-**Author** · 大雄(山哥)
+**Author**  大雄(山哥)  |  Windows x64  |  Tested on Don't Starve Together 768736
 
-Improve loading, rendering and packets in busy worlds. Other players do not need this mod. Simulation speed depends on the host.
+Use this edition on your own PC to reduce loading work, improve rendering in busy bases and try faster trips between the surface and caves. It works when you join someone else's world. The host and other players do not need it. Server simulation still depends on the host.
 
-**Windows 64-bit** · Tested on DST 768513 with [DontStarveLuaJIT2](https://steamcommunity.com/sharedfiles/filedetails/?id=3444078585) 3.7.0 standard. Enable the prerequisite, enable FrameLab under Client Mods and restart fully. LuaJIT2 loads the unsigned `FrameLabClient.dll` from the mod folder.
+**Required**  Install and enable the regular edition of [DontStarveLuaJIT2](https://steamcommunity.com/sharedfiles/filedetails/?id=3444078585) following its instructions. Tested with 3.7.0. It loads the unsigned `FrameLabClient.dll` from this mod's directory. Enable one copy under Client Mods, save your settings, quit the game completely and relaunch.
 
-## Where to start
+## Upgrading from 1.10.0
 
-- **Joining a server** · Start with the defaults. Fast joining and asset prefetch are on.
-- **Large bases and crowds** · Select Vulkan in LuaJIT2. Keep R2 for distant views. If nearby crowds are also expensive to draw, try R3 and compare the same scene after restarting.
-- **Frequent cave trips** · Try fast transfers. If a mod or the HUD stops working after a switch, turn transfers off and restart. Fast joining can stay on.
+- Keep your subscription, saves and 12 existing settings. The new FrameLab status button starts on. The experimental R3 blending and stencil option starts off. Fast cave transfers and R3 keep your previous choices.
+- Click **FrameLab** at the bottom right of the main menu or pause menu. Settings and status follow the game language. Chinese locales use Chinese and other locales use English. Turn pages with the arrows. Press Esc or Back to close. If you hide the button, run `c_framelab_panel()` in the local console.
+- Green means active or in compatibility mode. Yellow points to a wait, a restart or a partial fallback. Red flags startup, platform or conflict issues. Open the panel for details. It samples once a second while open and stops detailed sampling when closed.
 
-Mod details and settings follow the game language. English is the fallback.
+## What the six pages tell you
 
-## Loading and cave transfers
+- **Runtime**  Compare game, host, mod metadata, script, loaded DLL and source. Look for 1.12.0 and build 11200. An entry in the game's mod index alone does not prove a plugin is running.
+- **Features**  Check physics, queries, entities, loading, save reading, transfers and rendering separately. An unsupported game update can send individual features back to stock behavior.
+- **Compatibility**  Look for duplicate installs, another runtime, overlapping loaders, transfer plugins, interpolation and rendering conflicts.
+- **Rendering and interpolation**  Watch moving creatures in one world. Joint activity requires batches, saved draws, interpolated frames and tweened elements to rise across samples. A paused or still scene may need another sample.
+- **RAM loading**  See decompression, prefetch, hits and failures. Fast joining can work with the old ZIP entry disabled. Some buffers share data, so adding all the figures overcounts memory.
+- **Saves and transfers**  Check map read time, trips in each direction and the last fallback. A decoded map counts as a successful transfer only after world setup and entry notification finish. Manual reconnects do not count. Counters reset on restart.
 
-- **Fast joining (FastJoin) · On** · Preload scripts once LuaJIT2 confirms the Workshop path. Files can be read before the archive is ready. Changes to files or the mod list trigger new checks.
-- **Asset prefetch (FastAssets) · On** · With FastJoin, shaders and UI assets come first. Later reads follow the order learned this session. Animation ZIPs can be unpacked early. Texture buffers can be reused. Shader reuse requires matching inputs, macros and dependencies.
-- **Prefetch workers (FastWorkers) · 2** · Use 1–8 workers for scripts, mods and animations. Try 1 if hosting. Core count can limit concurrency.
-- **Prefetch memory (FastMemory) · 256 MiB** · Choose 64, 128, 256, 384 or 512 MiB for animation buffers. This budget shrinks under memory pressure. Other allocations are separate.
-- **Fast cave transfers (FastJump) · Off** · Reuse Lua between surface and caves when compatible. Networking and world setup still take time. A mod can require a full reload. Tasks resume if a transfer fails in the old world.
-- **Large save support · Automatic** · If a function exceeds 65,536 constants during a join or cave transfer, FrameLab can recover supported maps in RAM. Options include Off and Auto + details. Use `c_framelab_save()` for read results. With fast transfers enabled, `DSTFastJump.Diagnostics()` shows map read time and fallbacks.
-- **Loading profiler (FastProfile) · Off** · Writes diagnostics only when enabled with an output directory set in LOADPROF_OUT before launch. Loading caches stay in RAM until exit.
+## Joining, prefetch and cave travel
 
-## Rendering options
+- **Fast joining and Asset prefetch | On**  After locating the Workshop folder, FrameLab reads and decompresses scripts in RAM and reuses validated mod sources, paths and translations. It prioritizes shaders and UI, then preloads atlases, textures and animations. Changed assets are checked again. No large disk cache is built.
+- **Prefetch workers | 2**  Choose 1 to 8 shared workers for scripts, mods and animations. Low core counts limit concurrency. Try 1 if hosting on the same PC causes contention.
+- **Prefetch memory | 256 MiB**  A 64 to 512 MiB budget for animation prefetch buffers. It shrinks under memory pressure. Other game and rendering allocations are separate.
+- **Fast cave transfers | Off**  Reuses the Lua state when possible. Checks map source, settings, topology, active assets and cleanup. If a mod needs a rebuild or a check fails, the game can take its usual route. Jobs and rendering resume if you stay in the old world. Disable this option and restart if a mod or UI breaks after travel.
+- **Large save support | Auto**  On a LuaJIT constant limit, retry supported maps in RAM without rewriting saves. Choose Off or Auto + details as needed. Run `c_framelab_save()` for the result. This cannot repair arbitrary corruption.
+- **Loading profiler | Off**  To write diagnostic records, enable it and set `LOADPROF_OUT` to an output folder before launch. Network traffic, host readiness, resource creation and mod initialization still affect total load time.
 
-**R1** caches shader parameter locations, avoids redundant matrix and color changes, speeds up transforms and skips bloom outside the relevant area. Compatible animation paths upload only the bone data needed for the current frame. R1 also works without R2.
+## Rendering choices
 
-**Distant meshes (SceneryMesh) · R2** combines compatible layers of one animation in draw order on Vulkan. The default mode starts at camera distance 76, including the first OB high view. The farther preset starts at 100. OB is optional. Special materials use the normal renderer. Asset changes invalidate old meshes and idle entries are reclaimed.
+**R1**  Reuses shader locations and reduces repeated matrix, color and bone uploads. Applicable base optimizations remain available with distant meshes disabled.
 
-**Legacy batching (AnimationBatch)** checks 11 stock builds by default, including spiders, bees, frogs, butterflies, bats, smallbirds, pengulls, swimming hounds and pigs. Options include spiders only or off. Entities still draw separately. Disable this option if a skin looks slightly different.
+**Distant meshes (R2)**  On Vulkan, combines layers of the same animation in order. Include OB view starts at camera distance 76. Very far starts at 100. OB is optional. Special materials retain the original draw path.
 
-**R3 dynamic batching (R3Batch) · Off** combines consecutive compatible layers across entities while preserving pose and draw order. It handles multiple atlases and materials, equipment, tint, bones and bloom. Fully transparent layers are skipped only when safe. Unsupported draws return to the game.
+**Legacy batching**  Defaults to 11 verified stock creature builds. Try Spiders only or Off if textures look wrong, then restart.
 
-- R3 supports Vulkan and D3D11. Auto may pick OpenGL ES 2.0, where missing features cause a fallback. Avoid stacking batch renderers.
-- R3 suspends R2, legacy batching and bone trimming. Settings are kept. For visual glitches, disable R3 and restart.
-- A previous 252-frame test on 768513 with 160 animated instances saved 948,372 draw submissions. Both modes remained near 60 FPS.
+**R3 dynamic batching | Off**  Try this for crowds at close range. Combines adjacent compatible draws across entities in submission order. Cached geometry still gets the current pose, bones, tint and material. Supports checked GLES3 and older ANGLE GLES2 paths. Unknown states keep stock draws. R3 or interpolation pauses R2 and legacy batching while keeping their settings.
 
-**Adaptive bloom (HighViewBloom) · Off** temporarily pauses glow during sustained heavy load with a high camera and many animations. Auto and high-refresh modes use thresholds of 55 and 90 screen updates per second. Zooming in restores glow and your saved preference stays intact. Works alongside R3 and Tween.
+- **R3 blending and stencil | Experimental, off**  Requires R3. Combines equivalent states or skips draws proven to have no effect. Preserves translucent edges and stencil writes. If visuals change, turn this option off first and restart.
+- **Adaptive bloom | Off**  Pauses glow under sustained load in dense, zoomed-out scenes. Auto and High refresh use 55 and 90 screen updates per second. Zoom in to restore your preference.
 
-## Crowded areas
+## Animation Tween and WildRender
 
-- **Spatial queries** skip cells that cannot contain a match, then check current positions, full tag conditions and distances. Duplicate tags and near ties retain the game's selection rules.
-- **Packet processing** keeps the initial world snapshot intact. After joining, entity creation uses an ordered queue with a default budget of about 5 ms per frame. Physics objects wake in batches. One large packet can exceed the budget and some objects may appear slightly later.
-- **Entity updates and sync** speed up GUID lookups and skip idle pools, invalid objects and redundant network writes. Stock physics substeps are preserved. Special follower, teleport and wake callbacks use game logic.
-- **LuaJIT and memory** streamline common engine calls. FrameLab requests room for 16,384 traces and 32 MiB of machine code. Mods sharing that Lua state may use more memory. See NOTICE.txt for an optional client-only low-memory launch setting.
+**R3 alone or with interpolation**  R3 works on its own. With [DST Animation Tween 0.1.14](https://steamcommunity.com/sharedfiles/filedetails/?id=3844633071), FrameLab leaves animation interpolation to that plugin. We observed both working on the surface, in caves and after returning.
 
-## Compatibility and local hosting
+**With [WildRender](https://steamcommunity.com/sharedfiles/filedetails/?id=3858124859)**  WildRender takes over rendering. FrameLab yields R1, R2, R3, legacy batching and bloom. Compatible queries, calls, RAM loading and interpolation can still work. Requested R3 shows -2 by design. To use R3 again, disable WildRender's native plugin and fully restart. Toggling a graphics option alone leaves its DLL loaded.
 
-**DST Animation Tween** is optional. R3 and [Workshop Tween 0.1.14](https://steamcommunity.com/sharedfiles/filedetails/?id=3844633071) were tested together on client 1.9.1 using D3D11. Enabling Tween reserves the animation entry point and pauses R2, legacy batching and bone trimming. Subscribing alone has no effect.
+## Busy worlds and troubleshooting
 
-**Other loaders** · Disable older copies, standalone loaders and StarveJIT. No extra loading DLLs are needed. If Fast Loading 1.3.1 has cross-world transfers enabled or its setting cannot be read, FrameLab yields transfers for that session and keeps RAM prefetch.
+- Queries filter tags before checking positions, distance and validity. Initial snapshots stay intact. Entity creation is spread across frames in order. Stock physics substeps and callbacks are preserved.
+- **CPU split | Off**  When hosting locally, set both this mod and [FrameLab Server](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184) to Auto (same PC). Restart both and join the same world. Check for `cpu_split=active` on both sides.
+- Avoid stacking StarveJIT, another loader or another transfer plugin. Still seeing an old version? Let Steam finish, check for a local duplicate and quit completely. Returning to the menu does not reload DLLs.
+- Run `c_framelab_health()` locally for diagnostics or `c_framelab()` for counters. If the mod never loaded, the button may be absent. Check enabled mods, the prerequisite and startup logs.
 
-**CPU split (CpuSplit) · Off** · Set both this mod and [FrameLab Server](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184) to automatic on the same PC and restart. Enter the same world. Both processes must report `cpu_split=active` to confirm separate physical cores.
+## Settings and defaults
 
-## Check the local console in a world
+| In-game label | Key | Default | Choices |
+| --- | --- | --- | --- |
+| Distant meshes (R2) | `SceneryMesh` | Include OB view | 1 Very far, 2 Include OB view, 0 Off |
+| Legacy batching | `AnimationBatch` | Verified builds | 1 Verified builds, 2 Spiders only, 0 Off |
+| Adaptive bloom | `HighViewBloom` | Off | 0 Off, 1 Auto, 2 High refresh |
+| CPU split | `CpuSplit` | Off | 0 Off, 1 Auto (same PC) |
+| Fast joining | `FastJoin` | On | 0 Off, 1 On |
+| Fast cave transfers | `FastJump` | Off | 0 Off, 1 On |
+| Asset prefetch | `FastAssets` | On | 0 Off, 1 On |
+| Prefetch workers | `FastWorkers` | 2 workers | 1 1 worker, 2 2 workers, 3 3 workers, 4 4 workers, 5 5 workers, 6 6 workers, 7 7 workers, 8 8 workers |
+| Prefetch memory | `FastMemory` | 256 MiB | 64 64 MiB, 128 128 MiB, 256 256 MiB, 384 384 MiB, 512 512 MiB |
+| Large save support | `LargeSaveMode` | Automatic | 0 Off, 1 Automatic, 2 Auto + details |
+| Loading profiler | `FastProfile` | Off | 0 Off, 1 On |
+| R3 dynamic batching | `R3Batch` | Off | 0 Off, 1 On |
+| R3 blending and stencil (experimental) | `R3Mask` | Off | 0 Off, 1 On |
+| FrameLab status button | `StatusPanel` | On | 0 Off, 1 On |
 
-- **`c_framelab()`** · Check `version=1.10.0` and `native_build=11000`. Run it again for draw, packet, query and memory stats. R3 `status=3` confirms a successful batch. Watch saved grow to confirm ongoing use.
-- `FrameLabCompatibility().restart_options` lists pending native changes. Quit and relaunch after changing R3 or loading settings.
-- **`print(FrameLabLoadingStatus())`** · `join=1` means the script loader is active. `jump=1` means the transfer hook is installed.
-- **`print(FrameLabTweenStatus())`** · active means the tween mod reports enabled. no-api means it was detected without a working status interface.
-- **`c_framelab_sample(10)`** · Sample ten seconds of update intervals, including P99, the longest gap and counts over 50 ms.
+## Manual installation and file checks
 
-Restart fully after native changes. Returning to the menu leaves the DLL loaded.
+Extract the complete `FrameLabClient` folder into `mods`. Keep `modinfo.lua` and `FrameLabClient.dll` side by side. Enable either the local copy or the Workshop copy. To use a source archive, follow the [build instructions](../BUILD.md) first.
 
-## Configuration keys and defaults
+[Settings source](localmod/FrameLabClient/modinfo.lua) · [File checksums](../docs/release-1120-1100/files.json) · [Verification](../docs/release-1120-1100/README.md)
 
-| Option | Key | Default value |
-| --- | --- | ---: |
-| Distant meshes (R2) | `SceneryMesh` | `2` |
-| Legacy batching | `AnimationBatch` | `1` |
-| Adaptive bloom | `HighViewBloom` | `0` |
-| CPU split | `CpuSplit` | `0` |
-| Fast joining | `FastJoin` | `1` |
-| Fast cave transfers | `FastJump` | `0` |
-| Asset prefetch | `FastAssets` | `1` |
-| Prefetch workers | `FastWorkers` | `2` |
-| Prefetch memory | `FastMemory` | `256` |
-| Large save support | `LargeSaveMode` | `1` |
-| Loading profiler | `FastProfile` | `0` |
-| R3 dynamic batching | `R3Batch` | `0` |
+---
 
-[Option definitions](localmod/FrameLabClient/modinfo.lua) · [CPU split](CPU分核.md) · [Build](../BUILD.md) · [Verification](../docs/release-1100-180/README.md) · [R3](../R3渲染说明.md)
-
-## Credits
-
-[Project and past releases](https://github.com/dax-sg/DST-FrameLab/releases) · Includes work adapted from StarveJIT by f1sherb0y and contributors (MIT). Uses DontStarveLuaJIT2 by fesily and contributors (Apache-2.0) and LuaJIT. Credits and licenses included. Cover and icon made with AI assistance.
-
-[Third-party notices](../NOTICE.md)
+[Credits and licenses](../NOTICE.md)  Includes adaptations from StarveJIT by f1sherb0y and contributors (MIT). Uses DontStarveLuaJIT2 by fesily and contributors (Apache-2.0) and LuaJIT. Credits and licenses included. AI-assisted cover and icon.

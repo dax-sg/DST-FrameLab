@@ -203,7 +203,7 @@ static void test_activation(void) {
     CHECK(fl_plan_all(-1)==-5 && fl_plan_all(64)==-5 && fl_plan_all(32)==-5,"invalid configurations");
     uint8_t memory[128]={0},after[64]={1};
     g_srv_base=(uintptr_t)memory;
-    g_srv_rvas=&g_sj_win64_rvas_srv_768513;
+    g_srv_rvas=&g_sj_win64_rvas_srv_active;
     CHECK(!fl_stage(memory,after,65),"oversized change");
     CHECK(!fl_stage((void*)(g_srv_base+g_srv_rvas->access_end-1),after,3),"outside known image");
     CHECK(fl_stage(memory,after,4) && !fl_stage(memory+1,after,1),"overlap rejected");
@@ -236,7 +236,7 @@ static int file_check(const wchar_t *path,int client) {
     uint8_t *file=malloc(bytes);
     if (!file || fread(file,1,bytes,f)!=(size_t)bytes) return 0;
     fclose(f);
-    g_srv_rvas=client?&g_sj_win64_rvas_cli_768513:&g_sj_win64_rvas_srv_768513;
+    g_srv_rvas=client?&g_sj_win64_rvas_cli_active:&g_sj_win64_rvas_srv_active;
     if (bytes<(long)sizeof(IMAGE_DOS_HEADER)) return 0;
     const IMAGE_DOS_HEADER *dos=(const IMAGE_DOS_HEADER*)file;
     if (dos->e_magic!=IMAGE_DOS_SIGNATURE || dos->e_lfanew<0 ||
@@ -291,7 +291,7 @@ static int file_check(const wchar_t *path,int client) {
     CHECK(!fl_meter_signature() && !fl_count,"moved vtable target refused before staging");
     *slot^=1;
     int state=fl_plan_all(FL_ALL);
-    printf("DST profile 768513 %s preflight=%d sites=%d\n",client?"host":"server",state,fl_count);
+    printf("DST profile " FL_BUILD_TEXT " %s preflight=%d sites=%d\n",client?"host":"server",state,fl_count);
     CHECK(state==1 && fl_count>65,"all planned sites matched");
     CHECK(g_srv_spawn_prefab_ok,"stock error reporting entry verified");
     fl_drop_plan();
@@ -329,6 +329,46 @@ static int file_check(const wchar_t *path,int client) {
         for(int i=0;i<fl_count;i++)
             CHECK(fl_plan[i].address!=image+0x0dcbf0,"tween owns DrawAnimFrame");
         fl_drop_plan();
+        /* Verify both renderer startup orders, preserving the non-render prefix. */
+        uint8_t *alloc_entry=image+g_srv_rvas->direct.fn_klei_alloc;
+        uint8_t *free_entry=image+g_srv_rvas->spatial.klei_free;
+        uint8_t oldalloc=*alloc_entry, oldfree=*free_entry;
+        for (int r=0;r<2;++r) {
+            /* Simulate occupied allocator entries in the private test image.
+               No instructions from the fixture are ever executed. */
+            if (r) *alloc_entry=*free_entry=0xe9;
+            fl_compat=FL_COMPAT_WILD|(r?FL_COMPAT_TWEEN:0);
+            r3_selected=r;
+            fl_render_fast=fl_batch_allowed=1;
+            CHECK(fl_plan_all(flags)==1 && fl_count==count-9 &&
+                  fl_flags==(flags&~(FL_BLOOM|FL_UNIFORM)),"WildRender yields only render groups");
+            CHECK(!fl_render_fast && !fl_scene_pose && !fl_batch_allowed && !r3_installed &&
+                  !mx_watching && fl_query(742)==0 && fl_query(951)==0 &&
+                  fl_query(933)==-1 && (!r || fl_query(950)==-2),"render opt-out cannot rearm");
+            for (int j=0;j<fl_count;++j)
+                CHECK(fl_plan[j].address==sites[j].address,"unrelated prefix intact");
+            CHECK(!g_srv_klei_free && !fl_create_entity(NULL,NULL) &&
+                  (fl_flags&FL_DIRECT) && (fl_flags&FL_SPATIAL),
+                  "no private allocator, normal spatial and direct paths retained");
+            if (r) {
+                CHECK(*alloc_entry==0xe9 && *free_entry==0xe9,"foreign allocator left intact");
+                *alloc_entry=oldalloc;
+                *free_entry=oldfree;
+            }
+            CHECK(!memcmp(image,copy,size),"no foreign render writes");
+            fl_drop_plan();
+        }
+        r3_selected=0;
+        r3_status(0);
+        fl_render_fast=fl_batch_allowed=1;
+        fl_compat=0;
+        CHECK(fl_plan_all(flags)==1 && fl_count==count && fl_scene_pose==1,
+              "fresh run restores previous render configuration");
+        fl_compat=FL_COMPAT_WILD;
+        CHECK(fl_yield_render() && fl_count==count-9 && !fl_scene_pose &&
+              g_fastanim_tls_idx==TLS_OUT_OF_INDEXES,"late registration discards pending render suffix");
+        fl_drop_plan();
+        fl_render_fast=fl_batch_allowed=1;
         fl_compat=0;
         for (int j=0;j<count;j++) {
             for (size_t off=0;off<sites[j].length;off++) {
@@ -338,14 +378,14 @@ static int file_check(const wchar_t *path,int client) {
                 size_t site=(size_t)((uint8_t *)sites[j].address-image);
                 if(j>=count-2){
                     CHECK(result==1 && fl_count==count-2 && !fl_scene_pose,"optional pose conflict preserved base path");
-                }else if(site==0x0dcbf0){
+                }else if(site==(FL_GAME_BUILD==765779?0xf30e0:FL_GAME_BUILD==768513?0xdcbf0:0xdcc00)){
                     CHECK(result==1 && fl_compat==FL_COMPAT_DRAW && fl_count==count-3 &&
                           !fl_scene_pose && (fl_flags&FL_UNIFORM),"occupied draw entry leaves shader cache");
                     CHECK(fl_query(933)==1,"foreign draw entry uses forwarded renders");
-                }else if(site==0x5452e8 || site==0x545350){
+                }else if(site==(FL_GAME_BUILD==765779?0x53f988:FL_GAME_BUILD==768513?0x5452e8:0x5452e8) || site==(FL_GAME_BUILD==765779?0x53f9f0:FL_GAME_BUILD==768513?0x545350:0x545350)){
                     CHECK(result==1 && fl_compat==FL_COMPAT_SHADER && fl_count==count-5 &&
                           !(fl_flags&FL_UNIFORM) && !fl_scene_pose,"shader pair rollback is atomic");
-                }else if(site==0x37dc10 || site==0x4d5110 || site==0x4d22c0 || site==0x4d5530){
+                }else if(site==(FL_GAME_BUILD==765779?0x379fb0:FL_GAME_BUILD==768513?0x37dc10:0x37dc00) || site==(FL_GAME_BUILD==765779?0x4d1350:FL_GAME_BUILD==768513?0x4d5110:0x4d5120) || site==(FL_GAME_BUILD==765779?0x4ccfe0:FL_GAME_BUILD==768513?0x4d22c0:0x4d22d0) || site==(FL_GAME_BUILD==765779?0x4cff90:FL_GAME_BUILD==768513?0x4d5530:0x4d5540)){
                     CHECK(result==1 && fl_compat==FL_COMPAT_BLOOM && fl_count==count-4 &&
                           !(fl_flags&FL_BLOOM) && fl_scene_pose,"bloom conflict preserves R2");
                     CHECK(fl_query(933)==0,"bloom unavailable retains legacy signal");
@@ -403,8 +443,16 @@ static int file_check(const wchar_t *path,int client) {
     image[g_srv_rvas->direct.fn_fol_stop+15]^=1;
     CHECK(fl_plan_all(FL_ALL)==-29,"FollowSymbol mismatch at final signature byte");
     fl_drop_plan();
+    image[g_srv_rvas->bullet.sync_motion_states]^=1;
+    CHECK(fl_plan_resilient(FL_ALL)==1 && fl_retry_count==2 &&
+          fl_disabled_mask==(128|FL_DIRECT) && (fl_flags&FL_SPATIAL) && (fl_flags&FL_NET) &&
+          !(fl_flags&FL_DIRECT) && !g_srv_direct_verified && !g_srv_phys_update_active_hooked,
+          "two independent faults only disable the affected groups");
+    fl_drop_plan();
+    image[g_srv_rvas->bullet.sync_motion_states]^=1;
     image[g_srv_rvas->direct.fn_fol_stop+15]^=1;
     image[g_srv_rvas->bullet.step_sim]^=1;
+    CHECK(fl_plan_resilient(FL_ALL)==-10 && !fl_count,"shared meter is mandatory");
     CHECK(!fl_meter_signature(),"changed mandatory bytes refused before staging");
     CHECK(fl_plan_all(767)==-10,"incompatible physics is refused");
     fl_drop_plan();
@@ -462,11 +510,15 @@ static void test_client_memory(void) {
     CHECK(fl_app_mem(92)>0. && fl_app_mem(93)>0.,"Windows private and resident memory counters");
 }
 
+#if FL_GAME_BUILD != 765779
 #include "layout768513.inc"
+#endif
 
+#include "../../profiles/regression.inc"
 int wmain(int argc,wchar_t **argv) {
     setvbuf(stdout,NULL,_IONBF,0);
     fl_upstream_tests();
+    fl_guard_tests();
     test_index_130();
     test_render130();
     fl_test_pose();
@@ -477,17 +529,23 @@ int wmain(int argc,wchar_t **argv) {
     test_batch_files();
     test_stability117();
     test_stability124();
+#if FL_GAME_BUILD != 765779
     test_layout768513();
+#endif
     test_client_memory();
     test_options();
     test_physics_modes();
     test_pace();
     test_activation();
+    if(argc==2 && !wcscmp(argv[1],L"--kernels")){
+        printf("%d kernel checks, %d failed (no executable checks requested)\n",g_tests_run,g_tests_failed);
+        return g_tests_failed?1:0;
+    }
     CHECK(argc==3,"supply the server and client images to run the signature tests");
     if (argc==3) {
         CHECK(file_check(argv[1],0),"read server");
         CHECK(file_check(argv[2],1),"read client");
-        CHECK(fl_asset_choice(argv[2],fl_asset_compatible)==2047,"768513 animation assets");
+        CHECK(fl_asset_choice(argv[2],fl_asset_compatible)==2047,"current animation assets");
     }
     printf("%d kernel/preflight checks, %d failed\n",g_tests_run,g_tests_failed);
     return g_tests_failed?1:0;

@@ -21,7 +21,7 @@ local function exercise(opt,code,server,workshop)
                 expect(path==root.."/FrameLabClient.dll","same DLL")
                 return function()return "fixture" end
             end
-            expect(path==root.."/FrameLabClient.dll" and entry=="luaopen_framelab_dst_768513","correct DLL")
+            expect(path==root.."/FrameLabClient.dll" and entry=="luaopen_framelab_dst","correct DLL")
             return function() return q end
         end},
         TheCamera={distance=30},ThePlayer={}},{__index=_G})

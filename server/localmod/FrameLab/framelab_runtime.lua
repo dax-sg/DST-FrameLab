@@ -3,8 +3,7 @@ local ctx = ...
 local G, owner = GLOBAL, ctx.mod_env
 return function(pkg, dll, skip, join, profile, compat)
 compat=compat or {}
-local entry, reason = pkg.loadlib(dll, "luaopen_framelab_dst_768513")
-if G.type(entry)~="function" then return skip(reason or "缺少模组 DLL") end
+local entry, reason = pkg.loadlib(dll, "luaopen_framelab_dst")
 -- Resolve both exports on the same DLL. The loader may be absent in an old
 -- package. A failed loader must leave the normal FrameLab entry usable.
 local function start_loading()
@@ -42,7 +41,34 @@ end
 local connected=G.pcall(connect_loader)
 if not connected then G.print("[FrameLabLoading] policy unavailable, using host scripts") end
 G.print("[FrameLabLoading]", loading_status)
+-- RAM-only save recovery owns only stock public callbacks. It also works
+-- if a future executable or an old native module is refused.
+if G.rawget(G,"ShardIndex") or G.rawget(G,"SaveIndex") then
+    local ok=G.pcall(function()
+        local install=ctx.import("framelab_world.lua")
+        install(compat.save_mode or 1,ctx.is_client==true)
+    end)
+    if not ok then G.print("[FrameLabSave] reader unavailable, keeping stock callbacks") end
+end
+local function portable(why,category,code)
+    G.rawset(G,"FrameLabCompatibility",function()
+        local fn=G.rawget(G,"FrameLabSaveStatus")
+        local ok,state
+        if G.type(fn)=="function" then ok,state=G.pcall(fn) end
+        return {version="1.10.0",game_build=0,native=false,reason_code=category or "module",
+            native_code=code,restart_required=pending~="",restart_options=pending,standalone=compat.external==true,duplicate=compat.duplicate==true,loading_peer=compat.loading_peer==true,jump_deferred=compat.jump_deferred==true,reason=G.tostring(why),loading=loading_status,
+            save_state=ok and G.type(state)=="table" and state.state or "unavailable"}
+    end)
+    if category=="native-rejected" then return skip(why) end
+    G.print("[FrameLabCompat] 原生入口未启用，保留可用的加载及存档路径。Native inactive. "..G.tostring(why))
+end
+if G.type(entry)~="function" then return portable(reason or "missing DLL export") end
 local q = entry(ctx.is_client, compat.tween==true, compat.external==true)
+if q==nil then
+    local kind=loading_status:find("layout=public-lua",1,true) and "game-layout"
+        or loading_status:match("layout=layout%-%d+") and "vm" or "unresolved"
+    return portable("unknown executable or unsupported LuaJIT2 ABI",kind)
+end
 if G.type(q)~="function" then
     local reasons={
         [-1]="游戏映射范围不可读", [-5]="优化配置不兼容", [-8]="不支持当前多线程物理模式",
@@ -59,15 +85,21 @@ if G.type(q)~="function" then
         [-58]="引擎初始化失败", [-59]="客户端与服务端模组不匹配", [-60]="绑定 Lua VM 失败",
     }
     local why = reasons[q] or (G.type(q)=="number" and "补丁特征码或安装条件不匹配" or "LuaJIT2 接口或 VM 布局不兼容")
-    return skip(why..(q and "，代码 "..G.tostring(q) or ""))
+    local code=G.type(q)=="number" and q or nil
+    return portable(why..(code and "，代码 "..G.tostring(code) or ""),"native-rejected",code)
 end
 -- Native checks also cover the case where an unknown mod got there first.
 local build=q(932)
+local game_build=q(936) or 0
+local disabled_mask,retries,last_rejection=q(937) or 0,q(938) or 0,q(939) or 0
+if retries>0 then
+    G.print("[FrameLabCompat] 原生功能已局部回退 / Partial fallback",disabled_mask,retries,last_rejection)
+end
 local code=q(930)
 if G.type(code)~="number" or code<0 or code>63 then code=0 end
 local function flagged(bit) return code%(bit*2)>=bit end
 local function notice(message) G.print("[FrameLabCompat] "..message) end
-if build and build>0 and build~=10800 then
+if build and build>0 and build~=11000 then
     pending=pending=="" and "DLL" or pending..",DLL"
 end
 local function restart_notice()
@@ -84,7 +116,7 @@ if flagged(8) then notice("泛光绘制入口不可用，已跳过泛光剔除")
 if flagged(16) then notice("游戏目录中已加载额外代理 DLL，请核对旧补帧、StarveJIT 或独立加速器的安装情况，未修改文件") end
 if standalone then notice("独立快速进服或快速跳转正在运行，内置加载器已让出入口") end
 local function compatibility()
-    return {version="1.8.0", native_build=build, flags=code, restart_required=pending~="", restart_options=pending, animation_tween=tween, standalone=standalone,
+    return {version="1.10.0", native_build=build, game_build=game_build, native=q(0)==1, feature_mask=q(14), physics_mode=q(58), skipped_steps=q(7), disabled_mask=disabled_mask, fallback_count=retries, last_rejection=last_rejection, flags=code, restart_required=pending~="", restart_options=pending, animation_tween=tween, standalone=standalone,
         draw_unavailable=flagged(2), shader_unavailable=flagged(4), bloom_unavailable=flagged(8),
         local_proxy=flagged(16), duplicate=compat.duplicate==true, legacy_animation=compat.legacy==true,
         starvejit_companion=compat.sj==true, loading_companion=compat.installer==true}
@@ -92,8 +124,8 @@ end
 G.rawset(G,"FrameLabCompatibility",compatibility)
 local jit_status=require("jit").status
 local fmt = G.string.format
-print(fmt("[FrameLab] profile=768513 state=%d client=%d runtime=%d jit=%s features=%d sites=%d physics_mode=%d v=1.8.0 mod=1",
-    q(0),q(16),q(36),G.tostring(jit_status()),q(14),q(15),q(58)))
+print(fmt("[FrameLab] profile=%d state=%d client=%d runtime=%d jit=%s features=%d sites=%d physics_mode=%d v=1.10.0 mod=1",
+    game_build,q(0),q(16),q(36),G.tostring(jit_status()),q(14),q(15),q(58)))
 if q(0) ~= 1 then return end
 -- Hook only the stock world callbacks. The mod must remain usable if
 -- a different game build, package reader or script wrapper hides them.
@@ -104,13 +136,6 @@ local function save_status()
         if ok and G.type(result)=="table" then return result end
     end
     return {state="unavailable",mode=compat.save_mode}
-end
-if G.rawget(G,"ShardIndex") or G.rawget(G,"SaveIndex") then
-    local ok=G.pcall(function()
-        local install=ctx.import("framelab_world.lua")
-        install(compat.save_mode or 1,ctx.is_client==true)
-    end)
-    if not ok then G.print("[FrameLabSave] reader unavailable, keeping stock callbacks") end
 end
 -- BEGIN CPU SPLIT. The default path does not subscribe to any events or poll.
 local cpu_state="off"
@@ -235,7 +260,7 @@ end
 local prev
 local function report()
     restart_notice()
-    print("[FrameLab] version=1.8.0 native_build="..G.tostring(build).." compat="..G.tostring(code))
+    print("[FrameLab] version=1.10.0 native_build="..G.tostring(build).." compat="..G.tostring(code))
     print("[FrameLab] cpu_split="..cpu_state)
     local saves=G.rawget(G,"c_framelab_save")
     if G.type(saves)=="function" then G.pcall(saves) end
@@ -267,7 +292,7 @@ local function report()
     else
         print(fmt("[FrameLab] 开始采样，起始帧 %d。过几秒再执行 c_framelab() 查看结果。",s.tick))
     end
-    print(fmt("[FrameLab] VM=%d jit=%s mode=%d methods=%.0f/%.0f zip=%.0f GUID_errors=%.0f v=1.8.0 mod=1",
+    print(fmt("[FrameLab] VM=%d jit=%s mode=%d methods=%.0f/%.0f zip=%.0f GUID_errors=%.0f v=1.10.0 mod=1",
         s[36],G.tostring(s.jit),s[58],s[59],s[42],s[41],s[47]))
     prev=s
 end

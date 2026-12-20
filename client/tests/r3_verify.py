@@ -17,7 +17,7 @@ def main():
     cli.add_argument("--deps", type=Path, required=True, help="LuaJIT2 3.7.0 deps, read-only")
     cli.add_argument("--out", type=Path, required=True, help="Private scratch directory")
     cli.add_argument("--zig", default="zig.exe")
-    cli.add_argument("--backend", choices=("vulkan", "d3d11", "both"), default="both")
+    cli.add_argument("--backend", choices=("vulkan", "d3d11", "both", "stock", "all"), default="both")
     args = cli.parse_args()
     source = Path(__file__).resolve().parent
     base = args.out.resolve()
@@ -53,9 +53,14 @@ def main():
         subprocess.run([args.zig, "cc", "-std=c11", "-O2", "-Werror", "-Wall", "-Wextra",
                         "-fno-strict-aliasing", "-ffp-contract=off", "-o", str(exe),
                         str(source / "r3_pixels.c")], cwd=work, check=True, timeout=120)
-        modes = ("vulkan", "d3d11") if args.backend == "both" else (args.backend,)
+        modes = ("vulkan", "d3d11") if args.backend in ("both", "all") else (() if args.backend=="stock" else (args.backend,))
         for mode in modes:
-            subprocess.run([str(exe), mode], cwd=work, check=True, timeout=30)
+            for api in ("es3", "es2"):
+                subprocess.run([str(exe), mode, api], cwd=work, check=True, timeout=25)
+        if args.backend in ("stock","all"):
+            for lib in ("libEGL.dll","libGLESv2.dll"):
+                shutil.copyfile(args.game / "bin64" / lib, work / lib)
+            subprocess.run([str(exe), "native", "stock"], cwd=work, check=True, timeout=25)
 
 
 if __name__ == "__main__":

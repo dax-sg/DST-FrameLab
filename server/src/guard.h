@@ -1,5 +1,5 @@
 /* FrameLab Win64. Select the role's RVA map. The plan validates signatures
- * in the live image before publication. No file fingerprint is required. */
+ * in the live image before publication. The bundled entry also checks the executable identity. */
 #include <wchar.h>
 static int fl_known_host(void) {
     HMODULE core=GetModuleHandleW(L"plugin_core_vm.dll");

@@ -21,7 +21,7 @@ static void r3_pose(R3Program *s,const float *pose,const float *params,
 }
 static void r3_replay(R3Renderer *r){
     R3Queue *q=&r->q;R3Program *s=r->shader;
-    r3g.UseProgram(s->id);r3g.BindVertexArray(r->vao);
+    r3g.UseProgram(s->id);if(!r->es2)r3g.BindVertexArray(r->vao);
     r3g.DisableVertexAttribArray(1);
     for(unsigned j=0;j<q->calls;j++){
         const R3Original *o=q->input+j;
@@ -57,7 +57,7 @@ static void r3_shared(R3Renderer *r,R3Program *s){
 }
 static unsigned r3_draw_batch(R3Renderer *r){
     R3Queue *q=&r->q;R3Program *s=r->shader;
-    r3g.UseProgram(s->linked);r3g.BindVertexArray(r->vao);
+    r3g.UseProgram(s->linked);if(!r->es2)r3g.BindVertexArray(r->vao);
     r3g.BindBuffer(R3_ARRAY,r->vbo);
     r3g.BufferData(R3_ARRAY,(intptr_t)q->verts*sizeof(R3Vertex),q->vertices,0x88e0);
     r3g.VertexAttribPointer(0,4,0x1406,0,sizeof(R3Vertex),NULL);
@@ -86,11 +86,18 @@ static void r3_flush(R3Renderer *r,int reason){
     if(!r||!r->q.calls)return;
     R3Queue *q=&r->q;R3Program *s=r->shader;
     int vao=0,array=0;
+    R3SavedAttributes saved={0};
     LARGE_INTEGER start,end;QueryPerformanceCounter(&start);
-    r3g.GetIntegerv(0x85b5,&vao);r3g.GetIntegerv(0x8894,&array);
+    if(r->es2)r3_es2_save(&saved);
+    else r3g.GetIntegerv(0x85b5,&vao);
+    r3g.GetIntegerv(0x8894,&array);
     unsigned prior=r3g.GetError();
     if(prior&&!r3_pending_error)r3_pending_error=prior;
     unsigned err=prior;
+    if(r->es2){
+        r3g.EnableVertexAttribArray(0);
+        r3g.EnableVertexAttribArray(1);
+    }
     if(reason>=0)R3_INC(reason);
     if(q->calls>1&&!err)err=r3_draw_batch(r);
     if(q->calls==1||err){
@@ -111,7 +118,9 @@ static void r3_flush(R3Renderer *r,int reason){
         if(r3_read_status()==2)r3_status(3);
     }
     r3g.ActiveTexture(R3_UNIT+(unsigned)r->cur);
-    r3g.BindVertexArray((unsigned)vao);r3g.BindBuffer(R3_ARRAY,(unsigned)array);
+    if(r->es2)r3_es2_restore(&saved);
+    else r3g.BindVertexArray((unsigned)vao);
+    r3g.BindBuffer(R3_ARRAY,(unsigned)array);
     r3g.UseProgram(s->id);
     q->calls=q->verts=q->mats=q->pages=q->bones=0;
     unsigned restore=r3g.GetError();
@@ -131,7 +140,7 @@ static int r3_mat(R3Queue *q,const R3Program *p){
     if(p->bloom)return 0;
     for(unsigned i=0;i<q->mats;i++)if(!memcmp(q->mat[i].params,p->value[R3_PARAMS],12)&&
        !memcmp(q->mat[i].colour,p->value[R3_COLOUR],64))return (int)i;
-    return q->mats>=R3_MATS?-1:(int)q->mats;
+    return q->mats>=(unsigned)(p->mat_limit?p->mat_limit:R3_MATS)?-1:(int)q->mats;
 }
 static int r3_queue(R3Renderer *r,R3Original o){
     R3Program *s=r->shader;R3Queue *q=&r->q;

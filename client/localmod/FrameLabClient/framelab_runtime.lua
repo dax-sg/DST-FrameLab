@@ -3,8 +3,10 @@ local ctx = ...
 local G, owner = GLOBAL, ctx.mod_env
 return function(pkg, dll, skip, join, jump, assets, workers, memory, profile, compat)
 compat=compat or {}
-local entry, reason = pkg.loadlib(dll, "luaopen_framelab_dst_768513")
-if G.type(entry)~="function" then return skip(reason or "缺少模组 DLL") end
+local function tr(ch,en)
+    return compat.chinese and ch or en
+end
+local entry, reason = pkg.loadlib(dll, "luaopen_framelab_dst")
 -- Resolve both exports on the same DLL. The loader may be absent in an old
 -- package. A failed loader must leave the normal FrameLab entry usable.
 local fast_jump = false
@@ -50,7 +52,39 @@ end
 local connected=G.pcall(connect_loader)
 if not connected then G.print("[FrameLabLoading] policy unavailable, using host scripts") end
 G.print("[FrameLabLoading]", loading_status)
-local q = entry(ctx.is_client, compat.tween==true, compat.external==true, compat.r3==true)
+-- RAM-only save recovery owns only stock public callbacks. It also works
+-- if a future executable or an old native module is refused.
+if G.rawget(G,"ShardIndex") or G.rawget(G,"SaveIndex") then
+    local ok=G.pcall(function()
+        local install=ctx.import("framelab_world.lua")
+        install(compat.save_mode or 1,ctx.is_client==true)
+    end)
+    if not ok then G.print("[FrameLabSave] reader unavailable, keeping stock callbacks") end
+end
+local function portable(why,category,code)
+    G.rawset(G,"FrameLabCompatibility",function()
+        local fn=G.rawget(G,"FrameLabSaveStatus")
+        local ok,state
+        if G.type(fn)=="function" then ok,state=G.pcall(fn) end
+        return {version="1.12.0",game_build=0,native=false,reason_code=category or "module",
+            native_code=code,restart_required=pending~="",restart_options=pending,standalone=compat.external==true,duplicate=compat.duplicate==true,loading_peer=compat.loading_peer==true,jump_deferred=compat.jump_deferred==true,reason=G.tostring(why),loading=loading_status,
+            save_state=ok and G.type(state)=="table" and state.state or "unavailable"}
+    end)
+    if category=="native-rejected" then return skip(why) end
+    G.print("[FrameLabCompat] "..tr("原生入口未启用，保留可用的加载及存档路径。","Native inactive. Available loading and save paths remain enabled. ")..G.tostring(why))
+end
+if G.type(entry)~="function" then return portable(reason or "missing DLL export") end
+local q = entry(ctx.is_client, compat.tween==true, compat.external==true, compat.r3==true, compat.r3_mask==true, compat.wild==true)
+if q==nil then
+    if loading_status:find("layout=public-lua",1,true) then
+        return portable(tr("游戏映像未匹配支持的版本或仅启用了公开加载路径，请核对游戏版本及模组更新。",
+            "Game executable not recognized or public-only loading selected. Check game and mod versions."),"game-layout")
+    elseif loading_status:match("layout=layout%-%d+") then
+        return portable(tr("游戏版本已识别，请检查 LuaJIT2 接口及 VM 初始化。",
+            "Game build recognized. Check LuaJIT2 services and VM initialization."),"vm")
+    end
+    return portable(tr("未取得原生状态，请核对游戏版本和前置。","No native status. Check game build and LuaJIT2."),"unresolved")
+end
 if G.type(q)~="function" then
     local reasons={
         [-1]="游戏映射范围不可读", [-5]="优化配置不兼容", [-8]="不支持当前多线程物理模式",
@@ -67,24 +101,66 @@ if G.type(q)~="function" then
         [-58]="引擎初始化失败", [-59]="客户端与服务端模组不匹配", [-60]="绑定 Lua VM 失败",
     }
     local why = reasons[q] or (G.type(q)=="number" and "补丁特征码或安装条件不匹配" or "LuaJIT2 接口或 VM 布局不兼容")
-    return skip(why..(q and "，代码 "..G.tostring(q) or ""))
+    local code=G.type(q)=="number" and q or nil
+    return portable(why..(code and "，代码 "..G.tostring(code) or ""),"native-rejected",code)
 end
 -- Native checks also cover the case where an unknown mod got there first.
 local build=q(932)
+local game_build=q(936) or 0
+local disabled_mask,retries,last_rejection=q(937) or 0,q(938) or 0,q(939) or 0
+if retries>0 then
+    G.print("[FrameLabCompat] 原生功能已局部回退 / Partial fallback",disabled_mask,retries,last_rejection)
+end
 local code=q(930)
-if G.type(code)~="number" or code<0 or code>63 then code=0 end
+if G.type(code)~="number" or code<0 or code>255 then code=0 end
 local function flagged(bit) return code%(bit*2)>=bit end
 local function notice(message) G.print("[FrameLabCompat] "..message) end
-if build and build>0 and build~=11000 then
+if build and build>0 and build~=11200 then
     pending=pending=="" and "DLL" or pending..",DLL"
 end
 local function restart_notice()
     if pending=="" then return end
     notice("更改尚未生效，请完整退出并重启游戏。Restart the game to apply changes. "..pending)
 end
+local guarded=flagged(64)
+local function wild_loaded()
+    return flagged(128) or (build==11200 and q(928)==1)
+end
+local resident=wild_loaded()
+local wild=guarded or resident or compat.wild==true
+local wild_source=compat.wild_source or (resident and "dll" or guarded and "startup" or "none")
+-- A VM reset cannot swap a native renderer. Keep the startup decision
+-- latched until a full process restart, without editing saved preferences.
+local late=wild and not guarded
+local wild_seen=build==11200 and q(929)==1
+local changed_owner=late or (guarded and not compat.wild and
+    (wild_seen or compat.wild_disabled==true or not resident))
+if changed_owner then pending=pending=="" and "WildRender" or pending..",WildRender" end
+local function render_notice()
+    if not wild then return end
+    if late then
+        notice(tr("野生渲染加速在本次启动后才启用。已停止请求合批，请完全退出并重启以切换渲染入口。",
+            "WildRender changed after startup. Batch requests paused. Quit and relaunch to switch renderers."))
+    else
+        notice(tr("已为野生渲染加速让出绘制。暂停 R1 着色器与动画矩阵、R2、R3、旧合批和泛光优化。其余优化按原配置运行。",
+            "Rendering reserved for WildRender. R1 shader and matrix hooks, R2, R3, legacy batching and bloom are paused. Other settings are unchanged."))
+    end
+    if not wild_loaded() then
+        notice(tr("检测到配置，但未见野生渲染加速 DLL。请核对前置和启用选项并完整重启。目前未确认合批生效。",
+            "WildRender is configured but its DLL is not loaded. Check the host and enabled mods, then relaunch. Batching is unconfirmed."))
+    end
+    if guarded then
+        notice(tr("实体创建和需游戏分配内存的查询沿用原版路径。内存预读和常规空间查询独立运行。",
+            "The game handles entity creation and queries that need the game allocator. RAM prefetch and regular spatial queries remain independent."))
+    end
+    G.print("[FrameLabCompat] WildRender source="..wild_source.." dll="..G.tostring(wild_loaded())
+        .." render_deferred="..G.tostring(guarded).." loading="..loading_status)
+end
+render_notice()
 local tween=compat.tween or flagged(1)
 local standalone=compat.external or flagged(32) or loading_status=="standalone-present"
-if tween then notice("检测到 DST动画补帧模组，保留其绘制入口，暂停 R2 和旧动画合批。补帧运行状态可用 c_framelab() 查看") end
+if tween then notice(tr("检测到 DST动画补帧，已保留其绘制入口。运行状态可用 c_framelab() 查看。",
+    "Animation Tween detected. Its draw path is reserved. Use c_framelab() to check runtime status.")) end
 -- The mod may be listed even if it declined this game version. Resolve its
 -- public API at query time. Do not poll GetStats (it can print or run Lua)
 -- from snapshots, rendering, world reset or the simulation loop.
@@ -93,7 +169,7 @@ local function tween_reader()
     local fn=G.type(api)=="table" and G.rawget(api,"GetStats")
     if G.type(fn)=="function" then return fn end
 end
-local function tween_status()
+local function read_tween()
     local fn=tween_reader()
     if not fn then return tween and "no-api" or "not-detected" end
     local ok,s=G.pcall(fn)
@@ -101,7 +177,11 @@ local function tween_status()
     local installed,enabled=G.rawget(s,"installed"),G.rawget(s,"enabled")
     if installed==false then return "not-installed" end
     if installed~=true or G.type(enabled)~="boolean" then return "unavailable" end
-    return enabled and "active" or "disabled"
+    return enabled and "active" or "disabled",s
+end
+local function tween_status()
+    local status=read_tween()
+    return status
 end
 G.rawset(G,"FrameLabTweenStatus",tween_status)
 if flagged(2) then notice("动画绘制入口不可用，已让出绘制、R2 和动画批处理") end
@@ -112,25 +192,32 @@ if standalone then notice("独立快速进服或快速跳转正在运行，内�
 -- The rendering thread honours activation at the next present boundary.
 -- The R3 controller never touches DrawAnimFrame or drives the tween clock.
 local r3_selected=compat.r3==true
-local r3_at_start=build==11000 and q(934)==1
-local r3_installed=build==11000 and q(953)==1
-local r3_changed=build==11000 and r3_selected~=r3_at_start
+local r3_at_start=build==11200 and q(934)==1
+local r3_installed=build==11200 and q(953)==1
+local r3_changed=build==11200 and (r3_selected~=r3_at_start or (compat.r3_mask==true)~=(q(944)==1))
 if r3_changed then
     pending=pending=="" and "R3Batch" or pending..",R3Batch"
     if r3_installed and not r3_selected then q(949) end
 end
+if wild and r3_installed and not r3_changed then q(949) end
 restart_notice()
-local r3_ready=r3_selected and r3_installed and not r3_changed
+local r3_allowed=not wild and r3_selected and r3_installed and not r3_changed
+local function r3_ready(status)
+    return r3_allowed and (status or q(950) or 0)>0
+end
 local r3_world,r3_listener,r3_paused
-local function r3_leave(w)
+local function r3_leave(w,reuse_context)
     if r3_world and (not w or w==r3_world) then
         r3_world=nil
-        q(949)
+        -- An in-place migration keeps this renderer and its live GL buffers.
+        -- Pause submissions, clear per-world geometry and shader state, and
+        -- retain only the immutable ES2 uploads tracked in this context.
+        if not reuse_context or q(952)~=1 then q(949) end
     end
 end
 local function r3_attach()
     local w=G.TheWorld
-    if not r3_ready or not w or w.ismastersim or w==r3_world or G.type(w.ListenForEvent)~="function" then return end
+    if not r3_ready() or not w or w.ismastersim or w==r3_world or G.type(w.ListenForEvent)~="function" then return end
     r3_leave()
     r3_world=w
     if tween and not tween_reader() then
@@ -146,15 +233,15 @@ local function r3_attach()
     q(r3_paused and 952 or 951)
 end
 local function r3_control(enable)
-    if not r3_ready or not r3_world or G.TheWorld~=r3_world or G.type(enable)~="boolean" then return false end
+    if not r3_ready() or not r3_world or G.TheWorld~=r3_world or G.type(enable)~="boolean" then return false end
     if q(enable and 951 or 952)~=1 then return false end
     r3_paused=not enable
     return true
 end
-if r3_ready then
+if r3_ready() then
     if G.type(AddSimPostInit)=="function" then AddSimPostInit(r3_attach) end
     if G.type(AddPlayerPostInit)=="function" then AddPlayerPostInit(r3_attach) end
-elseif r3_selected and not r3_changed then
+elseif r3_selected and not r3_changed and not wild then
     if q(950)==-9 then
         notice("R3 缺少图形接口。在 LuaJIT2 中选择 Vulkan 或 D3D11 后完整重启。当前已回退")
     else
@@ -166,20 +253,65 @@ local r3_keys={"input","batches","saved","skinned","bloom","multi_texture","mult
     "p50_us","p95_us","slots","cache_bytes","texture_breaks","state_breaks","capacity_breaks",
     "failures","unsupported","buffer_fallback","layout_fallback","singles","repeated_geometry",
     "shader_fallback","transparent_candidates","barriers","skinned_input","bloom_input",
-    "source_switches","captures","submit_us"}
+    "source_switches","captures","submit_us","geometry_hits","geometry_misses","masked","stable_state"}
 local function render_stats()
-    local s={selected=r3_selected,installed=r3_installed,startup_selected=r3_at_start,
-        restart_required=r3_changed,ready=r3_ready,tween=tween,tween_api=tween_reader()~=nil,
-        status=q(950) or 0,requested=q(954)==1,mesh_hits=q(955) or 0,mesh_evicted=q(956) or 0,
+    local status=q(950) or 0
+    local ready=r3_ready(status)
+    local s={gles=q(943) or 0,mask_opt=q(944)==1,selected=r3_selected,installed=r3_installed,startup_selected=r3_at_start,
+        restart_required=r3_changed or changed_owner,render_deferred=guarded,wildrender=wild,ready=ready,tween=tween,tween_api=tween_reader()~=nil,
+        status=status,requested=ready and q(954)==1,mesh_hits=q(955) or 0,mesh_evicted=q(956) or 0,
         mesh_idle=q(957) or 0,mesh_invalid=q(958) or 0,mesh_full=q(959) or 0}
     for i,k in G.ipairs(r3_keys) do s[k]=q(959+i) or 0 end
     return s
 end
+-- Manual diagnostics only. Two samples must span real output in the same
+-- world and API instance. Stale, reset or incomplete counters never pass.
+local joint_worlds=G.setmetatable({},{__mode="k"})
+local function token(object)
+    if not object then return nil end
+    local value=joint_worlds[object]
+    if not value then value={} joint_worlds[object]=value end
+    return value
+end
+local function valid_counter(n)
+    return G.type(n)=="number" and n>=0 and n<9007199254740992 and n%1==0
+end
+local function tween_sample(previous)
+    local state,stats=read_tween()
+    local now={state=state,joint_active=false,world=token(G.TheWorld),
+        reader=token(tween_reader()),status=q(950) or 0,requested=q(954)==1,
+        saved=q(962),batches=q(961)}
+    now.requested=r3_ready(now.status) and now.requested
+    if state~="active" or not now.world or not now.reader or not r3_installed or
+        not now.requested or now.status~=3 then return now end
+    now.interpolated_frames=G.rawget(stats,"interpolated_frames")
+    now.tweened_elements=G.rawget(stats,"tweened_elements")
+    local keys={"interpolated_frames","tweened_elements","saved","batches"}
+    for _,name in G.ipairs(keys) do
+        if not valid_counter(now[name]) then return now end
+    end
+    now.complete=true
+    if G.type(previous)~="table" or G.rawget(previous,"complete")~=true or
+        G.rawget(previous,"world")~=now.world or G.rawget(previous,"reader")~=now.reader then return now end
+    for _,name in G.ipairs(keys) do
+        local old=G.rawget(previous,name)
+        if not valid_counter(old) or now[name]<=old then return now end
+    end
+    now.joint_active=true
+    return now
+end
+G.rawset(G,"FrameLabTweenSample",tween_sample)
 G.rawset(G,"FrameLabRenderStats",render_stats)
 G.rawset(G,"FrameLabRenderControl",r3_control)
 local function compatibility()
-    return {version="1.10.0", native_build=build, flags=code, restart_required=pending~="", restart_options=pending, animation_tween=tween, animation_tween_api=tween_reader()~=nil, standalone=standalone,
-        r3_selected=r3_selected,r3_installed=r3_installed,r3_startup_selected=r3_at_start,r3_status=q(950) or 0,
+    local status=q(950) or 0
+    local ready=r3_ready(status)
+    return {version="1.12.0", native_build=build, game_build=game_build, native=q(0)==1, feature_mask=q(14), physics_mode=q(58), skipped_steps=q(7), disabled_mask=disabled_mask, fallback_count=retries, last_rejection=last_rejection, flags=code, restart_required=pending~="", restart_options=pending, animation_tween=tween, animation_tween_api=tween_reader()~=nil, standalone=standalone,
+        wildrender=wild,wildrender_source=wild_source,wildrender_dll=wild_loaded(),
+        wildrender_configured=compat.wild==true,wildrender_seen_enabled=wild_seen,render_deferred=guarded,render_owner_changed=changed_owner,
+        game_managed_allocations=guarded,fast_queries=q(926) or 0,stock_query_fallbacks=q(927) or 0,
+        render_owner=guarded and "wildrender" or (late and "restart-required" or (ready and "r3" or "default")),
+        r3_selected=r3_selected,r3_installed=r3_installed,r3_startup_selected=r3_at_start,r3_status=status,r3_ready=ready,r3_requested=ready and q(954)==1,
         draw_unavailable=flagged(2), shader_unavailable=flagged(4), bloom_unavailable=flagged(8),
         local_proxy=flagged(16), duplicate=compat.duplicate==true, legacy_animation=compat.legacy==true,
         loading_peer=compat.loading_peer==true,jump_deferred=compat.jump_deferred==true,
@@ -188,8 +320,8 @@ end
 G.rawset(G,"FrameLabCompatibility",compatibility)
 local jit_status=require("jit").status
 local fmt = G.string.format
-print(fmt("[FrameLab] profile=768513 state=%d client=%d runtime=%d jit=%s features=%d sites=%d physics_mode=%d v=1.10.0 mod=1",
-    q(0),q(16),q(36),G.tostring(jit_status()),q(14),q(15),q(58)))
+print(fmt("[FrameLab] profile=%d state=%d client=%d runtime=%d jit=%s features=%d sites=%d physics_mode=%d v=1.12.0 mod=1",
+    game_build,q(0),q(16),q(36),G.tostring(jit_status()),q(14),q(15),q(58)))
 if q(0) ~= 1 then return end
 -- Hook only the stock world callbacks. The mod must remain usable if
 -- a different game build, package reader or script wrapper hides them.
@@ -200,13 +332,6 @@ local function save_status()
         if ok and G.type(result)=="table" then return result end
     end
     return {state="unavailable",mode=compat.save_mode}
-end
-if G.rawget(G,"ShardIndex") or G.rawget(G,"SaveIndex") then
-    local ok=G.pcall(function()
-        local install=ctx.import("framelab_world.lua")
-        install(compat.save_mode or 1,ctx.is_client==true)
-    end)
-    if not ok then G.print("[FrameLabSave] reader unavailable, keeping stock callbacks") end
 end
 -- BEGIN CPU SPLIT. The default path does not subscribe to any events or poll.
 local cpu_state="off"
@@ -363,7 +488,7 @@ local function mesh_install()
 end
 q(740)
 local read_mesh=G.rawget(owner,"GetModConfigData")
-if not tween and not r3_selected and not r3_at_start and q(749)==3 and G.type(read_mesh)=="function" then
+if not wild and not tween and not r3_selected and not r3_at_start and q(749)==3 and G.type(read_mesh)=="function" then
     local ok,value=G.pcall(read_mesh,"SceneryMesh",true)
     if ok and (value==1 or value==2) then mesh_option=value end
 end
@@ -371,7 +496,7 @@ if mesh_option>0 then
     if G.type(AddSimPostInit)=="function" then AddSimPostInit(mesh_install) end
     if G.type(AddPlayerPostInit)=="function" then AddPlayerPostInit(mesh_install) end
 end
-G.print(fmt("[FrameLab] render=%s render_paths=%d mesh_option=%d",r3_ready and "R3" or (q(749)==3 and "R2" or (q(749)==1 and "R1" or "stock")),q(749),mesh_option))
+G.print(fmt("[FrameLab] render=%s render_paths=%d mesh_option=%d",wild and "WildRender" or r3_ready() and "R3" or (q(749)==3 and "R2" or (q(749)==1 and "R1" or "stock")),q(749),mesh_option))
 G.print(fmt("[FrameLab] heap_request=%d",q(91)))
 if q(91)<0 then G.print("[FrameLab] 省内存启动参数不完整或清理失败，请核对启动选项。") end
 if q(36)<1 then print("[FrameLab] VM check failed. Lua fast paths disabled.") end
@@ -400,7 +525,7 @@ end
 -- callbacks, engine-wide mode changes, or persistent edits to prefab tables.
 local batches={mode=0,registered=0,files=0,skipped=0}
 local function setup_batches()
-    if tween or r3_selected or r3_at_start then return end
+    if wild or tween or r3_selected or r3_at_start then return end
     local reg=G.rawget(G,"RegisterPrefabsImpl")
     local lookup=G.rawget(G,"softresolvefilepath")
     local getter=G.rawget(owner,"GetModConfigData")
@@ -494,6 +619,7 @@ G.print(fmt("[FrameLab] batch_mode=%d builds=%d mask=%d",batches.mode,batches.fi
 -- q(935) counts forwarded AnimRender calls when DrawAnimFrame is off limits.
 local stop_bloom,resume_bloom
 local function setup_high_view()
+    if wild then return end
     local getter = G.rawget(owner, "GetModConfigData")
     if G.type(getter) ~= "function" or G.type(AddSimPostInit) ~= "function" then return end
     local ok, mode = G.pcall(getter, "HighViewBloom", true)
@@ -711,7 +837,8 @@ local function memory_report()
 end
 local function report()
     restart_notice()
-    print("[FrameLab] version=1.10.0 native_build="..G.tostring(build).." compat="..G.tostring(code))
+    render_notice()
+    print("[FrameLab] version=1.12.0 native_build="..G.tostring(build).." compat="..G.tostring(code))
     print("[FrameLab] cpu_split="..cpu_state)
     local saves=G.rawget(G,"c_framelab_save")
     if G.type(saves)=="function" then G.pcall(saves) end
@@ -722,6 +849,9 @@ local function report()
         if compat.jump_deferred and loading_status:find("jump=1",1,true) then
             notice("已有跳转入口仍在运行。请完整退出游戏并重启，刷新两套加载设置。")
         end
+    end
+    if wild then
+        print(fmt("[FrameLab] WildRender fast_queries=%.0f stock_query_fallbacks=%.0f direct=%.0f physics_mode=%d skipped=%.0f",q(926),q(927),q(40),q(58),q(7)))
     end
     local v=render_stats()
     print(fmt("[FrameLab] R3 selected=%s startup=%s installed=%s requested=%s status=%d restart_required=%s",
@@ -752,7 +882,7 @@ local function report()
     else
         print("[FrameLab] 开始记录客户端计数。过几秒再执行 c_framelab() 查看变化。")
     end
-    print(fmt("[FrameLab] client=1 VM=%d jit=%s tag_index=%d trace_cache=%s mode=%d methods=%.0f/%.0f GUID_errors=%.0f v=1.10.0 mod=1",
+    print(fmt("[FrameLab] client=1 VM=%d jit=%s tag_index=%d trace_cache=%s mode=%d methods=%.0f/%.0f GUID_errors=%.0f v=1.12.0 mod=1",
         s[36],G.tostring(s.jit),s[61],G.tostring(s.trace_cache),s[58],s[59],s[42],s[47]))
     print(fmt("[FrameLab] batch_mode=%d builds=%d registrations=%d fallback=%d",
         s.batch_mode,s.batch_files,s.batch_registered,s.batch_skipped))
@@ -837,7 +967,7 @@ if fast_jump then
         end
         prev=nil
         stop_sample(sampling)
-        r3_leave(world)
+        r3_leave(world,true)
         if stop_bloom then stop_bloom(world) end
         if stop_cpu then row.cpu=stop_cpu(world) end
         if mesh_world==world then
@@ -855,10 +985,16 @@ if fast_jump then
     local function rollback()
         prev=nil
         local row=discard()
-        if not row then return end
+        if not row then
+            if not r3_world and r3_ready() then q(949) end
+            return
+        end
         local world=row.world
         if world~=G.TheWorld or world.ismastersim or G.type(world.IsValid)~="function"
-            or not world:IsValid() then return end
+            or not world:IsValid() then
+            if row.r3 and not r3_world then q(949) end
+            return
+        end
         if row.r3 then r3_attach() end
         if row.mesh then mesh_install() end
         if resume_cpu then resume_cpu(row.cpu) end

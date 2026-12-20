@@ -46,15 +46,15 @@ static int fl_activate_engine(int client,FlSubscribe subscribe,const char **deta
 #else
     if (fl_state==1 && !subscribe) fl_state=-42;
 #endif
-    if (fl_state==1) fl_state=fl_plan_all(fl_config());
+    if (fl_state==1) fl_state=fl_plan_resilient(fl_config());
 #if !defined(FL_LINKED)
     if (fl_state==1 && !subscribe(fl_lua_event)) fl_state=-43;
 #endif
     if (fl_state==1 && !fl_commit()) fl_state=-18;
     if (fl_state<0) fl_drop_plan();
-    fl_log("profile=768513 client=%d state=%d features=%d sites=%d",fl_client,fl_state,fl_flags,fl_count);
+    fl_log("profile=" FL_BUILD_TEXT " client=%d state=%d features=%d sites=%d",fl_client,fl_state,fl_flags,fl_count);
 #ifdef FL_BUNDLED_LOADING
-    fl_log("integrated server v=1.8.0 FrameLabScriptCache=%d",!!(fl_flags&FL_ZIP));
+    fl_log("integrated server v=1.10.0 FrameLabScriptCache=%d",!!(fl_flags&FL_ZIP));
 #endif
     /* The SDK may release failed starts. An inactive package keeps its tiny
        status endpoint available, even when a required signature has changed. */

@@ -2,13 +2,26 @@
 -- Opens only the module bundled with the enabled owner. No files are installed.
 local ctx = ...
 local G = GLOBAL
-local function skip(why)
+-- The stock mod entry can still explain a host/VM failure when no
+-- native export is usable. Never publish a loader, path or raw error.
+local key="FrameLabBoot_server"
+local owner_env=ctx and ctx.mod_env
+local function publish(code)
+    local old=G.rawget(G,key)
+    if G.type(old)=="table" and code=="duplicate" then old.duplicate=true return end
+    G.rawset(G,key,{stage=code,host=ctx and ctx.has_luajit==true or false,
+        folder=G.type(owner_env)=="table" and G.rawget(owner_env,"modname") or nil,version="1.10.0"})
+end
+local function skip(code,why)
+    if not why then why,code=code,"native-rejected" end
+    publish(code)
     G.print("[FrameLab] 模组未启动，" .. G.tostring(why))
 end
-if not ctx or not ctx.has_luajit or not ctx.is_windows then return skip("需要 Windows x64 和 LuaJIT2") end
+if not ctx or not ctx.has_luajit or not ctx.is_windows then return skip("starvejit","host-api","loadlib","path","workshop","folder","duplicate","host","需要 Windows x64 和 LuaJIT2") end
 if ctx.is_client ~= false then return end
 if G.rawget(G,"WORLDGEN_MAIN") ~= nil then return end
 if G.rawget(G,"FrameLabSnapshot") or G.rawget(G,"c_framelab") then return skip("检测到已运行的 FrameLab，已跳过重复加载") end
+publish("enter")
 local owner = ctx.mod_env
 local folder = G.type(owner) == "table" and G.rawget(owner, "modname")
 if G.type(folder) ~= "string" or not folder:match("^[%w_%-]+$") then return skip("请保留英文模组文件夹名") end
@@ -134,10 +147,20 @@ if workshop_id and join == 1 and not compat.external then
         if G.type(open) == "function" then return open(2) end
     end)
     if ok and requested == true then
-        G.print("[FrameLabLoading] V6 workshop prewarm requested id="..workshop_id)
+        G.print("[FrameLabLoading] V7 workshop prewarm requested id="..workshop_id)
     end
 end
 local profile = option("FastProfile", 0)
 compat.save_mode = option("LargeSaveMode", 1, 0, 2)
+local boot=G.rawget(G,key)
+local injector=ctx.injector
+if G.type(injector)=="table" then
+    local ok,v=G.pcall(function()
+        local get=injector.DS_LUAJIT_get_mod_version
+        if G.type(get)=="function" then return get() end
+    end)
+    if ok and G.type(v)=="string" and v:match("^%d+%.%d+%.%d+") then boot.provider=v end
+end
+boot.stage="runtime"
 local start = ctx.import("framelab_runtime.lua")
 return start(pkg, dll, skip, join, profile, compat)

@@ -1,4 +1,5 @@
-// Register only the DST 768513 client simulation callbacks used by the mod.
+#include "../../profiles/loader.hpp"
+// Register only the reviewed Win64 client simulation callbacks used by the mod.
 // No executable-page edits. Input verifies the client and both plugins first.
 #include <windows.h>
 #include "client768513.hpp"
@@ -34,12 +35,12 @@ bool reset(Simulation* sim){
 }
 }
 bool enable(Log logger,Begin load,Begin jump){
-    if(!logger||!load||trace)return false;
+    if(!fl_current_build()||!logger||!load||trace)return false;
     auto* client=reinterpret_cast<unsigned char*>(GetModuleHandleW(nullptr));
     if(!client)return false;
-    // 768513 .rdata may have pages with temporary protections from other
+    // The .rdata section may have pages with temporary protections from other
     // components. Read the verified section only when all pages are readable.
-    constexpr size_t rdata=0x4bf000,length=0xf0fcf;
+    const size_t rdata=flprofile::loader().rdata,length=flprofile::loader().rdata_length;
     for(auto cursor=client+rdata;cursor<client+rdata+length;){
         MEMORY_BASIC_INFORMATION part{};
         if(!VirtualQuery(cursor,&part,sizeof(part))||part.AllocationBase!=client||
@@ -47,27 +48,27 @@ bool enable(Log logger,Begin load,Begin jump){
            (part.Protect&(PAGE_NOACCESS|PAGE_GUARD)))return false;
         cursor=static_cast<unsigned char*>(part.BaseAddress)+part.RegionSize;
     }
-    auto pos=simulation_table(client+rdata,length,uintptr_t(client+0x2bb50),uintptr_t(client+0x2fa10));
+    auto pos=simulation_table(client+rdata,length,uintptr_t(client+flprofile::loader().libraries),uintptr_t(client+flprofile::loader().reset));
     if(pos==SIZE_MAX){logger("simulation table absent or ambiguous, leaving game unchanged");return false;}
     logger("simulation layout verified, jump=%d",int(jump!=nullptr));
     auto& methods=*reinterpret_cast<ClientMethods*>(client+rdata+pos);
-    if(methods.register_game_libraries!=reinterpret_cast<InitLua>(client+0x2bb50) ||
-       methods.reset_game!=reinterpret_cast<Reset>(client+0x2fa10))return false;
+    if(methods.register_game_libraries!=reinterpret_cast<InitLua>(client+flprofile::loader().libraries) ||
+       methods.reset_game!=reinterpret_cast<Reset>(client+flprofile::loader().reset))return false;
     auto& l=api.lua;
-    api.pushlstring=reinterpret_cast<decltype(api.pushlstring)>(client+0x488620);
-    l.gettop=reinterpret_cast<decltype(l.gettop)>(client+0x487ee0);
-    l.settop=reinterpret_cast<decltype(l.settop)>(client+0x487ef0);
-    l.loadbuffer=reinterpret_cast<decltype(l.loadbuffer)>(client+0x48a140);
-    l.pcall=reinterpret_cast<decltype(l.pcall)>(client+0x488ec0);
-    l.tolstring=reinterpret_cast<decltype(l.tolstring)>(client+0x488390);
-    l.pushcclosure=reinterpret_cast<decltype(l.pushcclosure)>(client+0x488790);
-    l.pushstring=reinterpret_cast<decltype(l.pushstring)>(client+0x488690);
-    api.flush=reinterpret_cast<decltype(api.flush)>(client+0x128590);
-    api.roads=reinterpret_cast<decltype(api.roads)>(client+0x3e7d0);
-    api.release_buffer=reinterpret_cast<decltype(api.release_buffer)>(client+0x1ca60);
-    api.destroy=reinterpret_cast<decltype(api.destroy)>(client+0x140590);
-    api.dispose=reinterpret_cast<decltype(api.dispose)>(client+0x188e20);
-    api.reset_error=reinterpret_cast<decltype(api.reset_error)>(client+0x48e5f0);
+    api.pushlstring=reinterpret_cast<decltype(api.pushlstring)>(client+flprofile::loader().pushlstring);
+    l.gettop=reinterpret_cast<decltype(l.gettop)>(client+flprofile::loader().gettop);
+    l.settop=reinterpret_cast<decltype(l.settop)>(client+flprofile::loader().settop);
+    l.loadbuffer=reinterpret_cast<decltype(l.loadbuffer)>(client+flprofile::loader().loadbuffer);
+    l.pcall=reinterpret_cast<decltype(l.pcall)>(client+flprofile::loader().pcall);
+    l.tolstring=reinterpret_cast<decltype(l.tolstring)>(client+flprofile::loader().tolstring);
+    l.pushcclosure=reinterpret_cast<decltype(l.pushcclosure)>(client+flprofile::loader().pushcclosure);
+    l.pushstring=reinterpret_cast<decltype(l.pushstring)>(client+flprofile::loader().pushstring);
+    api.flush=reinterpret_cast<decltype(api.flush)>(client+flprofile::loader().flush);
+    api.roads=reinterpret_cast<decltype(api.roads)>(client+flprofile::loader().roads);
+    api.release_buffer=reinterpret_cast<decltype(api.release_buffer)>(client+flprofile::loader().release_buffer);
+    api.destroy=reinterpret_cast<decltype(api.destroy)>(client+flprofile::loader().destroy);
+    api.dispose=reinterpret_cast<decltype(api.dispose)>(client+flprofile::loader().dispose);
+    api.reset_error=reinterpret_cast<decltype(api.reset_error)>(client+flprofile::loader().reset_error);
     // This section contains class data, never instructions. Refuse a modified game interface.
     MEMORY_BASIC_INFORMATION mbi{};
     if(!VirtualQuery(&methods,&mbi,sizeof(mbi))||mbi.AllocationBase!=client ||

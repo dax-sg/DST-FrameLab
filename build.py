@@ -12,13 +12,13 @@ import sys
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
-RELEASE = ROOT / "docs" / "release-1100-180"
+RELEASE = ROOT / "docs" / "release-1120-1100"
 PROJECTS = {
     "client": ("FrameLabClient", "FrameLabClient.dll", "ClientMod"),
     "server": ("FrameLab", "FrameLabWorld.dll", "WorldMod"),
 }
 COMMON = {"modinfo.lua", "modmain.lua", "plugin_main.lua", "plugin.json", "NOTICE.txt",
-          "modicon.tex", "modicon.xml", "framelab_world.lua", "framelab_runtime.lua"}
+          "modicon.tex", "modicon.xml", "framelab_world.lua", "framelab_runtime.lua", "framelab_health.lua"}
 LICENSES = {"DontStarveLuaJIT2", "libcxx", "libcxxabi", "libdeflate", "libunwind",
             "LuaJIT", "miniz", "StarveJIT", "Zig"}
 
@@ -32,6 +32,8 @@ def read_mod(stage, role):
     root = stage / folder
     licenses = LICENSES | ({"minhook"} if role == "client" else {"Bullet"})
     names = COMMON | {dll} | {f"licenses/{name}.txt" for name in licenses}
+    if role == "client":
+        names.add("framelab_panel.lua")
     actual = {f.relative_to(root).as_posix() for f in root.rglob("*") if f.is_file()}
     if actual != names:
         raise ValueError(f"Unexpected install layout in {folder}: {sorted(actual ^ names)}")
@@ -54,7 +56,7 @@ def pack(files):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as archive:
         for name, data in sorted(files.items()):
-            item = zipfile.ZipInfo(name, (2026, 12, 18, 0, 0, 0))
+            item = zipfile.ZipInfo(name, (2026, 12, 20, 0, 0, 0))
             item.create_system = 0
             item.external_attr = 0x20
             archive.writestr(item, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
@@ -106,10 +108,10 @@ def main():
             if actual != expected:
                 diff = [k for k in actual.keys() | expected.keys() if actual.get(k) != expected.get(k)]
                 raise ValueError(f"Runtime differs from the published build: {sorted(diff)}")
-        archives[f"FrameLab-{PROJECTS[role][2]}-768513-v{version}.zip"] = pack(files)
+        archives[f"FrameLab-{PROJECTS[role][2]}-768736-v{version}.zip"] = pack(files)
         combined.update(files)
     if args.target == "all":
-        name = f"FrameLab-Win64-768513-World{versions['server']}-Client{versions['client']}.zip"
+        name = f"FrameLab-Win64-768736-World{versions['server']}-Client{versions['client']}.zip"
         archives[name] = pack(combined)
     hashes = {name: sha(data) for name, data in sorted(archives.items())}
     if args.verify:

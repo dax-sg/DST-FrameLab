@@ -3,18 +3,20 @@ set_source_files_properties(src/fastjump.cpp PROPERTIES
     COMPILE_DEFINITIONS "dst_plugin_init=dst_jump_init;dst_plugin_get_info=dst_jump_info")
 function(build_role role name folder)
     set(base "${PROJECT_SOURCE_DIR}/../${role}")
-    file(GLOB_RECURSE source_deps CONFIGURE_DEPENDS "${base}/src/*")
+    file(GLOB_RECURSE source_deps CONFIGURE_DEPENDS "${base}/src/*" "${base}/../profiles/*")
     set(objects)
-    foreach(unit framelab arena)
-        set(obj "${CMAKE_CURRENT_BINARY_DIR}/${role}_${unit}.o")
+    foreach(build IN ITEMS 765779 768513 768736)
+      foreach(unit framelab arena)
+        set(obj "${CMAKE_CURRENT_BINARY_DIR}/${role}_${build}_${unit}.o")
         add_custom_command(OUTPUT "${obj}"
             COMMAND "${FL_ZIG}" cc -O3 -std=c11 -target x86_64-windows-gnu
-            -DFL_LOCAL_MOD=1 -DFL_BUNDLED_LOADING -fno-strict-aliasing -ffp-contract=off -Wall -Wextra
+            -DFL_GAME_BUILD=${build} -DFL_NAMESPACED=1 -DFL_LOCAL_MOD=1 -DFL_BUNDLED_LOADING -fno-strict-aliasing -ffp-contract=off -Wall -Wextra
             -Werror -fno-ident -c "${base}/src/${unit}.c" -o "${obj}"
             DEPENDS ${source_deps} VERBATIM)
         list(APPEND objects "${obj}")
+      endforeach()
     endforeach()
-    add_library(${name} SHARED ${objects} src/embedded.cpp src/loadprof.cpp src/zip_cache.cpp
+    add_library(${name} SHARED ${objects} src/build_select.cpp src/embedded.cpp src/loadprof.cpp src/zip_cache.cpp
         src/join768513.cpp src/catalog.cpp src/profiler.cpp src/ram_store.cpp)
     target_compile_definitions(${name} PRIVATE _WIN32_WINNT=0x0A00)
     target_include_directories(${name} PRIVATE include "${CMAKE_BINARY_DIR}/generated")
@@ -29,7 +31,7 @@ function(build_role role name folder)
     set_target_properties(${name} PROPERTIES PREFIX "")
     target_link_options(${name} PRIVATE -s -static -static-libgcc -static-libstdc++ -Wl,--no-insert-timestamp)
     set(dest "mods/${folder}")
-    install(FILES scripts/framelab_world.lua DESTINATION "${dest}")
+    install(FILES scripts/framelab_world.lua scripts/framelab_health.lua DESTINATION "${dest}")
     install(TARGETS ${name} RUNTIME DESTINATION "${dest}")
     install(DIRECTORY "${base}/localmod/${folder}/" DESTINATION "${dest}" FILES_MATCHING PATTERN "*.lua" PATTERN "*.json" PATTERN "modicon.xml" PATTERN "modicon.tex")
     install(DIRECTORY "${base}/licenses/" DESTINATION "${dest}/licenses")

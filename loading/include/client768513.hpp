@@ -1,5 +1,5 @@
 #pragma once
-// DST Steam Win64 768513 only. Layout belongs to the client simulation.
+// Shared client simulation layout. Runtime selection is gated by the reviewed Win64 profiles.
 #include "dstfast.hpp"
 #include <cstdint>
 namespace dst768513 {

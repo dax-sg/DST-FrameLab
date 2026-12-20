@@ -1,8 +1,20 @@
+/* Process-lifetime evidence from the mod roster, independent of a resident DLL. */
+static int fl_wild_seen_enabled;
 static double fl_query(int32_t key) {
+    if (key==929) return fl_wild_seen_enabled;
+    if(key==943)return __atomic_load_n(&r3_api_level,__ATOMIC_ACQUIRE);
+    if(key==944)return r3_mask_opt;
     if(key==949){r3_leave_world();return 0;}
     if(key>=950&&key<1000)return r3_query(key);
+    if (key==936) return FL_GAME_BUILD;
+    if (key==937) return fl_disabled_mask;
+    if (key==938) return fl_retry_count;
+    if (key==939) return fl_last_rejection;
+    if (key==926) return (double)fl_find_fast_results;
+    if (key==927) return (double)fl_find_stock_results;
+    if (key==928) return fl_wild_resident();
     if (key==930) return fl_compat;
-    if (key==932) return 11000;
+    if (key==932) return 11200;
     /* Keep q(75) in DrawAnimFrame units for existing diagnostics. When the
        tween or R3 owns that path, use forwarded AnimRender calls, after
        culling and before layer expansion. Never count R3 submissions here. */
@@ -30,7 +42,7 @@ static double fl_query(int32_t key) {
                 return 0;
             case 742:
 #if defined(FL_LOCAL_MOD) && !defined(FL_UNIT)
-                if(!mx_watching||r3_selected)return 0;
+                if(!mx_watching||r3_selected||(fl_compat&FL_COMPAT_WILD))return 0;
 #endif
                 if(!fl_client||!fl_scene_pose||!fl_render_fast||fl_state!=1)return 0;
                 __atomic_store_n(&mx_enabled,1,__ATOMIC_RELEASE);

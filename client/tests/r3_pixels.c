@@ -14,8 +14,9 @@ static unsigned (*terminate)(void*);
 static unsigned (*free_ctx)(void*,void*);
 static unsigned (*free_surface)(void*,void*);
 static unsigned (*egl_error)(void);
+static int es2,legacy;
 static void setup(int vulkan){
-    gl=LoadLibraryW(L"ds_GLESv2.dll");egl=LoadLibraryW(L"ds_libEGL.dll");
+    gl=LoadLibraryW(es2?L"libGLESv2.dll":L"ds_GLESv2.dll");egl=LoadLibraryW(es2?L"libEGL.dll":L"ds_libEGL.dll");
     OK(gl&&egl&&r3_load_api(gl));
 #define LOAD(h,t,n) do{ t=(__typeof__(t))(void*)GetProcAddress(h,n); OK(t); }while(0)
     void *(*lookup)(const char*);
@@ -31,12 +32,15 @@ static void setup(int vulkan){
     LOAD(egl,free_surface,"eglDestroySurface");LOAD(egl,free_ctx,"eglDestroyContext");
     LOAD(egl,terminate,"eglTerminate");
     platform=(__typeof__(platform))lookup("eglGetPlatformDisplayEXT");
-    OK(platform);
+    OK(platform||legacy);
     int attr[]={0x3203,vulkan?0x3450:0x3208,0x3038};
-    display=platform(0x3202,NULL,attr);
+    if(legacy){
+        void *(*get_display)(void*);
+        LOAD(egl,get_display,"eglGetDisplay");display=get_display(NULL);
+    }else display=platform(0x3202,NULL,attr);
     if(!display||!init(display,NULL,NULL)){fprintf(stderr,"EGL init error %x\n",egl_error());exit(2);}
-    int opts[]={0x3033,1,0x3040,64,0x3024,8,0x3023,8,0x3022,8,0x3021,8,0x3025,24,0x3026,8,0x3038};
-    int pb[]={0x3057,W,0x3056,H,0x3038},api[]={0x3098,3,0x3038};
+    int opts[]={0x3033,1,0x3040,es2?4:64,0x3024,8,0x3023,8,0x3022,8,0x3021,8,0x3025,24,0x3026,8,0x3038};
+    int pb[]={0x3057,W,0x3056,H,0x3038},api[]={0x3098,es2?2:3,(es2&&!legacy)?0x3483:0x3038,0,0x3038};
     int n=0;void *config=NULL;
     OK(choose(display,opts,&config,1,&n)&&n==1);
     surface=surf(display,config,pb);context=ctx(display,config,NULL,api);
@@ -71,6 +75,7 @@ static const float row[][4]={
     {-.33f,-.27f,.2f,.2f},{.33f,-.27f,.8f,.2f},{-.33f,.27f,.2f,.8f},
     {-.33f,.27f,.2f,.8f},{.33f,-.27f,.8f,.2f},{.33f,.27f,.8f,.8f}
 };
+static void upload_geometry(void);
 static void assets(void){
     gen_tex(18,tex);r3g.GenBuffers(3,buffers);
     for(int i=0;i<18;i++){
@@ -79,15 +84,18 @@ static void assets(void){
         r3_TexParameteri(R3_TEX,0x2801,0x2600);r3_TexParameteri(R3_TEX,0x2800,0x2600);
         r3_TexImage2D(R3_TEX,0,0x1908,1,1,0,0x1908,0x1401,pixel);
     }
-    r3g.BindBuffer(R3_ARRAY,buffers[0]);
-    r3g.BufferData(R3_ARRAY,sizeof(row),row,0x88e4);
-    float more[6][4];memcpy(more,row,sizeof(more));
-    for(int i=0;i<6;i++)more[i][2]+=2;
-    r3g.BindBuffer(R3_ARRAY,buffers[1]);r3g.BufferData(R3_ARRAY,sizeof(more),more,0x88e4);
-    const unsigned short order[]={0,1,2,3,4,5};
-    r3g.BindBuffer(R3_INDEX,buffers[2]);r3g.BufferData(R3_INDEX,sizeof(order),order,0x88e4);
+    upload_geometry();
     for(int i=0;i<4;i++)programs[i]=scene_program(i);
     OK(!r3g.GetError());
+}
+static void upload_geometry(void){
+    r3_on_BindBuffer(R3_ARRAY,buffers[0]);
+    r3_on_BufferData(R3_ARRAY,sizeof(row),row,0x88e4);
+    float more[6][4];memcpy(more,row,sizeof(more));
+    for(int i=0;i<6;i++)more[i][2]+=2;
+    r3_on_BindBuffer(R3_ARRAY,buffers[1]);r3_on_BufferData(R3_ARRAY,sizeof(more),more,0x88e4);
+    const unsigned short order[]={0,1,2,3,4,5};
+    r3_on_BindBuffer(R3_INDEX,buffers[2]);r3_on_BufferData(R3_INDEX,sizeof(order),order,0x88e4);
 }
 static const float identity[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
 static void paint(int v,unsigned char *dst){
@@ -132,6 +140,11 @@ static void paint(int v,unsigned char *dst){
         r3_on_VertexAttribPointer(0,4,0x1406,0,16,NULL);
         if(j==12){r3_on_Enable(0x0c11);r3_on_Scissor(4,2,62,45);}
         if(j==16)r3_on_Disable(0x0c11);
+        if(j==1||j==29)r3_on_BlendFunc(1,0x0303);
+        if(j==8)r3_on_ColorMask(0,0,0,0);
+        if(j==9)r3_on_ColorMask(1,1,1,1);
+        if(j==17){r3_on_Enable(0x0b90);r3_on_StencilFunc(0x0200,0,255);}
+        if(j==18){r3_on_StencilFunc(0x0207,0,255);r3_on_Disable(0x0b90);}
         if(j%4==3)r3_on_DrawElements(4,6,0x1403,NULL);
         else r3_on_DrawArrays(4,0,6);
     }
@@ -170,10 +183,33 @@ static void verify(int v){
     OK(visible>100&&peak==0);
 }
 int main(int argc,char **argv){
-    OK(argc==2);setup(!strcmp(argv[1],"vulkan"));assets();
+    OK(argc==3);
+    legacy=!strcmp(argv[2],"stock");
+    es2=legacy||!strcmp(argv[2],"es2");
+    setup(!strcmp(argv[1],"vulkan"));assets();
     for(int i=0;i<4;i++)paint(i,ref[i]);
     r3_installed=1;r3_wanted=1;r3_present();
-    OK(r3_render&&r3_render->enabled);masks();
+    OK(r3_render&&r3_render->enabled&&r3_render->es2==es2);masks();
+    if(es2){
+        /* Previously uploaded buffers must fall back until observed. */
+        paint(0,actual);verify(0);OK(!r3_counters[R3_SAVED]);
+        r3_wanted=0;r3_present();
+        OK(!r3_render->vao&&!r3_render->enabled);
+        upload_geometry();
+        OK(r3_render->used>0);
+        r3_wanted=1;r3_present();
+        OK(!r3_render->vao);
+    }
+    OK(!r3_mask_opt);
+    paint(0,actual);verify(0);
+    OK(!r3_counters[R3_MASKED]&&!r3_counters[R3_STABLE_STATE]);
+    if(es2){
+        uint64_t before=r3_counters[R3_SAVED];
+        r3_wanted=0;r3_present();OK(!r3_render->enabled&&r3_render->used);
+        r3_wanted=1;r3_present();paint(0,actual);verify(0);
+        OK(r3_counters[R3_SAVED]>before);
+    }
+    r3_mask_opt=1;r3_barrier();
     for(int i=0;i<4;i++){
         uint64_t before=r3_counters[R3_SAVED];paint(i,actual);
         printf("variant %d in=%llu saved=%llu shader_fail=%llu buffer=%llu status=%d\n",i,
@@ -182,8 +218,13 @@ int main(int argc,char **argv){
         verify(i);OK(r3_counters[R3_SAVED]>before);
     }
     OK(r3_counters[R3_SKIN]&&r3_counters[R3_BLOOM]&&r3_counters[R3_MULTITEX]&&
-       r3_counters[R3_MULTIMAT]&&r3_counters[R3_TRANSPARENT]==2&&r3_counters[R3_SAMPLER]);
+       r3_counters[R3_MULTIMAT]&&r3_counters[R3_TRANSPARENT]>=2&&(es2||r3_counters[R3_SAMPLER]));
     r3_on_BindBuffer(R3_ARRAY,buffers[0]);r3_on_BufferData(R3_ARRAY,sizeof(row),row,0x88e4);
+    OK(r3_counters[R3_GEO_HIT]&&r3_counters[R3_GEO_MISS]&&
+       r3_counters[R3_MASKED]>=8&&r3_counters[R3_STABLE_STATE]>0);
+    printf("geometry=%llu misses=%llu masked=%llu stable=%llu\n",
+        (unsigned long long)r3_counters[R3_GEO_HIT],(unsigned long long)r3_counters[R3_GEO_MISS],
+        (unsigned long long)r3_counters[R3_MASKED],(unsigned long long)r3_counters[R3_STABLE_STATE]);
     OK(r3_counters[R3_DIRTY]);paint(0,actual);verify(0);
     OK(r3_counters[R3_REPEATED]>0&&r3_counters[R3_SOURCES]>0);
     /* Reuse a GL name with new geometry, then restore the original data. */
@@ -195,7 +236,7 @@ int main(int argc,char **argv){
     paint(0,actual);verify(0);
     r3_leave_world();r3_present();
     OK(!r3_render->enabled&&!r3_render->used&&!r3_render->vao&&!r3_render->vbo&&r3_read_status()==1);
-    r3_wanted=1;r3_present();paint(0,actual);verify(0);OK(r3_read_status()==3);
+    r3_wanted=1;r3_present();if(es2)upload_geometry();paint(0,actual);verify(0);OK(r3_read_status()==3);
     puts("R3 stencil/depth/blend guards, buffer replacement and world reset OK");
     /* Before-submit failure must leave precisely the reference image. */
     real_error=r3g.GetError;r3g.GetError=fault;paint(1,actual);r3g.GetError=real_error;
