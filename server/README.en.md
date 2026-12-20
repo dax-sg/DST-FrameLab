@@ -1,6 +1,6 @@
 # FrameLab Server 1.10.0 for hosts and dedicated servers
 
-[简体中文](README.md) · [Project](../README.en.md) · [Client guide](../client/README.en.md) · [Changelog](../CHANGELOG.en.md) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184&l=english)
+[简体中文](README.md) · [Project](../README.en.md) · [Client guide](../client/README.en.md) · [Changelog](../CHANGELOG.en.md) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184&l=english) · [Runtime ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/FrameLab-WorldMod-768736-v1.10.0.zip)
 
 **Author**  大雄(山哥)  |  Windows x64  |  Tested on Don't Starve Together 768736
 

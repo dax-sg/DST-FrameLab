@@ -1,6 +1,6 @@
 # FrameLab Client 1.12.0
 
-[简体中文](README.md) · [Project](../README.en.md) · [Server guide](../server/README.en.md) · [Changelog](../CHANGELOG.en.md) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180&l=english)
+[简体中文](README.md) · [Project](../README.en.md) · [Server guide](../server/README.en.md) · [Changelog](../CHANGELOG.en.md) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180&l=english) · [Runtime ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/FrameLab-ClientMod-768736-v1.12.0.zip)
 
 **Author**  大雄(山哥)  |  Windows x64  |  Tested on Don't Starve Together 768736
 

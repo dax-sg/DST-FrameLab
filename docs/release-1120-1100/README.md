@@ -19,10 +19,10 @@
 
 | 运行包 / Package | 字节 / Bytes |
 | --- | ---: |
-| `FrameLab-ClientMod-768736-v1.12.0.zip` | 1,696,770 |
-| `FrameLab-WorldMod-768736-v1.10.0.zip` | 1,348,844 |
-| `FrameLab-Win64-768736-World1.10.0-Client1.12.0.zip` | 3,045,592 |
-| `SHA256SUMS.txt` | 324 |
+| [FrameLab-ClientMod-768736-v1.12.0.zip](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/FrameLab-ClientMod-768736-v1.12.0.zip) | 1,696,770 |
+| [FrameLab-WorldMod-768736-v1.10.0.zip](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/FrameLab-WorldMod-768736-v1.10.0.zip) | 1,348,844 |
+| [FrameLab-Win64-768736-World1.10.0-Client1.12.0.zip](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/FrameLab-Win64-768736-World1.10.0-Client1.12.0.zip) | 3,045,592 |
+| [SHA256SUMS.txt](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/SHA256SUMS.txt) | 324 |
 
 将下载文件放在同一目录，在该目录通过 PowerShell 运行以下命令。将结果与 [SHA256SUMS.txt](SHA256SUMS.txt) 的同名条目比较。源码归档与运行包内容不同。
 

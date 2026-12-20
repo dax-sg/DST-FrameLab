@@ -1,6 +1,6 @@
 # FrameLab 服务端 1.10.0 · 房主与专用服务器
 
-[English](README.en.md) · [项目首页](../README.md) · [客户端说明](../client/README.md) · [更新日志](../CHANGELOG.md) · [创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184&l=schinese)
+[English](README.en.md) · [项目首页](../README.md) · [客户端说明](../client/README.md) · [更新日志](../CHANGELOG.md) · [创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184&l=schinese) · [下载运行包](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/FrameLab-WorldMod-768736-v1.10.0.zip)
 
 **作者**　大雄(山哥)　｜　Windows 64 位　｜　实测《饥荒联机版》768736
 

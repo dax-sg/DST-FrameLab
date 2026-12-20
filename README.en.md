@@ -11,7 +11,9 @@ Use FrameLab Client on your own PC to reduce loading work, try faster cave trans
 | Joining a server or playing locally | [Client 1.12.0](client/README.en.md) | RAM prefetch, fast joining, cave transfers, R1 / R2 / R3 rendering, ordered packet processing and a six-page status panel | [Client](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180&l=english) |
 | Hosting a world or running dedicated shards | [Server 1.10.0](server/README.en.md) | Large saves, collision detection, spatial queries, creature AI, replication and shard diagnostics | [Server](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184&l=english) |
 
-[Runtime checksums](docs/release-1120-1100/SHA256SUMS.txt) · [Full source ZIP](https://github.com/dax-sg/DST-FrameLab/archive/refs/heads/main.zip)
+[Client ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/FrameLab-ClientMod-768736-v1.12.0.zip) · [Server ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/FrameLab-WorldMod-768736-v1.10.0.zip) · [Combined ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/FrameLab-Win64-768736-World1.10.0-Client1.12.0.zip) · [SHA-256](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/SHA256SUMS.txt)
+
+[Release notes](https://github.com/dax-sg/DST-FrameLab/releases/tag/win64-768736-c1.12.0-s1.10.0) · [Source ZIP for this release](https://github.com/dax-sg/DST-FrameLab/archive/refs/tags/win64-768736-c1.12.0-s1.10.0.zip)
 
 ## Updating an existing installation
 

@@ -11,7 +11,9 @@ FrameLab 可以分别优化玩家电脑上的加载与画面，以及房主或�
 | 加入房间、自己游玩 | [客户端 1.12.0](client/README.md) | 纯内存进服、资源预取、快速跳转、R1 / R2 / R3、分帧收包、六页状态面板 | [订阅客户端](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180&l=schinese) |
 | 房主、地面和洞穴专服 | [服务端 1.10.0](server/README.md) | 大存档读取、物理碰撞、空间查询、生物 AI、同步和分片诊断 | [订阅服务端](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184&l=schinese) |
 
-[文件校验清单](docs/release-1120-1100/SHA256SUMS.txt) · [完整源码 ZIP](https://github.com/dax-sg/DST-FrameLab/archive/refs/heads/main.zip)
+[客户端运行包](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/FrameLab-ClientMod-768736-v1.12.0.zip) · [服务端运行包](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/FrameLab-WorldMod-768736-v1.10.0.zip) · [双端合包](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/FrameLab-Win64-768736-World1.10.0-Client1.12.0.zip) · [SHA-256](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/SHA256SUMS.txt)
+
+[版本说明](https://github.com/dax-sg/DST-FrameLab/releases/tag/win64-768736-c1.12.0-s1.10.0) · [本版完整源码 ZIP](https://github.com/dax-sg/DST-FrameLab/archive/refs/tags/win64-768736-c1.12.0-s1.10.0.zip)
 
 ## 老用户怎么更新
 
