@@ -1,6 +1,6 @@
 # FrameLab for Don't Starve Together
 
-[简体中文](README.md) · [Client guide](client/README.en.md) · [Server guide](server/README.en.md) · [Changelog](CHANGELOG.en.md) · [Download](https://github.com/dax-sg/DST-FrameLab/releases/tag/win64-768999-c1.15.0-s1.12.0)
+[简体中文](README.md) · [Client guide](client/README.en.md) · [Server guide](server/README.en.md) · [Changelog](CHANGELOG.en.md) · [Download source](https://github.com/dax-sg/DST-FrameLab/archive/refs/heads/main.zip)
 
 **Client 1.15.0 · Server 1.12.0** | V8 P17.2 · 81704 | By **大雄(山哥)**
 
@@ -10,16 +10,18 @@ FrameLab reduces repeated loading, animation drawing and entity lookup work on W
 
 ## Which package do I need?
 
-| How you play | Where it runs | Steam Workshop | Manual download |
+**Installation** — Use the matching Workshop items below. GitHub provides the source for this version. Check the versions on older binary releases before installing.
+
+| How you play | Where it runs | Steam Workshop | Local build |
 | --- | --- | --- | --- |
-| Join a friend's game | [Client 1.15.0](client/README.en.md) handles joining, prefetch, cave transfers and rendering on your PC. The host can play without it. | [3856217180](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180&l=english) | [Client ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/FrameLab-ClientMod-768999-v1.15.0.zip) |
-| Host or run a Windows dedicated server | [Server 1.12.0](server/README.en.md) handles shard startup, saves, physics, entity queries and selected creature AI checks. Guests need no server mod. | [3856217184](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184&l=english) | [Server ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/FrameLab-WorldMod-768999-v1.12.0.zip) |
-| Host and play on one PC | Enable the client for yourself and the server for the world. Each has its own settings. Optional CPU splitting requires both roles. | Subscribe to both above | [Combined ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/FrameLab-Win64-768999-World1.12.0-Client1.15.0.zip) |
+| Join a friend's game | [Client 1.15.0](client/README.en.md) handles joining, prefetch, cave transfers and rendering on your PC. The host can play without it. | [3856217180](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180&l=english) | [Build client](BUILD.md) |
+| Host or run a Windows dedicated server | [Server 1.12.0](server/README.en.md) handles shard startup, saves, physics, entity queries and selected creature AI checks. Guests need no server mod. | [3856217184](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184&l=english) | [Build server](BUILD.md) |
+| Host and play on one PC | Enable the client for yourself and the server for the world. Each has its own settings. Optional CPU splitting requires both roles. | Subscribe to both above | [Build both](BUILD.md) |
 
 **Tested with** Windows x64, DST 768999 and [standard DontStarveLuaJIT2 3.7.1](https://steamcommunity.com/sharedfiles/filedetails/?id=3444078585&l=english). This prerequisite loads unsigned DLLs from the mod directory. Use a source you trust. Avoid running StarveJIT alongside FrameLab. Support for other game builds depends on the available profiles and runtime checks.
 
 1. Install and enable the prerequisite. Subscribe to the relevant Workshop items, then enable them under Client Mods or Server Mods. Dedicated server operators can use the [shard configuration examples](server/README.en.md).
-2. For a manual install, extract `FrameLabClient/` or `FrameLab/` into the game's `mods/` directory. Keep each folder intact. Enable one copy per role. GitHub's Source code archives require a build.
+2. To install manually, [build the runtime ZIP](BUILD.md) and extract `FrameLabClient/` or `FrameLab/` into the game's `mods/` directory. Keep each folder intact. Enable one copy per role. GitHub's Source code archives require a build.
 3. Updates from Client 1.14.1 and Server 1.11.2 preserve subscriptions and settings. Save and back up the world first. After the download completes, quit and restart the game and both shards. Returning to the menu keeps the old DLL in memory.
 
 ## Check your installation
@@ -41,7 +43,7 @@ A short local test covered an in-place upgrade, joining a saved world and travel
 
 ## Downloads and source
 
-[Runtime checksums](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/SHA256SUMS.txt) · [46-file verification](docs/release-1150-1120/README.md) · [Source ZIP](https://github.com/dax-sg/DST-FrameLab/archive/refs/tags/win64-768999-c1.15.0-s1.12.0.zip) · [Build instructions](BUILD.md) · [Credits and notices](NOTICE.md)
+[Runtime checksums](docs/release-1150-1120/SHA256SUMS.txt) · [46-file verification](docs/release-1150-1120/README.md) · [Source ZIP](https://github.com/dax-sg/DST-FrameLab/archive/refs/heads/main.zip) · [Build instructions](BUILD.md) · [Credits and notices](NOTICE.md)
 
 The [client](client/) and [server](server/) have separate entry points, Lua scripts and tests. The [shared core](core/) manages module lifetimes and state isolation. The [loader](loading/) handles RAM prefetch, decompression and transfers. [Profiles](profiles/) describe supported builds. The [V8 maintenance guide](架构与维护.md) is in Chinese.
 

@@ -1,6 +1,6 @@
 # P17.2 · 发布核验 / Release verification
 
-[项目首页](../../README.md) · [English overview](../../README.en.md) · [构建 / Build](../../BUILD.md) · [Release](https://github.com/dax-sg/DST-FrameLab/releases/tag/win64-768999-c1.15.0-s1.12.0)
+[项目首页](../../README.md) · [English overview](../../README.en.md) · [构建 / Build](../../BUILD.md) · [Source](https://github.com/dax-sg/DST-FrameLab/archive/refs/heads/main.zip)
 
 2026-12-27 (UTC+8) · Windows x64 · DST 768999 · DontStarveLuaJIT2 3.7.1 · V8 `81704` · 大雄(山哥)
 
@@ -17,11 +17,13 @@ The public source build passed 31 offline tests. All 46 installed files, includi
 
 [按角色分组 / By role](files.json) · [按安装路径 / By path](mod-files.json) · [运行包校验值 / ZIP checksums](SHA256SUMS.txt)
 
+以下为从源码构建的本地运行包，见[构建步骤](../../BUILD.md)。The table lists locally built archives. See the [build instructions](../../BUILD.md).
+
 | 运行包 / Package | Bytes | SHA-256 |
 | --- | ---: | --- |
-| [FrameLab-ClientMod-768999-v1.15.0.zip](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/FrameLab-ClientMod-768999-v1.15.0.zip) | 1,986,534 | `61eb0add139c265c5f927ef3f8b7f4b66b5779cb601e321f7578180cb46bd575` |
-| [FrameLab-Win64-768999-World1.12.0-Client1.15.0.zip](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/FrameLab-Win64-768999-World1.12.0-Client1.15.0.zip) | 3,595,068 | `0c3eae09745591ce7f31be8dfeda8f1b4a6423b1b7e6f0fb9a5700bed4d344bd` |
-| [FrameLab-WorldMod-768999-v1.12.0.zip](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/FrameLab-WorldMod-768999-v1.12.0.zip) | 1,608,556 | `308d15431e308caa707d79ef46eb36d463d287200daec88e3c6c7dd2101d707d` |
+| `FrameLab-ClientMod-768999-v1.15.0.zip` | 1,986,534 | `61eb0add139c265c5f927ef3f8b7f4b66b5779cb601e321f7578180cb46bd575` |
+| `FrameLab-Win64-768999-World1.12.0-Client1.15.0.zip` | 3,595,068 | `0c3eae09745591ce7f31be8dfeda8f1b4a6423b1b7e6f0fb9a5700bed4d344bd` |
+| `FrameLab-WorldMod-768999-v1.12.0.zip` | 1,608,556 | `308d15431e308caa707d79ef46eb36d463d287200daec88e3c6c7dd2101d707d` |
 
 解压后按相对路径比对。工坊根目录使用数字 ID，GitHub 运行包使用 `FrameLabClient/` 和 `FrameLab/`。合并包包含同一套文件。GitHub 自动生成的源代码 ZIP 和 tar.gz 不含编译好的 DLL。
 

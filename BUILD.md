@@ -6,7 +6,7 @@
 
 ## 从源码构建
 
-保留整个仓库目录结构。客户端和服务端共用 `core/`、`loading/`、`profiles/` 和 `tools/`。若只想安装模组，请下载 [Release 的运行包](https://github.com/dax-sg/DST-FrameLab/releases/tag/win64-768999-c1.15.0-s1.12.0)。构建不需要工坊版 DLL、游戏存档或运行中的 Steam。实际游玩时仍需单独安装 [DontStarveLuaJIT2 普通版](https://steamcommunity.com/sharedfiles/filedetails/?id=3444078585&l=schinese)。
+保留整个仓库目录结构。客户端和服务端共用 `core/`、`loading/`、`profiles/` 和 `tools/`。若只想安装模组，可在[项目首页](README.md)选择相应的工坊条目。构建不需要工坊版 DLL、游戏存档或运行中的 Steam。实际游玩时仍需单独安装 [DontStarveLuaJIT2 普通版](https://steamcommunity.com/sharedfiles/filedetails/?id=3444078585&l=schinese)。
 
 ### 工具准备
 
@@ -44,7 +44,7 @@ python -B tools/check_local.py C:\FrameLabBuild\build\stage\mods
 
 ## Build from source
 
-Keep the full repository. Both roles depend on `core/`, `loading/`, `profiles/` and `tools/`. To play without compiling, use the [runtime ZIP files](https://github.com/dax-sg/DST-FrameLab/releases/tag/win64-768999-c1.15.0-s1.12.0). The build uses no Workshop DLLs, live Steam session or game saves. To run the mods, install [standard DontStarveLuaJIT2](https://steamcommunity.com/sharedfiles/filedetails/?id=3444078585&l=english) separately.
+Keep the full repository. Both roles depend on `core/`, `loading/`, `profiles/` and `tools/`. To play without compiling, choose the appropriate [Workshop item](README.en.md). The build uses no Workshop DLLs, live Steam session or game saves. To run the mods, install [standard DontStarveLuaJIT2](https://steamcommunity.com/sharedfiles/filedetails/?id=3444078585&l=english) separately.
 
 ### Prerequisites and commands
 

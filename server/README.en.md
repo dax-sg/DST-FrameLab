@@ -1,6 +1,6 @@
 # FrameLab Server 1.12.0 | Surface, caves and busy worlds
 
-[简体中文](README.md) · [Project](../README.en.md) · [Changelog](../CHANGELOG.en.md) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184&l=english) · [Runtime ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/FrameLab-WorldMod-768999-v1.12.0.zip)
+[简体中文](README.md) · [Project](../README.en.md) · [Changelog](../CHANGELOG.en.md) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184&l=english) · [Build from source](../BUILD.md)
 
 Author 大雄(山哥) | Windows x64 | Tested with DST 768999 and standard DontStarveLuaJIT2 3.7.1
 
@@ -68,7 +68,7 @@ Run `c_framelab_shard()` for local diagnostics in English or Chinese. Sample `c_
 
 ## Manual installation
 
-Extract the `FrameLab` folder from the runtime ZIP into the game's `mods/` directory. Check that `mods/FrameLab/modinfo.lua` sits next to `FrameLabWorld.dll`. Install the prerequisite separately. Enable only one copy of FrameLab for this role. The [source archive requires a build](../BUILD.md).
+After building, extract the `FrameLab` folder from the runtime ZIP into the game's `mods/` directory. Check that `mods/FrameLab/modinfo.lua` sits next to `FrameLabWorld.dll`. Install the prerequisite separately. Enable only one copy of FrameLab for this role. The [source archive requires a build](../BUILD.md).
 
 The Workshop examples above use subscription IDs. For a local install, use the actual folder name `FrameLab` on both shards and keep the rest of your mod list.
 

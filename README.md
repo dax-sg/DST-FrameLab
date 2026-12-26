@@ -1,6 +1,6 @@
 # FrameLab · 饥荒联机版
 
-[English](README.en.md) · [客户端指南](client/README.md) · [服务端指南](server/README.md) · [更新日志](CHANGELOG.md) · [下载正式版](https://github.com/dax-sg/DST-FrameLab/releases/tag/win64-768999-c1.15.0-s1.12.0)
+[English](README.en.md) · [客户端指南](client/README.md) · [服务端指南](server/README.md) · [更新日志](CHANGELOG.md) · [源码下载](https://github.com/dax-sg/DST-FrameLab/archive/refs/heads/main.zip)
 
 **客户端 1.15.0 · 服务端 1.12.0**　|　V8 P17.2 · 81704　|　作者 **大雄(山哥)**
 
@@ -10,16 +10,18 @@ FrameLab 为《饥荒联机版》Windows 64 位玩家和房主减少重复加载
 
 ## 我该装哪一个？
 
-| 玩法 | 安装位置与作用 | 工坊订阅 | 手动下载 |
+**安装提示**　想直接游玩，请订阅下表对应的工坊条目。GitHub 提供本版源码，下载历史运行包前请核对版本号。
+
+| 玩法 | 安装位置与作用 | 工坊订阅 | 手动构建 |
 | --- | --- | --- | --- |
-| 加入别人的房间 | [客户端 1.15.0](client/README.md) 负责本机进服、资源预读、洞穴往返和渲染。房主无需安装。 | [3856217180](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180&l=schinese) | [客户端 ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/FrameLab-ClientMod-768999-v1.15.0.zip) |
-| 自己开房或管理 Windows 专服 | [服务端 1.12.0](server/README.md) 负责分片启动、读档、物理、实体查询和部分生物 AI。访客无需订阅服务端。 | [3856217184](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184&l=schinese) | [服务端 ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/FrameLab-WorldMod-768999-v1.12.0.zip) |
-| 同一台电脑同时开房和游玩 | 客户端用于本机，服务端用于世界。可分别配置，也可在两端开启自动分核。 | 订阅上面两项 | [双端 ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/FrameLab-Win64-768999-World1.12.0-Client1.15.0.zip) |
+| 加入别人的房间 | [客户端 1.15.0](client/README.md) 负责本机进服、资源预读、洞穴往返和渲染。房主无需安装。 | [3856217180](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180&l=schinese) | [编译客户端](BUILD.md) |
+| 自己开房或管理 Windows 专服 | [服务端 1.12.0](server/README.md) 负责分片启动、读档、物理、实体查询和部分生物 AI。访客无需订阅服务端。 | [3856217184](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184&l=schinese) | [编译服务端](BUILD.md) |
+| 同一台电脑同时开房和游玩 | 客户端用于本机，服务端用于世界。可分别配置，也可在两端开启自动分核。 | 订阅上面两项 | [编译双端](BUILD.md) |
 
 **验证环境**　Windows x64、DST 768999、[DontStarveLuaJIT2 普通版 3.7.1](https://steamcommunity.com/sharedfiles/filedetails/?id=3444078585&l=schinese)。前置会从模组目录加载未签名的原生 DLL，请确认来源。请勿同时使用 StarveJIT。其他游戏版本的支持取决于可用的版本配置和运行时检查。
 
 1. 安装并启用前置。订阅相应的 FrameLab 条目，在客户端模组或世界模组中启用。使用专服时参照[分片配置示例](server/README.md)。
-2. 手动安装可将运行包里的 `FrameLabClient/` 或 `FrameLab/` 放到游戏的 `mods/`。保留目录结构，同一端只启用一份。GitHub 的 Source code 压缩包需要先编译。
+2. 手动安装请先按[编译说明](BUILD.md)生成运行包，将其中的 `FrameLabClient/` 或 `FrameLab/` 放到游戏的 `mods/`。保留目录结构，同一端只启用一份。GitHub 的 Source code 压缩包需要先编译。
 3. 从客户端 1.14.1、服务端 1.11.2 升级可沿用原订阅和设置。先保存并备份世界，等下载完成后完全退出并重启游戏和两个分片。只退到主菜单不会重新载入 DLL。
 
 ## 怎么确认已经生效？
@@ -41,7 +43,7 @@ FrameLab 为《饥荒联机版》Windows 64 位玩家和房主减少重复加载
 
 ## 下载核验与源码
 
-[运行包 SHA-256](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/SHA256SUMS.txt) · [46 个文件的比对结果](docs/release-1150-1120/README.md) · [本版源码 ZIP](https://github.com/dax-sg/DST-FrameLab/archive/refs/tags/win64-768999-c1.15.0-s1.12.0.zip) · [从源码构建](BUILD.md) · [来源与许可](NOTICE.md)
+[运行包 SHA-256](docs/release-1150-1120/SHA256SUMS.txt) · [46 个文件的比对结果](docs/release-1150-1120/README.md) · [本版源码 ZIP](https://github.com/dax-sg/DST-FrameLab/archive/refs/heads/main.zip) · [从源码构建](BUILD.md) · [来源与许可](NOTICE.md)
 
 [客户端](client/)和[服务端](server/)分别保留各自的入口、Lua 脚本和测试。[共享核心](core/)负责模块生命周期与状态隔离，[加载器](loading/)负责内存预读、解压和跳转，[版本配置](profiles/)记录适配范围。维护者可先读 [V8 架构与维护](架构与维护.md)。
 

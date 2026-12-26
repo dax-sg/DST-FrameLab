@@ -1,6 +1,6 @@
 # FrameLab Client 1.15.0 | Joining, cave travel and animation rendering
 
-[简体中文](README.md) · [Project](../README.en.md) · [Changelog](../CHANGELOG.en.md) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180&l=english) · [Runtime ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/FrameLab-ClientMod-768999-v1.15.0.zip)
+[简体中文](README.md) · [Project](../README.en.md) · [Changelog](../CHANGELOG.en.md) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180&l=english) · [Build from source](../BUILD.md)
 
 Author 大雄(山哥) | Windows x64 | Tested with DST 768999 and standard DontStarveLuaJIT2 3.7.1
 
@@ -53,7 +53,7 @@ You can use this on your PC when joining a friend's world. FrameLab preloads ass
 
 ## Manual installation
 
-Extract the `FrameLabClient` folder from the runtime ZIP into the game's `mods/` directory. Check that `mods/FrameLabClient/modinfo.lua` sits next to `FrameLabClient.dll`. Install the prerequisite separately. Enable only one copy of FrameLab for this role. The [source archive requires a build](../BUILD.md).
+After building, extract the `FrameLabClient` folder from the runtime ZIP into the game's `mods/` directory. Check that `mods/FrameLabClient/modinfo.lua` sits next to `FrameLabClient.dll`. Install the prerequisite separately. Enable only one copy of FrameLab for this role. The [source archive requires a build](../BUILD.md).
 
 ## Configuration reference
 

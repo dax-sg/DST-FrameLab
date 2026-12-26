@@ -1,6 +1,6 @@
 # FrameLab 客户端 1.15.0｜进服、洞穴往返与动画绘制
 
-[English](README.en.md) · [项目首页](../README.md) · [更新日志](../CHANGELOG.md) · [Steam 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180&l=schinese) · [下载运行包](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/FrameLab-ClientMod-768999-v1.15.0.zip)
+[English](README.en.md) · [项目首页](../README.md) · [更新日志](../CHANGELOG.md) · [Steam 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180&l=schinese) · [从源码构建](../BUILD.md)
 
 作者 大雄(山哥)　｜　Windows 64 位　｜　实测 DST 768999、DontStarveLuaJIT2 普通版 3.7.1
 
@@ -53,7 +53,7 @@
 
 ## 手动安装
 
-从顶部下载运行包，将整个 `FrameLabClient` 文件夹解压到游戏的 `mods/` 目录。检查 `mods/FrameLabClient/modinfo.lua` 和同目录下的 `FrameLabClient.dll`。手动安装仍需单独安装前置。工坊版与本地副本只启用一份，源码压缩包需要先[编译](../BUILD.md)。
+编译完成后，将运行包内的整个 `FrameLabClient` 文件夹解压到游戏的 `mods/` 目录。检查 `mods/FrameLabClient/modinfo.lua` 和同目录下的 `FrameLabClient.dll`。手动安装仍需单独安装前置。工坊版与本地副本只启用一份，源码压缩包需要先[编译](../BUILD.md)。
 
 ## 配置对照表
 

@@ -1,6 +1,6 @@
 # FrameLab 服务端 1.12.0｜地面、洞穴与高实体世界
 
-[English](README.en.md) · [项目首页](../README.md) · [更新日志](../CHANGELOG.md) · [Steam 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184&l=schinese) · [下载运行包](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/FrameLab-WorldMod-768999-v1.12.0.zip)
+[English](README.en.md) · [项目首页](../README.md) · [更新日志](../CHANGELOG.md) · [Steam 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184&l=schinese) · [从源码构建](../BUILD.md)
 
 作者 大雄(山哥)　｜　Windows 64 位　｜　实测 DST 768999、DontStarveLuaJIT2 普通版 3.7.1
 
@@ -68,7 +68,7 @@ ServerModSetup("3856217184")
 
 ## 手动安装
 
-从顶部下载运行包，将整个 `FrameLab` 文件夹解压到游戏的 `mods/` 目录。检查 `mods/FrameLab/modinfo.lua` 和同目录下的 `FrameLabWorld.dll`。手动安装仍需单独安装前置。工坊版与本地副本只启用一份，源码压缩包需要先[编译](../BUILD.md)。
+编译完成后，将运行包内的整个 `FrameLab` 文件夹解压到游戏的 `mods/` 目录。检查 `mods/FrameLab/modinfo.lua` 和同目录下的 `FrameLabWorld.dll`。手动安装仍需单独安装前置。工坊版与本地副本只启用一份，源码压缩包需要先[编译](../BUILD.md)。
 
 上面的工坊配置适用于订阅版。本地安装时请按实际文件夹名 `FrameLab` 配置两个分片，并保留已有的其他模组。
 

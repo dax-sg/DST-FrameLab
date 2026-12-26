@@ -6,7 +6,7 @@
 
 ## 2026-12-27 · 客户端 1.15.0 / 服务端 1.12.0
 
-V8 P17.2 · `81704` · DST 768999 · Windows x64 · DontStarveLuaJIT2 3.7.1 · [GitHub Release](https://github.com/dax-sg/DST-FrameLab/releases/tag/win64-768999-c1.15.0-s1.12.0) · [核验记录](docs/release-1150-1120/README.md)
+V8 P17.2 · `81704` · DST 768999 · Windows x64 · DontStarveLuaJIT2 3.7.1 · [源码提交](https://github.com/dax-sg/DST-FrameLab/commit/98c5f211436008a7b2d621574a457dfc4fd75d6f) · [核验记录](docs/release-1150-1120/README.md)
 
 ### [客户端 1.15.0](client/README.md) · `11500`
 
