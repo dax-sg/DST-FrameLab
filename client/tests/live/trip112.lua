@@ -18,7 +18,7 @@ local function record(inst,ok,before,sample)
     if z.joint_active then log(G.string.format("JOINT saved=%d batches=%d frames=%d elements=%d",z.saved-sample.saved,z.batches-sample.batches,z.interpolated_frames-sample.interpolated_frames,z.tweened_elements-sample.tweened_elements)) end
     local r3=x.r3.ready and x.r3.status==3 and z.joint_active
     local assets=G.Settings.current_world_asset==dest and G.Settings.last_world_asset==dest
-    local active=k.native and k.native_build==11200 and x[58]==0 and x[7]==0 and k.game_build==768736
+    local active=k.native and k.native_build==11500 and x[58]==0 and x[7]==0 and k.game_build==768736
     log(G.string.format("VISIT n=%d dest=%s assets=%s prev=%s success=%d fallbacks=%d phase=%s last=%s reads=%d jump=%d map=%s physics=%d skip=%d tween=%d elements=%d owner=%s r3=%d joint=%s ready=%s",visits,dest,G.tostring(G.Settings.current_world_asset),G.tostring(G.Settings.last_world_asset),j.successful,j.fallbacks,j.phase,j.last,a.reads,a.jump_reads,j.map_result,x[58],x[7],diff,n,k.render_owner,x.r3.status,G.tostring(z.joint_active),G.tostring(x.r3.ready)))
     local h=G.FrameLabHealth(true)
     if h.pages[5] then

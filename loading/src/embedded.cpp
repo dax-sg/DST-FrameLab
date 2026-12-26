@@ -2,12 +2,19 @@
 #include "client768513.hpp"
 #include "jit_api.hpp"
 #include "build_select.hpp"
+#include "vm_owner.hpp"
+#include "load_metrics.hpp"
+#include "lifecycle.hpp"
+#include <optional>
 #include <cstdarg>
 #include <cstdio>
 #include "options.hpp"
 #include "profiler.hpp"
 #include "stream.hpp"
 #include "early.hpp"
+#ifndef FL_LOADING_CLIENT
+#include "shard_gate.hpp"
+#endif
 #include "diagnostics.hpp"
 #include <algorithm>
 #include <atomic>
@@ -24,7 +31,7 @@ extern "C" int dst12_warm_bundles(const wchar_t*);
 // No client simulation, graphics, audio, or world bindings in the server DLL.
 namespace dst768513 {
 void stream_report(const char*) noexcept {}
-bool known_animation(const std::string&){return false;}
+bool known_animation(std::string_view){return false;}
 void start_resources(const std::filesystem::path&,Log){}
 }
 #endif
@@ -127,22 +134,42 @@ const char* start(const Config& requested){
     directory.assign(reinterpret_cast<const char*>(u.data()),u.size());
     host={2,"FrameLab",directory.c_str(),directory.c_str(),trace,nullptr};
     if(dst_plugin_init(&host)!=OK)return "initialization-failed";
-    if(cfg.join)dst768513::early::host_start();
+    if(cfg.join){
+        fl8::Timer timer(fl8::Join);
+        timer.done(dst768513::early::host_start());
+    }
 #ifdef FL_LOADING_CLIENT
     if(cfg.join&&cfg.assets)hint_bundles(bundles,cfg.mb,false);
     auto grade=requested_layout();
     layout=grade==Compatibility::native?fl_build_label():label(grade);
-    if(grade!=Compatibility::portable){
-        bool jump=grade==Compatibility::native&&cfg.jump&&dst12_jump_registration()->init(&host)==OK;
-        earlyCallbacks=enable(trace,cfg.join?dst12_setup_vm:idle,jump?dst12_jump_world:nullptr);
-        jumping=earlyCallbacks&&jump;
-        if(grade==Compatibility::native&&earlyCallbacks&&cfg.join&&cfg.assets){
-            int rc=dst12_warm_bundles(bundles.c_str());
-            trace("Resource prefetch returned %d",rc);
-            assets=true;
+    const auto policy=fl8::plan({bool(cfg.join),bool(cfg.jump),bool(cfg.assets)},
+                                grade==Compatibility::loader,grade==Compatibility::native);
+    {
+        std::optional<fl8::Timer> timer;
+        if(cfg.jump)timer.emplace(fl8::Transfer);
+        bool registered=false;
+        if(policy.transfer){
+            try {registered=dst12_jump_registration()->init(&host)==OK;}
+            catch(...) {trace("Transfer registration unavailable");}
         }
+        if(policy.callbacks(registered))
+            earlyCallbacks=enable(trace,policy.early?dst12_setup_vm:idle,
+                                  registered?dst12_jump_world:nullptr);
+        jumping=policy.active(earlyCallbacks,registered).transfer;
+        if(timer)timer->result(!policy.transfer?-2:jumping?1:-1);
+    }
+    if(policy.active(earlyCallbacks,jumping).resources){
+        fl8::Timer timer(fl8::Assets);
+        int rc=dst12_warm_bundles(bundles.c_str());
+        trace("Resource prefetch returned %d",rc);
+        timer.result(rc==OK?1:rc==BUSY?2:-1);
+        assets=rc==OK||rc==BUSY;
     }
     if(!(diagnostics::features.load()&1u))cancel_prime();
+#else
+    // The server has no render loader. Still report its verified host identity
+    // so the Lua owner can distinguish a VM bind failure from an unknown build.
+    layout=fl_build_label();
 #endif
     return nullptr;
 }
@@ -183,7 +210,7 @@ extern "C" int fl_loading_owns_zip(void){return int(owns.load());}
 // This optional entry starts a read-only script preload. No simulation,
 // native renderer or world callbacks are changed before the service callback.
 DST_EXPORT int luaopen_framelab_prewarm(lua_State* L)try{
-    if(!L||configured||!GetModuleHandleW(L"Injector.dll")||!dstjit::ready()||!dstjit::api.pushboolean||
+    if(!fl8::accepts_loader_vm(L)||configured||!GetModuleHandleW(L"Injector.dll")||!dstjit::ready()||!dstjit::api.pushboolean||
        GetModuleHandleW(L"plugin_framelab.dll")||GetModuleHandleW(L"loadprof.dll")||GetModuleHandleW(L"fastjump.dll"))return 0;
     #ifdef FL_LOADING_CLIENT
     if(!GetModuleHandleW(L"dontstarve_steam_x64.exe"))return 0;
@@ -191,7 +218,9 @@ DST_EXPORT int luaopen_framelab_prewarm(lua_State* L)try{
     if(!GetModuleHandleW(L"dontstarve_dedicated_server_nullrenderer_x64.exe"))return 0;
     #endif
     scriptWorkers.store(std::max(1u,number(L,1,2,8)));
+    fl8::Timer timer(fl8::Warm);
     const bool started=dst768513::early::host_start();
+    timer.done(started);
 #ifdef FL_LOADING_CLIENT
     if(started&&number(L,2,0,1)){
         wchar_t path[32768]{};
@@ -203,8 +232,19 @@ DST_EXPORT int luaopen_framelab_prewarm(lua_State* L)try{
     dstjit::api.pushboolean(L,started);
     return 1;
 }catch(...){return 0;}
+#ifndef FL_LOADING_CLIENT
+extern "C" bool fl_server_pack_stage(lua_State*) noexcept;
+extern "C" bool fl_server_pack_ready(lua_State*) noexcept;
+static int finish_server_pack(lua_State* L) noexcept {
+    if(!L || !dstjit::ready())return 0;
+    dstjit::api.pushboolean(L,fl_server_pack_ready(L));
+    return 1;
+}
+#endif
 DST_EXPORT int luaopen_framelab_loading(lua_State* L)try{
-    if(!L||!GetModuleHandleW(L"Injector.dll")||!dstjit::ready())return 0;
+    // start_loading precedes the native entry. Reject a foreign VM before
+    // config, owns, cache or pending handoff state can be changed.
+    if(!fl8::accepts_loader_vm(L)||!GetModuleHandleW(L"Injector.dll")||!dstjit::ready())return 0;
     const Config requested=read_request(L);
     if(!configured){
         configured=true;
@@ -216,12 +256,106 @@ DST_EXPORT int luaopen_framelab_loading(lua_State* L)try{
 #endif
     }
     if(inactive)return respond(L,inactive,requested);
-    owns=cfg.join&&attach(L);
+#ifndef FL_LOADING_CLIENT
+    bool handoff=false;
+#endif
+    if(cfg.join){
+        fl8::Timer timer(fl8::Bind);
+        owns=attach(L);
+#ifndef FL_LOADING_CLIENT
+        if(owns.load() && fl_server_pack_stage(L)) {
+            // Legacy loaders don't request a handoff. Keep their timing.
+            handoff=dstjit::api.lua.gettop(L)>=7 && number(L,7,0,1)==1;
+            if(!handoff)fl_server_pack_ready(L);
+        }
+#endif
+        timer.done(owns.load());
+    }
     char state[192]{};
     std::snprintf(state,sizeof state,"join=%d jump=%d early=%d assets_requested=%d workers=%u ram_mb=%u profile=%d layout=%s",
         int(owns.load()),int(jumping),int(earlyCallbacks&&cfg.join),int(assets),assets?cfg.workers:0,
         assets?cfg.mb:0,int(dst768513::profile::active()),layout);
-    trace("V7 %s",state);
-    return respond(L,state,requested);
+    trace("V8 %s",state);
+    const auto answers=respond(L,state,requested);
+#ifndef FL_LOADING_CLIENT
+    if(handoff) {
+        if(answers==1)dstjit::api.lua.pushstring(L,"");
+        dstjit::api.lua.pushcclosure(L,finish_server_pack,0);
+        return 3;
+    }
+#endif
+    return answers;
 }catch(...){trace("Loading unavailable for current VM");return 0;}
 
+
+#ifndef FL_LOADING_CLIENT
+// Single owner per server interpreter. Closing the correct VM always drops
+// both events, including when a world failed to initialize.
+namespace {
+using namespace fl8::shards;
+struct LocalPair {
+    Key key;
+    Gate gate;
+    lua_State* vm=nullptr;
+    bool once=false;
+    void close() noexcept {
+        gate.release();vm=nullptr;key={};once=false;
+    }
+};
+LocalPair& local_pair(){static LocalPair pair;return pair;}
+int notify_pair(lua_State* L) noexcept try {
+    auto& p=local_pair();
+    if(!L || L!=p.vm || dstjit::api.lua.gettop(L)!=1)return 0;
+    size_t n=0;
+    const char* input=dstjit::api.lua.tolstring(L,1,&n);
+    if(!input)return 0;
+    const std::string_view command(input,n);
+    if(p.key.side==Side::master){
+        if(command=="post")p.gate.post.notify();
+        else if(command=="loaded" && !p.once){
+            // Do not close the pair until the usual tick or VM teardown.
+            // Late arrivals can observe both already-signalled handles.
+            p.once=true;
+            p.gate.tick.notify();
+            trace("P13 pair master=loaded");
+        }
+        else if(command=="tick" || command=="cancel"){
+            p.close();
+            trace("P5 pair master=%s",command=="tick"?"tick":"cancelled");
+        }
+    }else if(command=="cancel"){
+        p.close();
+    }else if(p.key.side==Side::caves && command=="await" && !p.once) {
+        p.once=true;
+        const auto result=Gate::rendezvous(p.key);
+        trace("P5 pair caves=%s wait_ms=%llu",result.status,result.elapsed);
+        p.close();
+    }
+    return 0;
+} catch(...) {local_pair().close();return 0;}
+}
+extern "C" void fl_server_pair_close(lua_State* L) noexcept{
+    if(L && local_pair().vm==L)local_pair().close();
+}
+DST_EXPORT int luaopen_framelab_pair(lua_State* L)try{
+    if(!fl8::accepts_loader_vm(L) || !configured || inactive || !cfg.join || !owns.load() ||
+        !flprofile::has(fl_current_build(),FL_CAP_SHARDS) || !setting("FRAMELAB_SHARD_SYNC",1) ||
+        !dstjit::ready() || !GetModuleHandleW(L"lua51DS.dll") ||
+        !GetModuleHandleW(L"dontstarve_dedicated_server_nullrenderer_x64.exe"))return 0;
+    auto& p=local_pair();
+    if(p.vm)return 0;
+    wchar_t exe[32768]{};
+    if(auto n=GetModuleFileNameW(nullptr,exe,32768);!n || n>=32768)return 0;
+    auto key=identify(GetCommandLineW(),exe);
+    if(key.side==Side::none || (key.side==Side::master && !p.gate.prepare(key)))return 0;
+    p.vm=L;
+    p.key=std::move(key);
+    const bool master=p.key.side==Side::master;
+    dstjit::api.lua.pushstring(L,master?"Master":"Caves");
+    dstjit::api.lua.pushcclosure(L,notify_pair,0);
+    trace("P5 pair open=%s",master?"Master":"Caves");
+    return 2;
+} catch(...) {fl_server_pair_close(L);return 0;}
+#endif
+
+extern "C" double fl_loader_metric(int key){ return fl8::read(key); }

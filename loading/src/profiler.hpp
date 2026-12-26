@@ -7,6 +7,7 @@
 namespace dst768513::profile {
 const HostV2* init(const HostV2*) noexcept;
 void bind_vm(lua_State*, const Lua51*, Log) noexcept;
+void unbind_vm(lua_State*) noexcept;
 int tail_note(lua_State*) noexcept;
 void path_check(const wchar_t* requested, const wchar_t* actual, unsigned long error) noexcept;
 

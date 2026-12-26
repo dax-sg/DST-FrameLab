@@ -15,7 +15,7 @@ local function metadata(client)
     end
     local info = {}
     setfenv(assert(loadfile(base(client).."modinfo.lua")), info)()
-    check(info.version == (client and "1.12.0" or "1.10.0"), "mod version")
+    check(info.version == (client and "1.15.0" or "1.12.0"), "mod version")
     for _, opt in ipairs(info.configuration_options) do
         if opt.name:match("^Fast") then
             check(expected[opt.name] ~= nil and opt.default == expected[opt.name], opt.name)
@@ -52,7 +52,8 @@ local function run(client, config, expected, mode)
     local function q(key)
         if key == 0 or key == 36 or key == 48 or key == 942 or (key == 16 and client) then return 1 end
         if mode=="r3" then
-            if key==932 then return 11200 end
+            if key==1381 then return 81704 end
+        if key==932 then return 11500 end
             if key==930 or key==934 or key==953 or key==933 or key==950 then return 1 end -- installed, waiting on frame
             if key==951 or key==952 or key==949 then
                 state.last_control=key
@@ -98,7 +99,7 @@ local function run(client, config, expected, mode)
     ctx.game_lua_injector=gate
     local registry={DSTFastCatalogConnectV5=function(fn) state.allows=fn end}
     g.debug={getregistry=function() return registry end}
-    g.DSTFastLoading={Diagnostics=function() return "ok" end}
+    g.DSTFastLoading={FrameLabOwner="framelab.windows.v6",Diagnostics=function() return "ok" end}
     local api={Register=function(id, hooks)
         state.id, state.hooks=id, hooks
         state.registrations=state.registrations+1
@@ -123,7 +124,7 @@ local function run(client, config, expected, mode)
         check(cfg.restart_options==(client and "FastJoin,FastMemory" or "FastProfile"),"pending settings reported")
     end
     if not absent then
-        check(#state.args==6,"argument count")
+        check(#state.args==#expected,"argument count")
         for i,v in ipairs(expected) do check(state.args[i]==v, "argument "..i) end
         if config then
             local keys = client and {"FastJoin","FastJump","FastAssets","FastWorkers","FastMemory","FastProfile"}
@@ -158,14 +159,14 @@ local function run(client, config, expected, mode)
 end
 
 for _,client in ipairs({true,false}) do
-    local defaults=client and {1,0,1,2,256,0} or {1,0,0,0,0,0}
+    local defaults=client and {1,0,1,2,256,0} or {1,0,0,0,0,0,1}
     metadata(client)
     run(client,nil,defaults)
     run(client,nil,defaults,"policy")
     run(client,nil,defaults,"changed")
     run(client,{FastJoin=-1,FastJump="1",FastAssets=2,FastWorkers=2.5,FastMemory=513,FastProfile=true},defaults)
     for _,mode in ipairs({"getter","missing","resolve","throw","invalid"}) do run(client,{},defaults,mode) end
-    run(client,{FastJoin=0,FastAssets=0,FastProfile=1},client and {0,0,0,2,256,1} or {0,0,0,0,0,1})
+    run(client,{FastJoin=0,FastAssets=0,FastProfile=1},client and {0,0,0,2,256,1} or {0,0,0,0,0,1,1})
 end
 
 -- The optional prewarm can only resolve the enabled local owner's own DLL.

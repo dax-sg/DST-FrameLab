@@ -34,7 +34,7 @@ static inline int fl_shape_eligible(const uint8_t *comp,int32_t kind,double r,do
     if (kind==2) {
         if (h!=0.0) return 0;
     } else if ((kind!=1 && kind!=3) || !(h>0.0 && h<=FLT_MAX) || (float)h==0.0f) return 0;
-#if FL_GAME_BUILD != 765779
+#if !FL_ABI_ORIGINAL
     /* The stock setter walks mRelatedComponents and can run callbacks. */
     if (*(const void *const *)(comp+FL_PH_RELATED_BEGIN)!=
         *(const void *const *)(comp+FL_PH_RELATED_END)) return 0;

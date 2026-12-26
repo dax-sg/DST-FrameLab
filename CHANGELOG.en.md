@@ -4,6 +4,88 @@
 
 **Author · 大雄(山哥)**
 
+## 2026-12-27 · Client 1.15.0 / Server 1.12.0
+
+V8 P17.2 · `81704` · DST 768999 · Windows x64 · DontStarveLuaJIT2 3.7.1 · [GitHub Release](https://github.com/dax-sg/DST-FrameLab/releases/tag/win64-768999-c1.15.0-s1.12.0) · [Verification](docs/release-1150-1120/README.md)
+
+### [Client 1.15.0](client/README.en.md) · `11500`
+
+#### Updating from 1.14.1
+
+Keep your subscription and all 14 settings. Let Steam finish, quit the game completely and relaunch it. Returning to the menu leaves the existing DLL in memory. In the FrameLab panel, DLL / build on page one should show 1.15.0 / 81704. Check for an older local copy if it still shows the previous version.
+
+#### Joining a world with Harvest Mysterious Realm
+
+Fast joining could report a missing script such as `hmrmain/hmr_stacksize_upgrade` even with a complete installation. Some mods supply modules at runtime without a file of the same name. A directory miss now passes the original arguments back to the previous loader. A missing asset can no longer decide whether a script exists. Genuine Lua errors still reach the game.
+
+With Harvest Mysterious Realm 1.1.4.6, all ten affected modules loaded and could be required again on the surface, in caves and back on the surface. Hosts seeing the error during world startup should also update FrameLab Server to 1.12.0.
+
+#### Animation and entity lookups
+
+Animation keys use a revised index and hits still check the current resource and owner. Nearby entity searches can use a second cache slot. Each Lua state tracks the slots it wrote and clears them when needed. Tag, distance, order and validity checks remain in place. Prefetch stays in RAM. Stock physics steps and substeps are unchanged.
+
+#### Choosing a renderer
+
+For R3, enable dynamic batching, disable WildRender and restart. R3 and Workshop DST Animation Tween 0.1.14 ran together on both maps and on return. Page four shows their activity.
+
+With WildRender 1.0.0 enabled, FrameLab keeps your settings and yields drawing to it. R3 status -2 is expected. Check page three for the loaded DLL. In the combined test, interpolation remained active and both transfers completed without falling back to a full reload.
+
+On the tested ANGLE GLES2 path, WildRender could not batch some custom Harvest shaders. The same messages appeared when loading those shaders without FrameLab. Standard animation batching remained active.
+
+#### Defaults
+
+Fast joining and prefetch start on. Fast transfers and R3 start off. Updates preserve your choices. If you disabled Fast joining as a workaround, enable it and restart. This was a short local test. Travel time still depends on shard readiness, the network and the mod set.
+
+### [Server 1.12.0](server/README.en.md) · `11200`
+
+#### Updating from 1.11.2
+
+Save and back up the world first. Keep your subscription, shards, saves and all four mod settings. Wait for the download and restart Master and Caves completely. For manual deployments, update the scripts and `FrameLabWorld.dll` together. Run `c_framelab_health()` on each shard and check for 1.12.0 and `dll=11200`. Use `c_framelab_modules()` to confirm revision 81704.
+
+#### Missing Lua modules during startup
+
+Harvest Mysterious Realm and other mods can supply a module at runtime without a matching script on disk. Fast loading could stop the search during prefab registration. The log could report a missing module such as `hmrmain/hmr_stacksize_upgrade`.
+
+A directory miss or a relative path handled by another loader now continues through the original loading chain. The path, arguments and return values are preserved. Missing asset results are kept separate from script checks. External file checks keep their own behavior and genuine errors still reach the game. The fix works by loading behavior and requires no per-mod list.
+
+#### Restoring Fast loading
+
+If you set `FastJoin=0` to start your world, that setting stays off. To restore acceleration, switch Fast loading on for both Master and Caves and restart them. Keep the same world and mod files. When editing `modoverrides.lua` manually, retain the other options and mods.
+
+#### Test results
+
+In the ordinary folder test with Harvest Mysterious Realm 1.1.4.6, the old version logged 21 missing-module messages per shard for ten distinct modules. With Fast loading enabled on the new version, both counts fell to zero. Creation, reload, an in-place upgrade and a cave round trip passed. Both shards could require all ten modules again.
+
+Crop animation ZIP warnings appeared in a control without FrameLab as well. This fix covers Lua loading. The live test used two local shards from the in-game host. Standalone server checks covered configuration handling in its stock scripts.
+
+#### Crowded worlds
+
+Spatial queries can use a second cache slot. Cleanup visits the groups written by the active Lua state. Entity order, position, tags and validity are still checked. Stock physics steps, substeps, collision callbacks, save format and network protocol are unchanged. Prefetch and decompression caches are released on exit. Guests need no server mod.
+
+## 2026-12-26 · Client 1.14.1 / Server 1.11.2
+
+Workshop history · V8 P16.4 · `81605` · DST 768999
+
+- Fixed a crash when releasing a control on the client status panel. The crash was caused by a reference to the undeclared `CONTROL_PAGELEFT`. Navigation now checks for the game's scroll controls. Closing the panel restores menu focus.
+- Updated both roles for 768999. Cache lookups, prefetch results and shard startup checks verify the active Lua state before using earlier data.
+- Startup checks for this version included a two-shard save with 24 mods enabled.
+
+## 2026-12-22 · Client 1.14.0 / Server 1.11.1
+
+Workshop history · V8 P16.2 · `81603` · DST 768736
+
+- The client checks R3 queues when the game is minimized, restored or switched to a different rendering context. It stops using the stale queue before resuming batching.
+- A seventh panel page tracks the configured frame rate, submission FPS, frame intervals, long frames and recovery. Submission rate is distinct from display refresh and simulation rate.
+- Dense tag queries retain result order. Both roles clean up delayed tasks and resource references that belong to a previous world.
+
+## 2026-12-21 · Client 1.13.0 / Server 1.11.0
+
+Workshop history · V8 P6.1 · `80603` · DST 768736
+
+- V8 organizes native code into 13 modules and six loading stages. Each role still ships one main DLL. Use `c_framelab_modules()` to inspect their status.
+- The client cancels stale prefetch requests and checks which world owns each transfer callback. The server revises entity restoration, physics buffer pooling and coordination of two shards on the same PC.
+- Both roles keep DontStarveLuaJIT2, RAM-only loading caches and the game's default physics steps and substeps.
+
 ## 2026-12-20 · Client 1.12.0 / Server 1.10.0
 
 Windows x64 · DST 768736 · DontStarveLuaJIT2 3.7.0

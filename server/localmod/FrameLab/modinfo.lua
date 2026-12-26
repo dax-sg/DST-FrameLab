@@ -1,6 +1,9 @@
 -- DST supplies locale in the modinfo environment. Only display text is localized.
 local function languages(ch, en)
-    return (locale == "zh" or locale == "zhr" or locale == "zht") and ch or en
+    return (locale == "zh" or locale == "zhr" or locale == "zht" or locale == "chs" or locale == "cht"
+        or locale == "zh-cn" or locale == "zh-tw" or locale == "zh_CN" or locale == "zh_TW"
+        or locale == "zh_cn" or locale == "zh_tw" or locale == "zh-CN" or locale == "zh-TW"
+        or locale == "schinese" or locale == "tchinese" or locale == "chinese") and ch or en
 end
 
 local function toggle()
@@ -12,9 +15,9 @@ end
 
 name = languages("FrameLab · 服务端优化（房主 / 专服）", "FrameLab Server")
 description = languages(
-[[Windows 64 位房主与专服 · 1.10.0
+[[Windows 64 位房主与专服 · 1.12.0
 请先启用 DontStarveLuaJIT2。
-适配 DST 768736 / 前置 3.7.0。
+适配 DST 768999 / 前置 3.7.1。
 加入房间的其他玩家无需安装。
 
 地面和洞穴分别在内存中预读脚本。
@@ -27,9 +30,9 @@ description = languages(
 勿与 StarveJIT 或独立加载器叠加。
 更新或改加载配置后重启各分片。
 分片状态 c_framelab_health()。]],
-[[Windows x64 | Server 1.10.0
+[[Windows x64 | Server 1.12.0
 Enable DontStarveLuaJIT2 first.
-DST 768736 and LuaJIT2 3.7.0.
+DST 768999 and LuaJIT2 3.7.1.
 Guests need no extra mod.
 
 Each shard loads scripts in RAM.
@@ -44,7 +47,7 @@ Avoid StarveJIT and other loaders.
 Restart each shard after changes.
 Check with c_framelab_health().]])
 author = "大雄(山哥)"
-version = "1.10.0"
+version = "1.12.0"
 api_version = 10
 icon_atlas = "modicon.xml"
 icon = "modicon.tex"

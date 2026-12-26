@@ -56,6 +56,52 @@ int main()try{
                   "scripts/*","a/?","foo~1/bar","x/.","a/","a/..","a/./../b"})VERIFY(data_key(bad).empty());
     VERIFY(data_key(std::string("a\0x",3)).empty());
     VERIFY(data_key(std::string(4096,'a')).empty());
+    for(unsigned ch=0;ch<128;++ch){
+        const std::string single="tag"+std::string(1,static_cast<char>(ch))+"extra";
+        const bool legal=ch>=32 && ch<127 &&
+            std::string_view("<>:\"|?*~").find(static_cast<char>(ch))==std::string_view::npos;
+        VERIFY(path_index::component(single)==legal);
+    }
+    VERIFY(!path_index::component("a..b"));
+    VERIFY(!path_index::component("aUX .lua"));
+    VERIFY(!path_index::component("CoM3.lua"));
+    VERIFY(path_index::component("cabin.part.1.lua"));
+    VERIFY(!path_index::component("COM\xc2\xb9.lua"));
+    VERIFY(path_index::component("\xe6\x95\xb0\xe6\x8d\xae.lua"));
+    for(auto dir:{"x","..",".","bad~1","world.","AUX","workshop-3844633071","x/../a",
+                  "x\\./y","x. ","bad:","x//","CONOUT$","\xe4\xb8\xad"}){
+        for(auto leaf:{"scripts/a.lua","scripts/./b.lua","LPT1.png","a/b/","..","/x","x\\y","a*b","."}){
+            const auto path=std::string("../mods/")+dir+"/"+leaf;
+            std::string storage;
+            VERIFY(path_index::mod_key(path,storage)==path_index::normalize(path,true));
+            const auto asset=std::string(dir)+"/"+leaf;
+            VERIFY(path_index::asset_key(asset,storage)==data_key(asset));
+        }
+    }
+    {
+        std::string storage;
+        constexpr std::string_view path="../mods/FrameLab/scripts/prefabs/trees.lua";
+        VERIFY(path_index::mod_key(path,storage).data()==path.data()+8&&storage.empty());
+        VERIFY(path_index::mod_key(std::string("../mods/x/a\0b",13),storage).empty());
+    }
+    {
+        std::string storage;
+        constexpr std::string_view key="images/minimap/atlas-107.tex";
+        VERIFY(path_index::asset_key(key,storage).data()==key.data()&&storage.empty());
+        std::string full(255,'a');
+        for(int i=0;i<15;i++)full+="/"+std::string(255,'b');
+        VERIFY(path_index::asset_key(full,storage).size()==4095);
+        full+='c';
+        VERIFY(path_index::asset_key(full,storage).empty());
+        unsigned seed=0x80d02u;
+        auto next=[&](){ seed=seed*1664525u+1013904223u;return seed>>8; };
+        constexpr char alphabet[]="ABCdef012._. /\\\0:/\x80\xc2\xff-xw";
+        for(unsigned n=0;n<10000;n++){
+            std::string test=n%3==0?"./":"";
+            for(unsigned k=next()%100;k>0;k--)test+=alphabet[next()%sizeof(alphabet)];
+            VERIFY(path_index::asset_key(test,storage)==data_key(test));
+        }
+    }
     VERIFY(data_key(std::string(256,'a')).empty());
     VERIFY(data_key(std::string("scripts/\xff.lua")).empty());
     VERIFY(data_key("scripts/COM\xc2\xb9.lua").empty());
@@ -106,6 +152,10 @@ int main()try{
         VERIFY(x.present("fx/weather.tex"));
         VERIFY(x.present(deep));
         VERIFY(!x.present("images/absent.tex"));
+        const size_t baseLinks=x.linked.size();
+        for(unsigned k=0;k<Lookup::maxRoots+1;k++)
+            if(x.linked_present("absent_"+std::to_string(k)+"/a.tex"))return 10;
+        VERIFY(x.linked.size()==baseLinks);
         VERIFY(!x.present("fx/ignored.txt"));
         VERIFY(!x.present("fx/CONIN$.tex")&&!x.present("fx/conout$.tex"));
         VERIFY(!x.present("movies/../modmain.lua")&&!x.present("../mods/Local/modmain.lua"));
@@ -162,6 +212,24 @@ int main()try{
         VERIFY(x.missing("../mods/workshop-123/scripts/new.lua","workshop-123"));
         VERIFY(!x.missing("../mods/workshop-123/scripts/components/missing.lua","workshop-123"));
         VERIFY(x.longChecks==0);
+        VERIFY(x.present("fx/weather.tex")&&x.snapPositive==1);
+        // scripts/ contains a non-ASCII name, so its miss still needs Win32.
+        VERIFY(x.missing("../mods/workshop-123/scripts/new.lua","workshop-123")&&x.snapNegative==0);
+        VERIFY(x.missing("../mods/workshop-123/scripts/components/later.lua","workshop-123")&&x.snapNegative==1);
+        VERIFY(!x.missing("../mods/workshop-123/scripts/new.lua","workshop-456"));
+        VERIFY(!x.missing("../mods/workshop-123/scripts/new.lua","workshop-123","scripts/other.lua"));
+        VERIFY(x.missing("../mods/Local/scripts/absent.lua","Local"));
+        VERIFY(x.missing("../mods/Local/scripts/absent.lua","Local")&&x.snapNegative==2);
+        VERIFY(!x.missing("../mods/Local/scripts/components/TEST.lua","Local"));
+        f.file(mods/"Local"/"scripts"/"absent.lua");
+        VERIFY(WaitForSingleObject(x.roots.at("Local")->notice.h,1000)==WAIT_OBJECT_0);
+        VERIFY(!x.missing("../mods/Local/scripts/absent.lua","Local"));
+        VERIFY(!x.missing("../mods/Local/scripts/absent.lua","Local"));
+        VERIFY(x.snapNegative==2);
+        f.file(data/"fx"/"newest.tex");
+        VERIFY(WaitForSingleObject(x.loose.notice.h,1000)==WAIT_OBJECT_0);
+        VERIFY(!x.present("fx/weather.tex")&&x.snapPositive==1);
+        VERIFY(x.present("fx/newest.tex"));
         x.budget.pages=path_index::Budget::maxPages;
         VERIFY(!x.missing("../mods/workshop-123/images/new.tex","workshop-123"));
         VERIFY(!x.present("movies/movie.ogv"));

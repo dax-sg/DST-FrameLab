@@ -16,6 +16,7 @@ local function scenario(c)
     local g=setmetatable({ModManager={GetEnabledModNames=function() return mods end},
         CWD="G:/fixture/data",print=capture,TheSim={GetTick=function()return 1 end},
         LOC={GetLocaleCode=function()return c.lang or "en" end}},{__index=_G})
+    if c.strictloc then g.LOC=setmetatable({},{__index=function()error("missing locale method") end}) end
     local opt={name="EnableRenderBatch",default=true,saved=c.saved,saved_client=c.saved_client}
     local info={name=c.title or "Other",plugin_id=c.plugin,configuration_options={opt}}
     g.KnownModIndex={GetModInfo=function(_,key) if key==id then return info end return {} end,
@@ -44,9 +45,11 @@ local function scenario(c)
     local install=not handoff and not c.off
     local flags=(handoff and 64 or 0)+(c.dll and 128 or 0)+(c.tween and 1 or 0)
     local load,entered,armed=0,0,0
+    local stopped=0
     local function q(k)
+        if k==949 then stopped=stopped+1 end
         if k==951 then armed=armed+1 end
-        return ({[0]=1,[16]=1,[36]=1,[48]=1,[930]=flags,[932]=11200,[936]=768736,
+        return ({[0]=1,[16]=1,[36]=1,[48]=1,[930]=flags,[932]=11500,[936]=768736,[1381]=c.revision or 81704,
             [928]=c.dll and 1 or 0,[929]=(c.seen or c.configured) and 1 or 0,[934]=c.off and 0 or 1,[944]=c.off and 0 or 1,
             [950]=handoff and -2 or 1,[953]=install and 1 or 0,[749]=3,[73]=1,[933]=1})[k] or 0
     end
@@ -75,7 +78,7 @@ local function scenario(c)
     end
     local s=g.FrameLabSnapshot()
     local k=s.compatibility
-    check(k.native and k.version=="1.12.0" and k.native_build==11200,"version")
+    check(k.native and k.version=="1.15.0" and k.native_build==11500,"version")
     check(k.wildrender==handoff and k.render_deferred==handoff,"effective guard")
     check(k.wildrender_dll==not not c.dll and k.wildrender_configured==not not c.configured,"DLL vs roster")
     check(k.restart_required==not not c.changed,"pending restart status")
@@ -89,6 +92,16 @@ local function scenario(c)
         if not c.dll then check(str:find(cn and "未见" or "not loaded",1,true),"missing DLL warning") end
     end
     if c.manifest then check(files==1,"one manifest read") else check(files==0,"no unrelated file access") end
+    if c.after then
+        c.dll=true
+        if c.after=="control" then check(not g.FrameLabRenderControl(true),"late control must refuse") end
+        local stats=g.FrameLabSnapshot()
+        local late=stats.compatibility
+        check(late.wildrender and late.wildrender_dll and late.render_owner_changed and late.restart_required,"late owner")
+        check(late.render_owner=="restart-required" and not late.render_deferred and not stats.r3.ready,"no false native handoff")
+        check(not g.FrameLabRenderControl(true) and armed==0 and stopped==1,"pause once and never rearm")
+        check(g.FrameLabCompatibility().restart_options=="WildRender","idempotent")
+    end
     if c.source then check(k.wildrender_source==c.source,"detection source") end
 end
 for _,lang in ipairs({"zh","zhr","zht","en","fr","ja"}) do
@@ -99,6 +112,11 @@ for _,lang in ipairs({"zh","zhr","zht","en","fr","ja"}) do
     end
 end
 scenario{absent=true}
+scenario{absent=true,strictloc=true}
+scenario{absent=true,after="control"}
+scenario{absent=true,after="snapshot"}
+scenario{absent=true,revision=-1,changed=true}
+scenario{absent=true,revision=80500,changed=true}
 scenario{absent=true,early=true,configured=true}
 scenario{absent=true,early=true,temp=true}
 scenario{absent=true,dll=true,source="dll"}
@@ -119,6 +137,7 @@ scenario{id="renamed",manifest=string.rep("x",8193)}
 scenario{id="../outside"}
 scenario{absent=true,layout="join=1 layout=public-lua",reason="game-layout"}
 scenario{absent=true,layout="join=1 layout=layout-768736",reason="vm"}
+scenario{absent=true,layout="join=1 layout=layout-768999",reason="vm"}
 scenario{absent=true,layout="disabled",reason="unresolved"}
 scenario{option=false,tween=true} -- new process, restore R3 with Tween
 print("WildRender ownership and startup checks",checks)

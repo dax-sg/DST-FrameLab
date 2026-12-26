@@ -1,0 +1,10 @@
+/* Ordered composition of common kernels and role-specific policy. */
+#include "../render/predicates.inc"
+#include "../net/budget.inc"
+#include "../net/drain.inc"
+#include "../net/receive.inc"
+#include "../net/registration.inc"
+#include "../render/frame.inc"
+#include "../render/bloom.inc"
+#include "../render/uniforms.inc"
+#include "../render/reset.inc"

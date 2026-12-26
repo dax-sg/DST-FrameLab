@@ -6,41 +6,17 @@
  * a negative. Tag removals cannot turn absence into presence. Additions mark
  * their own bucket globally and force a conservative answer until a rebuild.
  * No saved pointer is ever dereferenced. No Lua values are retained here. */
-#define FL_EMPTY_SLOTS 128u
-#define FL_EMPTY_MAX 2048u
-#define FL_REG_SLOTS 256u
-typedef struct FlPresence {
-    const SjMsvcSpatialCell *cell;
-    uint64_t epoch, version;
-    uint32_t count,groups_ready;
-    uint64_t tags[64];
-} FlPresence;
-typedef struct FlRegKey {
-    const global_State *g;
-    const void *sim;
-    uint32_t tag;
-    int state;
-} FlRegKey;
-/* Each word covers one group of 64 consecutive members of a cell.
- * Hash collisions can leave extra candidates. No hit bypasses the exact tag
- * check, the current position, or the retired test. Additions invalidate the
- * corresponding negative evidence; deletions can only leave extra bits. */
-#define FL_TAG_STRIDE 128u
-FL_GLOBAL uint64_t fl_groups[FL_EMPTY_SLOTS][FL_EMPTY_MAX/64][FL_TAG_STRIDE];
 FL_GLOBAL uint64_t fl_candidates,fl_not_selected,fl_group_uses;
-FL_GLOBAL FlPresence fl_presence[FL_EMPTY_SLOTS];
-FL_GLOBAL const void *fl_members[FL_EMPTY_SLOTS][FL_EMPTY_MAX];
-FL_GLOBAL FlRegKey fl_reg_keys[FL_REG_SLOTS];
 FL_GLOBAL uint64_t fl_empty_hit,fl_empty_test,fl_cell_hit,fl_cell_test;
 FL_GLOBAL uint64_t fl_filter_candidates,fl_filter_excluded;
 static void fl_reset_tags(void) {
     fl_forget_orders();
-    memset(fl_reg_keys,0,sizeof(fl_reg_keys));
-    memset(fl_presence,0,sizeof(fl_presence));
+    memset(fl_space.registry,0,sizeof(fl_space.registry));
+    memset(fl_space.presence,0,sizeof(fl_space.presence));
 }
 static inline int fl_maybe_contains(const FlPresence *a,uint32_t tag) {
     unsigned i=fl_presence_slot(tag);
-    return ((a->tags[i>>6]>>(i&63u))&1u) || fl_add_versions[i]>a->version;
+    return ((a->tags[i>>6]>>(i&63u))&1u) || fl_space.versions[i]>a->version;
 }
 static inline int fl_could_match(const FlPresence *a,const uint32_t *must,uint32_t nm,
                                 const uint32_t *oneof,uint32_t no) {
@@ -75,11 +51,11 @@ static int fl_exclude_cell(const SjMsvcSpatialCell *cell,const uint32_t *must,ui
     if(!start || !end || end<start || end-start>FL_EMPTY_MAX)return 0;
     size_t count=(size_t)(end-start);
     unsigned slot=((uint32_t)cell->cx*17u+(uint32_t)cell->cz)&(FL_EMPTY_SLOTS-1u);
-    FlPresence *a=&fl_presence[slot];
+    FlPresence *a=&fl_space.presence[slot];
     ++fl_cell_test;
-    if(a->cell==cell && a->count==count && a->epoch==(g_srv_fe_cell_epoch-fl_tag_rollovers)) {
+    if(a->cell==cell && a->count==count && a->epoch==(fl_space.epoch-fl_space.rollovers)) {
         if(fl_could_match(a,must,nm,oneof,no))return 0;
-        if(fl_same_members(fl_members[slot],start,count)) {
+        if(fl_same_members(fl_space.members[slot],start,count)) {
             ++fl_cell_hit;
             return 1;
         }
@@ -87,7 +63,7 @@ static int fl_exclude_cell(const SjMsvcSpatialCell *cell,const uint32_t *must,ui
     a->cell=NULL;
     memset(a->tags,0,sizeof(a->tags));
     a->groups_ready=fl_groups_enabled && count>=24u;
-    if(a->groups_ready)memset(fl_groups[slot],0,((count+63u)>>6)*sizeof(fl_groups[slot][0]));
+    if(a->groups_ready)memset(fl_server_groups[slot],0,((count+63u)>>6)*sizeof(fl_server_groups[slot][0]));
     for(size_t i=0;i<count;i++) {
         if(!start[i])return 0;
         const SjMsvcTagSet *t=(const SjMsvcTagSet *)((const uint8_t*)start[i]+0x150);
@@ -95,14 +71,14 @@ static int fl_exclude_cell(const SjMsvcSpatialCell *cell,const uint32_t *must,ui
         for(unsigned m=0;m<t->count;m++) {
             unsigned id=fl_presence_slot(t->data[m]);
             a->tags[id>>6]|=1ull<<(id&63u);
-            if(a->groups_ready)fl_groups[slot][i>>6][id&(FL_TAG_STRIDE-1u)]|=1ull<<(i&63u);
+            if(a->groups_ready)fl_server_groups[slot][i>>6][id&(FL_TAG_STRIDE-1u)]|=1ull<<(i&63u);
         }
     }
     a->cell=cell;
     a->count=(uint32_t)count;
-    a->epoch=(g_srv_fe_cell_epoch-fl_tag_rollovers);
-    a->version=fl_add_clock;
-    memcpy(fl_members[slot],start,count*sizeof(void*));
+    a->epoch=(fl_space.epoch-fl_space.rollovers);
+    a->version=fl_space.add_clock;
+    memcpy(fl_space.members[slot],start,count*sizeof(void*));
     return !fl_could_match(a,must,nm,oneof,no);
 }
 static int fl_cell_lacks(const SjMsvcSpatialCell *cell,uint32_t tag) {
@@ -141,19 +117,19 @@ static inline const uint64_t (*fl_group_filter(const SjMsvcSpatialCell *cell,siz
         const uint32_t *must,unsigned nm,const uint32_t *oneof,unsigned no,
         FlFilterBits *out))[FL_TAG_STRIDE] {
     unsigned slot=((uint32_t)cell->cx*17u+(uint32_t)cell->cz)&(FL_EMPTY_SLOTS-1u);
-    const FlPresence *a=&fl_presence[slot];
+    const FlPresence *a=&fl_space.presence[slot];
     if(!a->groups_ready || a->cell!=cell || a->count!=cnt ||
-       a->epoch!=g_srv_fe_cell_epoch-fl_tag_rollovers)return NULL;
+       a->epoch!=fl_space.epoch-fl_space.rollovers)return NULL;
     unsigned r=0,alt=0;
     for(unsigned j=0;j<nm && j<32u;j++) {
         unsigned id=fl_presence_slot(must[j]);
-        if(fl_add_versions[id]<=a->version)
+        if(fl_space.versions[id]<=a->version)
             out->required[r++]=(uint8_t)(id&(FL_TAG_STRIDE-1u));
     }
     if(no && no<=4u) {
         for(unsigned j=0;j<no;j++) {
             unsigned id=fl_presence_slot(oneof[j]);
-            if(fl_add_versions[id]>a->version){alt=0;break;}
+            if(fl_space.versions[id]>a->version){alt=0;break;}
             out->any[alt++]=(uint8_t)(id&(FL_TAG_STRIDE-1u));
         }
     }
@@ -161,7 +137,7 @@ static inline const uint64_t (*fl_group_filter(const SjMsvcSpatialCell *cell,siz
         if(!alt)return NULL;
         /* When a union covers most members, packed distances are cheaper.
          * This sample only selects the algorithm. No member is excluded. */
-        const uint64_t *first=fl_groups[slot][0];
+        const uint64_t *first=fl_server_groups[slot][0];
         uint64_t mask=first[out->any[0]];
         for(unsigned j=1;j<alt;j++)mask|=first[out->any[j]];
         if((unsigned)__builtin_popcountll(mask)*4u>=3u*(cnt<64u?cnt:64u)) {
@@ -169,12 +145,12 @@ static inline const uint64_t (*fl_group_filter(const SjMsvcSpatialCell *cell,siz
             return NULL;
         }
     }
-    if(!fl_same_members(fl_members[slot],cell->ents.begin,cnt))return NULL;
+    if(!fl_same_members(fl_space.members[slot],cell->ents.begin,cnt))return NULL;
     out->nrequired=r;
     out->nany=alt;
     if(r>1u)++fl_intersections;
     if(alt)++fl_choices;
-    return fl_groups[slot];
+    return fl_server_groups[slot];
 }
 static inline uint64_t fl_candidates64(const uint64_t *row,const FlFilterBits *plan) {
     uint64_t bits=plan->nrequired?row[plan->required[0]]:UINT64_MAX;

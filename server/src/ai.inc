@@ -62,7 +62,7 @@ static inline void *fl_ai_proxy(GCtab *t,const TValue *key,const GCtab *mt) {
 }
 static int fl_ai_prefix(lua_State *L) {
     if(!fl_vm_ok(L) || !g_srv_rvas || !g_srv_base || !g_srv_direct_verified ||
-       !(fl_flags&FL_DIRECT) || !(fl_flags&FL_LUNA) || L->top!=L->base+A_NARGS)return 0;
+       !(fl_context.process.flags&FL_DIRECT) || !(fl_context.process.flags&FL_LUNA) || L->top!=L->base+A_NARGS)return 0;
     const TValue *a=L->base;
     if(!tvistab(a+A_LIST) || !tvistab(a+A_ACTOR) || !tvisfunc(a+A_METHOD))return 0;
     for(int j=A_ENTITY;j<A_NARGS;j++)if(!tvisstr(a+j))return 0;

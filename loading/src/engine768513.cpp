@@ -4,6 +4,7 @@
 #include "stream.hpp"
 #include "segments.hpp"
 #include "texture_pool.hpp"
+#include "packed_window.hpp"
 #include "diagnostics.hpp"
 #include "profiler.hpp"
 #include "long_names.hpp"
@@ -60,7 +61,8 @@ std::atomic<uint64_t> io_ns{0},inflate_ns{0},fill_ns{0};
 using Timer=std::chrono::steady_clock;
 uint64_t ns(Timer::time_point t){return std::chrono::duration_cast<std::chrono::nanoseconds>(Timer::now()-t).count();}
 segments::Counts pieces;
-bool segmented=false;
+PackedWindow inputs;
+bool segmented=false,detailedTiming=false;
 bool try_read(EntryReader& z,Byte* out,U32 n) noexcept {
     if(!out||!z.block||!n||n>96u*1024*1024||z.raw||z.availIn||z.totalOut||n!=z.outLeft||
        !z.read||!z.seek||!z.inLeft||z.inLeft>64u*1024*1024||z.method!=8)return false;
@@ -68,19 +70,15 @@ bool try_read(EntryReader& z,Byte* out,U32 n) noexcept {
     if(off+z.inLeft>UINT32_MAX)return false;
     // Fetch through this specific open game stream. ZIP entries with the
     // same CRC but different compressed payloads must never be confused.
-    auto start=Timer::now();
-    thread_local std::unique_ptr<Byte[]> small;
-    std::unique_ptr<Byte[]> large;
-    constexpr U32 slab=1024*1024;
-    if(z.inLeft>slab)large.reset(new(std::nothrow) Byte[z.inLeft]);
-    else if(!small)small.reset(new(std::nothrow) Byte[slab]);
-    auto data=z.inLeft>slab?large.get():small.get();
+    auto start=detailedTiming?Timer::now():Timer::time_point{};
+    PackedWindow::Input packed(inputs,z.inLeft);
+    auto data=packed.get();
     if(!data||z.seek(z.context,z.file,U32(off),0)||
        z.read(z.context,z.file,data,z.inLeft)!=z.inLeft)return false;
-    io_ns+=ns(start);start=Timer::now();
+    if(detailedTiming){io_ns+=ns(start);start=Timer::now();}
     const Member m{z.expectedCRC,z.inLeft,n,U32(off)};
     if(!decode_member(m,data,out))return false;
-    inflate_ns+=ns(start);
+    if(detailedTiming)inflate_ns+=ns(start);
     z.offset+=m.packed;
     z.runningCRC=m.crc;
     z.outLeft=z.inLeft=0;
@@ -194,7 +192,7 @@ void append_bytes(Bytes* v,Byte* at,size_t n,const Byte* item){
     const size_t used=v->first?size_t(v->last-v->first):0;
     const size_t reserved=v->first?size_t(v->end-v->first):0;
     if(reserved>(128u<<20)){grow(v,at,n,item);return;}
-    auto start=Timer::now();
+    auto start=detailedTiming?Timer::now():Timer::time_point{};
     const Byte pad=*item;
     if(used+n>reserved){
         size_t next=std::max(used+n,reserved+reserved/2);
@@ -206,19 +204,32 @@ void append_bytes(Bytes* v,Byte* at,size_t n,const Byte* item){
     }
     std::memset(v->first+used,pad,n);
     v->last=v->first+used+n;
-    fill_ns+=ns(start);
+    if(detailedTiming)fill_ns+=ns(start);
     filledBytes+=n;++fills;
 }
 } // namespace
 void stream_report(const char* stage) noexcept{
     if(!logger)return;
-    logger("ms zip_src=%.2f inflate_copy=%.2f vector=%.2f",io_ns.load()/1e6,inflate_ns.load()/1e6,fill_ns.load()/1e6);
+    if(!std::strcmp(stage,"vm_close")){
+        // Aborted loads may miss the normal end-of-assets notification.
+        // Do not call host diagnostics while its Lua state is closing.
+        if(loading.exchange(false)){
+            inputs.loading(false);adjust_pool(true);
+        }
+        stream_stats(nullptr,stage);
+        return;
+    }
+    if(detailedTiming)logger("ms zip_src=%.2f inflate_copy=%.2f vector=%.2f",io_ns.load()/1e6,inflate_ns.load()/1e6,fill_ns.load()/1e6);
     logger("native %s zip=%llu bytes=%llu default=%llu fills=%llu fill_bytes=%llu sound=%llu backlog=%llu",
            stage,fast.load(),output.load(),fallback.load(),fills.load(),filledBytes.load(),audio.load(),discarded.load());
-    if(!std::strcmp(stage,"assets")){loading=false;adjust_pool(true);}
-    if(!std::strcmp(stage,"next_vm")){loading=true;adjust_pool(true);}
+    if(!std::strcmp(stage,"assets")){loading=false;inputs.loading(false);adjust_pool(true);}
+    if(!std::strcmp(stage,"next_vm")){loading=true;inputs.loading(true);adjust_pool(true);}
+    const auto in=inputs.stats();
+    logger("packed hits=%llu reused_bytes=%llu alloc=%llu peak=%llu retained=%llu",
+        in.hits,in.reused,in.allocations,in.peak,in.retained);
     logger("segments stored=%llu deflate=%llu bytes=%llu pushback=%llu retry=%llu",pieces.stored.load(),
         pieces.deflate.load(),pieces.bytes.load(),pieces.rewound.load(),pieces.failed.load());
+    logger("P4 scratch compact_hits=%llu timing=%d",pool.smallHits.load(),int(detailedTiming));
     logger("scratch hits=%llu blocks=%llu bytes=%llu cap=%llu peak=%llu trimmed=%llu spill=%llu",
         pool.hits.load(),pool.retained.load(),pool.bytes(),pool.cap(),pool.peak.load(),pool.trimmed.load(),pool.overflow.load());
     if(auto s=long_names::state.load())
@@ -244,6 +255,7 @@ void start_resources(const std::filesystem::path& data,Log log) {
     if(MH_Initialize()!=MH_OK){log("Game asset adapter unavailable");return;}
     allocate=*reinterpret_cast<decltype(allocate)*>(image+flprofile::loader().allocate);
     discard=*reinterpret_cast<decltype(discard)*>(image+flprofile::loader().discard);
+    detailedTiming=profile::active()||setting("FRAMELAB_TRACE_BOOT",0)!=0||setting("LOADPROF_TRACE_REQUESTS",0)!=0;
     segmented=setting("DSTFAST_SEGMENTS",1)!=0;
     const bool zip=zipOk&&setting("LOADPROF_INFLATE",1)&&MH_CreateHook(image+flprofile::loader().zip_read,reinterpret_cast<void*>(game_read),
                               reinterpret_cast<void**>(&readMember))==MH_OK;
@@ -254,7 +266,7 @@ void start_resources(const std::filesystem::path& data,Log log) {
     log("session shared memory=%d",int(memory.open()));
     const bool shader=prepare_shaders(log);
     if((!zip&&!fill&&!sound&&!shader)||MH_EnableHook(MH_ALL_HOOKS)!=MH_OK){log("Game resource startup failed");return;}
-    log("768513 asset adapter zip=%d fill=%d sound=%d shader=%d",int(zip),int(fill),int(sound),int(shader));
+    log("%d asset adapter zip=%d fill=%d sound=%d shader=%d",fl_current_build(),int(zip),int(fill),int(sound),int(shader));
     const bool paths=install_long_names(data);
     const bool scratch=fill&&!setting("LOADPROF_NO_VECTOR_POOL",0)&&texture_reuse();
     log("long name adapter=%d",int(paths));

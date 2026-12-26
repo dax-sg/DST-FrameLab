@@ -260,5 +260,6 @@ local function mod_catalog(control, check, registry, engine, exists)
             Ready=function() return control("idle")=="1" end,
         })
     end
-    return {load=load,exists=permission,modpath=modpath,prepare=prepare,pump=tick}
+    return {load=load,exists=permission,modpath=modpath,prepare=prepare,pump=tick,
+        native_loader=trusted,native_exists=trusted_exists}
 end

@@ -60,7 +60,12 @@ static void r3_barrier(void){
     R3Renderer *r=r3_active();
     if(r){r3_flush(r,R3_BARRIERS);r->guard_valid=0;}
 }
-static void r3_cleanup(R3Renderer *r,int owns){
+static void r3_forget_intervals(R3Renderer *r){
+    r->last_present=r->interval_sum=r->sample_count=r->sample_at=0;
+    R3_SET(R3_P50,0);R3_SET(R3_P95,0);R3_SET(R3_P99,0);
+    R3_SET(R3_WORST,0);R3_SET(R3_SAMPLES,0);R3_SET(R3_PRESENT_MHZ,0);
+}
+static void r3_clear_state(R3Renderer *r,int owns,int preserve_sources){
     if(!r)return;
     if(owns){
         r3_flush(r,R3_STATE);
@@ -69,10 +74,15 @@ static void r3_cleanup(R3Renderer *r,int owns){
         if(r->vbo)r3g.DeleteBuffers(1,&r->vbo);
     }
     __atomic_store_n(&r3_api_level,0,__ATOMIC_RELEASE);
+    r3_forget_intervals(r);
     int failure=r->failed;
-    r3_release_sources(r);
-    memset(r,0,sizeof(*r));r->failed=failure;
+    if(!preserve_sources)r3_release_sources(r);
+    memset(r,0,preserve_sources?offsetof(R3Renderer,sources):sizeof(*r));
+    r->failed=failure;
     if(!failure)r3_status(1);
+}
+static void r3_cleanup(R3Renderer *r,int owns){
+    r3_clear_state(r,owns,0);
 }
 static void r3_snapshot_attribute(R3Renderer *r){
     int n=0,stride=0,type=0,d=0,vb=0;
@@ -129,30 +139,74 @@ static int r3_begin(R3Renderer *r,void *ctx,int epoch){
     }
     LARGE_INTEGER f;
     if(r3g.GetError()||!QueryPerformanceFrequency(&f)||f.QuadPart<=0)return 0;
-    r->last_present=r->sample_count=r->sample_at=0;
+    r3_forget_intervals(r);
     r->frequency=(uint64_t)f.QuadPart;
     __atomic_store_n(&r3_api_level,r->es2?2:3,__ATOMIC_RELEASE);
     r->enabled=1;r3_status(2);
-    fl_log("R3 ready slots=%d tween=%d backend=%s ES=%d mask=%d",r->slots,!!(fl_compat&FL_COMPAT_TWEEN),
+    fl_log("R3 ready slots=%d tween=%d backend=%s ES=%d mask=%d",r->slots,!!(fl_context.process.compat&FL_COMPAT_TWEEN),
         stock?"DST-ANGLE":strstr(renderer,"Vulkan")?"Vulkan":"D3D11",r->es2?2:3,r3_mask_opt);
     return 1;
 }
-static int r3_compare_time(const void *a,const void *b){
-    unsigned x=*(const unsigned*)a,y=*(const unsigned*)b;
-    return (x>y)-(x<y);
+/* Ring and sorted array contain the same multiset. Keep the original
+ * eight-frame publication cadence and exact percentile definitions. */
+static unsigned r3_lower(const unsigned *v,unsigned n,unsigned x){
+    unsigned i=0;
+    while(i<n){
+        unsigned mid=i+(n-i)/2;
+        if(v[mid]<x)i=mid+1;else n=mid;
+    }
+    return i;
+}
+static void r3_push_interval(R3Renderer *r,unsigned us){
+    const unsigned slot=r->sample_at%R3_FRAMES;
+    if(++r->sample_at==R3_FRAMES*2)r->sample_at=R3_FRAMES;
+    if(!r->sample_count)r->interval_sum=0;
+    r->interval_sum+=us;
+    if(us>=50000)R3_INC(R3_HITCHES);
+    unsigned *ordered=r->ordered_samples,n=r->sample_count;
+    // A stable high-refresh cadence often replaces a sample with itself.
+    if(n==R3_FRAMES&&r->frame_samples[slot]==us){
+        r->interval_sum-=us;
+        if(r->sample_at%8)return;
+        goto publish;
+    }
+    unsigned at=r3_lower(ordered,n,us);
+    if(n==R3_FRAMES){
+        const unsigned old=r->frame_samples[slot];
+        r->interval_sum-=old;
+        const unsigned pos=r3_lower(ordered,n,old);
+        if(at>pos){
+            --at;
+            memmove(ordered+pos,ordered+pos+1,(at-pos)*sizeof(unsigned));
+        }else if(at<pos){
+            memmove(ordered+at+1,ordered+at,(pos-at)*sizeof(unsigned));
+        }
+    }else{
+        memmove(ordered+at+1,ordered+at,(n-at)*sizeof(unsigned));
+        r->sample_count=++n;
+    }
+    ordered[at]=r->frame_samples[slot]=us;
+publish:
+    if(!(r->sample_at%8)){
+        R3_SET(R3_P50,ordered[(n-1)/2]);
+        R3_SET(R3_P95,ordered[(95*n+99)/100-1]);
+        R3_SET(R3_P99,ordered[(99*n+99)/100-1]);
+        R3_SET(R3_WORST,ordered[n-1]);R3_SET(R3_SAMPLES,n);
+        R3_SET(R3_PRESENT_MHZ,r->interval_sum?(1000000000ull*n+r->interval_sum/2)/r->interval_sum:0);
+    }
 }
 static void r3_measure(R3Renderer *r){
-    LARGE_INTEGER now;QueryPerformanceCounter(&now);
+    LARGE_INTEGER now;
+    if(!QueryPerformanceCounter(&now)||now.QuadPart<=0||!r->frequency){r3_forget_intervals(r);return;}
     uint64_t end=(uint64_t)now.QuadPart;
-    if(r->last_present&&end>r->last_present){
-        uint64_t us=(end-r->last_present)*1000000/r->frequency;
-        r->frame_samples[r->sample_at++%R3_FRAMES]=us>UINT32_MAX?UINT32_MAX:(unsigned)us;
-        if(r->sample_count<R3_FRAMES)r->sample_count++;
-        if(!(r->sample_at%8)){
-            unsigned copy[R3_FRAMES],n=r->sample_count;
-            memcpy(copy,r->frame_samples,n*sizeof(unsigned));
-            qsort(copy,n,sizeof(unsigned),r3_compare_time);
-            R3_SET(R3_P50,copy[(n-1)/2]);R3_SET(R3_P95,copy[(95*n+99)/100-1]);
+    if(r->last_present){
+        uint64_t dt=end-r->last_present;
+        /* Disjoint samples (e.g. suspended desktop) are reported separately. */
+        if(end<r->last_present || dt>=r->frequency*2){
+            R3_INC(R3_GAPS);r3_forget_intervals(r);
+        }else if(dt){
+            uint64_t us=(dt*1000000+r->frequency/2)/r->frequency;
+            if(us)r3_push_interval(r,(unsigned)us);
         }
     }
     r->last_present=end;R3_INC(R3_FRAMENO);
@@ -163,27 +217,27 @@ static void r3_measure(R3Renderer *r){
 static R3Renderer *r3_buffer_owner(void){
     R3Renderer *r=r3_owner();
     if(!r||r->failed)return NULL;
-    if(r->enabled)return r;
+    if(r->enabled)return r->context==r3_current()?r:NULL;
     return r->es2 && r->capture_context && r3_current()==r->capture_context &&
         r->epoch==(unsigned)__atomic_load_n(&r3_reset,__ATOMIC_ACQUIRE)?r:NULL;
 }
 static void r3_pause(R3Renderer *r){
-    R3Stream *keep=(R3Stream*)malloc(sizeof(r->sources));
-    if(!keep){r3_cleanup(r,1);return;}
     unsigned used=r->used,epoch=r->epoch;
     uint64_t access=r->access;
     void *ctx=r->context;
-    memcpy(keep,r->sources,sizeof(r->sources));
-    memset(r->sources,0,sizeof(r->sources));
-    r3_cleanup(r,1);
-    memcpy(r->sources,keep,sizeof(r->sources));free(keep);
+    r3_clear_state(r,1,1);
     r->capture_context=ctx;r->epoch=epoch;r->es2=1;
     r->used=used;r->access=access;R3_SET(R3_MEM,used);
 }
+#include "r3_lifecycle.inc"
 static void r3_present(void){
     if(!r3_installed){mx_on_present();return;}
     void *ctx=r3_current();
-    if(!ctx)return;
+    if(!ctx){
+        R3Renderer *lost=r3_owner();
+        if(lost)r3_disconnected(lost,0);
+        return;
+    }
     int wanted=__atomic_load_n(&r3_wanted,__ATOMIC_ACQUIRE);
     int reset=__atomic_load_n(&r3_reset,__ATOMIC_ACQUIRE);
     if(!__atomic_load_n(&r3_thread,__ATOMIC_ACQUIRE)){
@@ -195,11 +249,14 @@ static void r3_present(void){
     }
     R3Renderer *r=r3_owner();
     if(!r)return;
-    if(r->context&&ctx!=r->context){r3_cleanup(r,0);r3_stop(r,-6);return;}
+    if((r->context&&ctx!=r->context)||(r->capture_context&&ctx!=r->capture_context))
+        r3_disconnected(r,0);
     if(r->enabled)r3_flush(r,R3_BARRIERS);
-    if((r->context||r->capture_context) && (r->failed || r->epoch!=(unsigned)reset ||
-           (r->capture_context && r->capture_context!=ctx)))r3_cleanup(r,r->context==ctx);
+    if((r->context||r->capture_context)&&(r->failed||r->epoch!=(unsigned)reset))
+        r3_cleanup(r,r->context==ctx);
     if(r->failed)return;
+    uint64_t clock_ms=GetTickCount64();
+    if(!r3_prepare(r,ctx,clock_ms,reset,wanted))return;
     if(!wanted && r->context){
         if(r->es2)r3_pause(r);else r3_cleanup(r,1);
     }
@@ -208,7 +265,7 @@ static void r3_present(void){
         r->capture_context=ctx;r->epoch=(unsigned)reset;
         r->es2=v&&strstr(v,"OpenGL ES 2.")&&strstr(v,"ANGLE");
     }
-    r->clock_ms=GetTickCount64();r3_reap(r);
+    r->clock_ms=clock_ms;r3_reap(r);
     if(!wanted){
         if(__atomic_load_n(&r3_sampling,__ATOMIC_ACQUIRE)){
             if(!r->frequency){
@@ -217,11 +274,12 @@ static void r3_present(void){
                 r->frequency=(uint64_t)f.QuadPart;
             }
             r3_measure(r);
-        }else r->last_present=r->sample_count=r->sample_at=0;
+        }else if(r->last_present)r3_forget_intervals(r);
         return;
     }
     if(!r->enabled&&!r3_begin(r,ctx,reset)){
         r3_stop(r,-5);r3_cleanup(r,1);return;
     }
+    r3_confirm_present();
     r3_measure(r);
 }

@@ -27,7 +27,7 @@ local function prewarm()
     local game=data:gsub("\\","/"):gsub("/+$",""):match("^(%a:/.*)/[dD][aA][tT][aA]$")
     if not game then return end
     local open=pkg.loadlib(game.."/mods/"..folder.."/FrameLabWorld.dll","luaopen_framelab_prewarm")
-    if open and open(workers) then G.print("[FrameLabLoading] V7 early pack requested") end
+    if open and open(workers) then G.print("[FrameLabLoading] V8 early pack requested") end
 end
 if G then G.pcall(prewarm) end
 

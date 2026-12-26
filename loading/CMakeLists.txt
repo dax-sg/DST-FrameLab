@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(FrameLabLoad VERSION 1.8 LANGUAGES C CXX)
+project(FrameLabLoad VERSION 8.0 LANGUAGES C CXX)
 if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "A Windows x64 toolchain is required")
 endif()

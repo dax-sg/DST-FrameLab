@@ -53,34 +53,14 @@ static uint8_t *fl_draw_entry(uintptr_t address){
 }
 static int fl_prepare_scenery(void){
     if(!g_srv_rvas->is_client)return 0;
-#if FL_GAME_BUILD == 765779
-#include "../../profiles/765779/scenery_1.inc"
-#elif FL_GAME_BUILD == 768513
-#include "../../profiles/768513/scenery_1.inc"
-#else
-#include "../../profiles/768736/scenery_1.inc"
-#endif
+#include FL_POSE_CHECK
     int start=fl_count;
     size_t prior_used=g_srv_island_used;
-#if FL_GAME_BUILD == 765779
-    fl_pose_original=(FlPoseOriginal)(g_srv_base+0xf2be0u);
-#elif FL_GAME_BUILD == 768513
-    fl_pose_original=(FlPoseOriginal)(g_srv_base+0xdc570u);
-#else
-    fl_pose_original=(FlPoseOriginal)(g_srv_base+0xdc580u);
-#endif
+    fl_pose_original=(FlPoseOriginal)(g_srv_base+FL_RVA_POSE);
     uint8_t *pose_entry=fl_draw_entry((uintptr_t)fl_pose);
     if(!pose_entry)goto omit;
-#if FL_GAME_BUILD == 765779
-    if(!sj_srv_patch_call_rel32_to_stub(0xf38f9u,expected_f38f1+8,pose_entry,"DrawAnimFrame::pose"))goto omit;
-    if(!sj_srv_patch_call_rel32_to_stub(0xf3b37u,expected_f3b2f+8,pose_entry,"DrawAnimFrame::pose"))goto omit;
-#elif FL_GAME_BUILD == 768513
-    if(!sj_srv_patch_call_rel32_to_stub(0xdd409u,expected_dd401+8,pose_entry,"DrawAnimFrame::pose"))goto omit;
-    if(!sj_srv_patch_call_rel32_to_stub(0xdd647u,expected_dd63f+8,pose_entry,"DrawAnimFrame::pose"))goto omit;
-#else
-    if(!sj_srv_patch_call_rel32_to_stub(0xdd419u,expected_dd411+8,pose_entry,"DrawAnimFrame::pose"))goto omit;
-    if(!sj_srv_patch_call_rel32_to_stub(0xdd657u,expected_dd64f+8,pose_entry,"DrawAnimFrame::pose"))goto omit;
-#endif
+    if(!sj_srv_patch_call_rel32_to_stub(FL_RVA_POSE_FIRST,FL_RVA_EXPECTED_POSE_FIRST+8,pose_entry,"DrawAnimFrame::pose"))goto omit;
+    if(!sj_srv_patch_call_rel32_to_stub(FL_RVA_POSE_SECOND,FL_RVA_EXPECTED_POSE_SECOND+8,pose_entry,"DrawAnimFrame::pose"))goto omit;
     return 1;
 omit:
     fl_count=start;

@@ -1,10 +1,12 @@
 #pragma once
 /* Compile one translation-unit pair per ABI into a single DLL per role. */
 #ifndef FL_GAME_BUILD
-#define FL_GAME_BUILD 768736
+#define FL_GAME_BUILD 768999
 #endif
 #define FL_COMBINE_(a,b) a##b
 #define FL_COMBINE(a,b) FL_COMBINE_(a,b)
+#include "capabilities.h"
+#define FL_ALLOW_SHARD_RELOAD (FL_CAPS(FL_GAME_BUILD) & FL_CAP_SHARDS)
 #define FL_STR_(a) #a
 #define FL_STR(a) FL_STR_(a)
 #define FL_BUILD_TEXT FL_STR(FL_GAME_BUILD)
@@ -12,20 +14,40 @@
 #if FL_GAME_BUILD == 765779
 #include "765779/engine.h"
 #include "765779/physics.h"
+#include "765779/layout.h"
 #elif FL_GAME_BUILD == 768513
 #include "768513/engine.h"
 #include "768513/physics.h"
+#include "768513/layout.h"
 #elif FL_GAME_BUILD == 768736
 #include "768736/engine.h"
 #include "768736/physics.h"
+#include "768736/layout.h"
+#elif FL_GAME_BUILD == 768999
+#include "768999/engine.h"
+#include "768999/physics.h"
+#include "768999/layout.h"
 #else
 #error Unreviewed FrameLab engine profile
 #endif
+/* A moved-entity queue changed only the manager layout in 768999.
+   cEntity, its transform and Bullet retain independent field offsets. */
+#if FL_GAME_BUILD == 768999
+#define FL_EM_GRID 0x228
+#define FL_EM_SLEEP 0x288
+#define FL_EM_DIRTY 0x289
+#define FL_EM_DEFERRED 1
+#define FL_EM_ENTRY_SIZE 5
+#else
+#define FL_EM_GRID 0x208
+#define FL_EM_SLEEP 0x268
+#define FL_EM_DIRTY 0x269
+#define FL_EM_DEFERRED 0
+#define FL_EM_ENTRY_SIZE 10
+#endif
 #ifdef FL_NAMESPACED
 #define FL_UNIQUE(x) FL_COMBINE(FL_COMBINE(x,_),FL_GAME_BUILD)
-#define fl_abi FL_UNIQUE(fl_abi)
-#define fl_add_clock FL_UNIQUE(fl_add_clock)
-#define fl_add_versions FL_UNIQUE(fl_add_versions)
+#define fl_context FL_UNIQUE(fl_context)
 #define fl_api_luaL_checkinteger FL_UNIQUE(fl_api_luaL_checkinteger)
 #define fl_api_luaL_checklstring FL_UNIQUE(fl_api_luaL_checklstring)
 #define fl_api_luaL_checknumber FL_UNIQUE(fl_api_luaL_checknumber)
@@ -73,8 +95,6 @@
 #define fl_cell_hit FL_UNIQUE(fl_cell_hit)
 #define fl_cell_test FL_UNIQUE(fl_cell_test)
 #define fl_choices FL_UNIQUE(fl_choices)
-#define fl_client FL_UNIQUE(fl_client)
-#define fl_compat FL_UNIQUE(fl_compat)
 #define fl_create_mismatch FL_UNIQUE(fl_create_mismatch)
 #define fl_created FL_UNIQUE(fl_created)
 #define fl_dense_scan FL_UNIQUE(fl_dense_scan)
@@ -85,34 +105,23 @@
 #define fl_filter_candidates FL_UNIQUE(fl_filter_candidates)
 #define fl_filter_excluded FL_UNIQUE(fl_filter_excluded)
 #define fl_find_calls FL_UNIQUE(fl_find_calls)
-#define fl_flags FL_UNIQUE(fl_flags)
 #define fl_group_uses FL_UNIQUE(fl_group_uses)
-#define fl_groups FL_UNIQUE(fl_groups)
 #define fl_groups_enabled FL_UNIQUE(fl_groups_enabled)
 #define fl_intersections FL_UNIQUE(fl_intersections)
 #define fl_luna_calls FL_UNIQUE(fl_luna_calls)
 #define fl_luna_hits FL_UNIQUE(fl_luna_hits)
 #define fl_map FL_UNIQUE(fl_map)
-#define fl_members FL_UNIQUE(fl_members)
 #define fl_motion_joined FL_UNIQUE(fl_motion_joined)
 #define fl_motion_reused FL_UNIQUE(fl_motion_reused)
 #define fl_not_selected FL_UNIQUE(fl_not_selected)
 #define fl_order_native FL_UNIQUE(fl_order_native)
 #define fl_other_l FL_UNIQUE(fl_other_l)
-#define fl_owner FL_UNIQUE(fl_owner)
-#define fl_owner_thread FL_UNIQUE(fl_owner_thread)
-#define fl_presence FL_UNIQUE(fl_presence)
 #define fl_reg_end FL_UNIQUE(fl_reg_end)
-#define fl_reg_keys FL_UNIQUE(fl_reg_keys)
 #define fl_registered_fast FL_UNIQUE(fl_registered_fast)
 #define fl_relocated_thread FL_UNIQUE(fl_relocated_thread)
-#define fl_render_fast FL_UNIQUE(fl_render_fast)
-#define fl_snap_members FL_UNIQUE(fl_snap_members)
-#define fl_state FL_UNIQUE(fl_state)
 #define fl_stock_array FL_UNIQUE(fl_stock_array)
 #define fl_stock_find FL_UNIQUE(fl_stock_find)
 #define fl_tag_index FL_UNIQUE(fl_tag_index)
-#define fl_tag_rollovers FL_UNIQUE(fl_tag_rollovers)
 #define fl_tree_calls FL_UNIQUE(fl_tree_calls)
 #define fl_tree_hits FL_UNIQUE(fl_tree_hits)
 #define fl_tree_nodes FL_UNIQUE(fl_tree_nodes)
@@ -133,12 +142,7 @@
 #define g_srv_entity_lo_ref FL_UNIQUE(g_srv_entity_lo_ref)
 #define g_srv_entmgr_find FL_UNIQUE(g_srv_entmgr_find)
 #define g_srv_ents_key_ref FL_UNIQUE(g_srv_ents_key_ref)
-#define g_srv_fe_added_bloom FL_UNIQUE(g_srv_fe_added_bloom)
-#define g_srv_fe_cell_epoch FL_UNIQUE(g_srv_fe_cell_epoch)
-#define g_srv_fe_cell_snaps FL_UNIQUE(g_srv_fe_cell_snaps)
 #define g_srv_fe_inval_hooks_ok FL_UNIQUE(g_srv_fe_inval_hooks_ok)
-#define g_srv_fe_last_cell_sz FL_UNIQUE(g_srv_fe_last_cell_sz)
-#define g_srv_fe_pos_epoch FL_UNIQUE(g_srv_fe_pos_epoch)
 #define g_srv_inflate_buf FL_UNIQUE(g_srv_inflate_buf)
 #define g_srv_inflate_cap FL_UNIQUE(g_srv_inflate_cap)
 #define g_srv_klei_free FL_UNIQUE(g_srv_klei_free)

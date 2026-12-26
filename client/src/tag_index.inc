@@ -6,33 +6,15 @@
  * a negative. Tag removals cannot turn absence into presence. Additions mark
  * their own bucket globally and force a conservative answer until a rebuild.
  * No saved pointer is ever dereferenced. No Lua values are retained here. */
-#define FL_EMPTY_SLOTS 128u
-#define FL_EMPTY_MAX 2048u
-#define FL_REG_SLOTS 256u
-typedef struct FlPresence {
-    const SjMsvcSpatialCell *cell;
-    uint64_t epoch, version;
-    uint32_t count;
-    uint64_t tags[64];
-} FlPresence;
-typedef struct FlRegKey {
-    const global_State *g;
-    const void *sim;
-    uint32_t tag;
-    int state;
-} FlRegKey;
-FL_GLOBAL FlPresence fl_presence[FL_EMPTY_SLOTS];
-FL_GLOBAL const void *fl_members[FL_EMPTY_SLOTS][FL_EMPTY_MAX];
-FL_GLOBAL FlRegKey fl_reg_keys[FL_REG_SLOTS];
 FL_GLOBAL uint64_t fl_empty_hit,fl_empty_test,fl_cell_hit,fl_cell_test;
 FL_GLOBAL uint64_t fl_filter_candidates,fl_filter_excluded;
 static void fl_reset_tags(void) {
-    memset(fl_reg_keys,0,sizeof(fl_reg_keys));
-    memset(fl_presence,0,sizeof(fl_presence));
+    memset(fl_space.registry,0,sizeof(fl_space.registry));
+    memset(fl_space.presence,0,sizeof(fl_space.presence));
 }
 static inline int fl_maybe_contains(const FlPresence *a,uint32_t tag) {
     unsigned i=fl_presence_slot(tag);
-    return ((a->tags[i>>6]>>(i&63u))&1u) || fl_add_versions[i]>a->version;
+    return ((a->tags[i>>6]>>(i&63u))&1u) || fl_space.versions[i]>a->version;
 }
 static inline int fl_could_match(const FlPresence *a,const uint32_t *must,uint32_t nm,
                                 const uint32_t *oneof,uint32_t no) {
@@ -67,11 +49,11 @@ static int fl_exclude_cell(const SjMsvcSpatialCell *cell,const uint32_t *must,ui
     if(!start || !end || end<start || end-start>FL_EMPTY_MAX)return 0;
     size_t count=(size_t)(end-start);
     unsigned slot=((uint32_t)cell->cx*17u+(uint32_t)cell->cz)&(FL_EMPTY_SLOTS-1u);
-    FlPresence *a=&fl_presence[slot];
+    FlPresence *a=&fl_space.presence[slot];
     ++fl_cell_test;
-    if(a->cell==cell && a->count==count && a->epoch==g_srv_fe_cell_epoch) {
+    if(a->cell==cell && a->count==count && a->epoch==fl_space.epoch) {
         if(fl_could_match(a,must,nm,oneof,no))return 0;
-        if(fl_same_members(fl_members[slot],start,count)) {
+        if(fl_same_members(fl_space.members[slot],start,count)) {
             ++fl_cell_hit;
             return 1;
         }
@@ -89,9 +71,9 @@ static int fl_exclude_cell(const SjMsvcSpatialCell *cell,const uint32_t *must,ui
     }
     a->cell=cell;
     a->count=(uint32_t)count;
-    a->epoch=g_srv_fe_cell_epoch;
-    a->version=fl_add_clock;
-    memcpy(fl_members[slot],start,count*sizeof(void*));
+    a->epoch=fl_space.epoch;
+    a->version=fl_space.add_clock;
+    memcpy(fl_space.members[slot],start,count*sizeof(void*));
     return !fl_could_match(a,must,nm,oneof,no);
 }
 static int fl_cell_lacks(const SjMsvcSpatialCell *cell,uint32_t tag) {

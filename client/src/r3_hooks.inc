@@ -9,11 +9,12 @@ static unsigned r3_swap_event(void *display,void *surface){
 }
 static unsigned r3_context_event(void *d,void *draw,void *read,void *ctx){
     R3Renderer *r=r3_owner();
-    if(r&&r->context){
-        if(ctx!=r->context)r3_cleanup(r,r3_current()==r->context);
-        else r3_flush(r,R3_BARRIERS);
+    if(r&&(r->context||r->capture_context)){
+        void *current=r3_current();
+        void *owner=r->context?r->context:r->capture_context;
+        if(ctx!=owner||current!=owner)r3_disconnected(r,r->context&&current==r->context);
+        else if(r->enabled)r3_flush(r,R3_BARRIERS);
     }
-    if(r&&!r->context&&r->capture_context&&ctx!=r->capture_context)r3_cleanup(r,0);
     return r3_current_call(d,draw,read,ctx);
 }
 static void r3_on_BufferData(unsigned t,intptr_t n,const void *p,unsigned usage){
@@ -29,7 +30,7 @@ static void r3_on_BufferData(unsigned t,intptr_t n,const void *p,unsigned usage)
     if(r&&r->es2&&id&&p&&usage==0x88e4){
         unsigned err=r3g.GetError();
         if(err){if(!r3_pending_error)r3_pending_error=err;}
-        else if(t==R3_INDEX||r3_xyuv_candidate(n,p))r3_es2_capture(r,id,n,p,usage);
+        else if(t==R3_INDEX||r3_xyuv_candidate(n,p))r3_es2_capture(r,id,n,p,usage,t);
     }
 }
 static void r3_on_DeleteBuffers(int n,const unsigned *ids){
@@ -182,63 +183,33 @@ static unsigned r3_on_GetError(void){
     return r3g.GetError();
 }
 /* Calls that can change the target, coverage, blend, order or visibility. */
-#if FL_GAME_BUILD == 765779
 #define R3_BOUNDARIES(F) \
- F(0x4bb610,DeleteFramebuffers,(int n,const unsigned *ids),(n,ids)) \
- F(0x4bb650,Viewport,(int x,int y,int w,int h),(x,y,w,h)) \
- F(0x4bb668,StencilMask,(unsigned m),(m)) \
- F(0x4bb670,ColorMask,(unsigned char a,unsigned char b,unsigned char c,unsigned char d),(a,b,c,d)) \
- F(0x4bb678,DepthMask,(unsigned char m),(m)) \
- F(0x4bb688,Clear,(unsigned m),(m)) \
- F(0x4bb698,CompressedTexImage2D,(unsigned t,int l,unsigned f,int w,int h,int b,int size,const void *d),(t,l,f,w,h,b,size,d)) \
- F(0x4bb6a0,TexImage2D,(unsigned t,int l,int f,int w,int h,int b,unsigned fmt,unsigned ty,const void *d),(t,l,f,w,h,b,fmt,ty,d)) \
- F(0x4bb6c8,ReadPixels,(int x,int y,int w,int h,unsigned fmt,unsigned ty,void *d),(x,y,w,h,fmt,ty,d)) \
- F(0x4bb6e0,RenderbufferStorage,(unsigned t,unsigned f,int w,int h),(t,f,w,h)) \
- F(0x4bb6e8,FramebufferTexture2D,(unsigned t,unsigned a,unsigned tt,unsigned tex,int m),(t,a,tt,tex,m)) \
- F(0x4bb6f8,FramebufferRenderbuffer,(unsigned t,unsigned a,unsigned tt,unsigned buf),(t,a,tt,buf)) \
- F(0x4bb720,BindFramebuffer,(unsigned t,unsigned id),(t,id)) \
- F(0x4bb730,StencilOp,(unsigned a,unsigned b,unsigned c),(a,b,c)) \
- F(0x4bb738,StencilFunc,(unsigned f,int ref,unsigned m),(f,ref,m)) \
- F(0x4bb740,DepthFunc,(unsigned f),(f)) \
- F(0x4bb748,PolygonOffset,(float a,float b),(a,b)) \
- F(0x4bb750,CullFace,(unsigned v),(v)) \
- F(0x4bb758,FrontFace,(unsigned v),(v)) \
- F(0x4bb760,DeleteRenderbuffers,(int n,const unsigned *ids),(n,ids)) \
- F(0x4bb768,Scissor,(int x,int y,int w,int h),(x,y,w,h)) \
- F(0x4bb778,Finish,(void),()) \
- F(0x4bb780,Disable,(unsigned cap),(cap)) \
- F(0x4bb788,Enable,(unsigned cap),(cap)) \
- F(0x4bb790,BlendEquation,(unsigned what),(what)) \
- F(0x4bb798,BlendFunc,(unsigned a,unsigned b),(a,b))
-#else
-#define R3_BOUNDARIES(F) \
- F(0x4c0608,DeleteFramebuffers,(int n,const unsigned *ids),(n,ids)) \
- F(0x4c0648,Viewport,(int x,int y,int w,int h),(x,y,w,h)) \
- F(0x4c0660,StencilMask,(unsigned m),(m)) \
- F(0x4c0668,ColorMask,(unsigned char a,unsigned char b,unsigned char c,unsigned char d),(a,b,c,d)) \
- F(0x4c0670,DepthMask,(unsigned char m),(m)) \
- F(0x4c0680,Clear,(unsigned m),(m)) \
- F(0x4c0690,CompressedTexImage2D,(unsigned t,int l,unsigned f,int w,int h,int b,int size,const void *d),(t,l,f,w,h,b,size,d)) \
- F(0x4c0698,TexImage2D,(unsigned t,int l,int f,int w,int h,int b,unsigned fmt,unsigned ty,const void *d),(t,l,f,w,h,b,fmt,ty,d)) \
- F(0x4c06c0,ReadPixels,(int x,int y,int w,int h,unsigned fmt,unsigned ty,void *d),(x,y,w,h,fmt,ty,d)) \
- F(0x4c0718,RenderbufferStorage,(unsigned t,unsigned f,int w,int h),(t,f,w,h)) \
- F(0x4c06c8,FramebufferTexture2D,(unsigned t,unsigned a,unsigned tt,unsigned tex,int m),(t,a,tt,tex,m)) \
- F(0x4c06d8,FramebufferRenderbuffer,(unsigned t,unsigned a,unsigned tt,unsigned buf),(t,a,tt,buf)) \
- F(0x4c0720,BindFramebuffer,(unsigned t,unsigned id),(t,id)) \
- F(0x4c0728,StencilOp,(unsigned a,unsigned b,unsigned c),(a,b,c)) \
- F(0x4c0730,StencilFunc,(unsigned f,int ref,unsigned m),(f,ref,m)) \
- F(0x4c0738,DepthFunc,(unsigned f),(f)) \
- F(0x4c0740,PolygonOffset,(float a,float b),(a,b)) \
- F(0x4c0748,CullFace,(unsigned v),(v)) \
- F(0x4c0750,FrontFace,(unsigned v),(v)) \
- F(0x4c0758,DeleteRenderbuffers,(int n,const unsigned *ids),(n,ids)) \
- F(0x4c0760,Scissor,(int x,int y,int w,int h),(x,y,w,h)) \
- F(0x4c0770,Finish,(void),()) \
- F(0x4c0778,Disable,(unsigned cap),(cap)) \
- F(0x4c0780,Enable,(unsigned cap),(cap)) \
- F(0x4c0788,BlendEquation,(unsigned what),(what)) \
- F(0x4c0790,BlendFunc,(unsigned a,unsigned b),(a,b))
-#endif
+ F(FL_RVA_R3_DELETEFRAMEBUFFERS,DeleteFramebuffers,(int n,const unsigned *ids),(n,ids)) \
+ F(FL_RVA_R3_VIEWPORT,Viewport,(int x,int y,int w,int h),(x,y,w,h)) \
+ F(FL_RVA_R3_STENCILMASK,StencilMask,(unsigned m),(m)) \
+ F(FL_RVA_R3_COLORMASK,ColorMask,(unsigned char a,unsigned char b,unsigned char c,unsigned char d),(a,b,c,d)) \
+ F(FL_RVA_R3_DEPTHMASK,DepthMask,(unsigned char m),(m)) \
+ F(FL_RVA_R3_CLEAR,Clear,(unsigned m),(m)) \
+ F(FL_RVA_R3_COMPRESSEDTEXIMAGE2D,CompressedTexImage2D,(unsigned t,int l,unsigned f,int w,int h,int b,int size,const void *d),(t,l,f,w,h,b,size,d)) \
+ F(FL_RVA_R3_TEXIMAGE2D,TexImage2D,(unsigned t,int l,int f,int w,int h,int b,unsigned fmt,unsigned ty,const void *d),(t,l,f,w,h,b,fmt,ty,d)) \
+ F(FL_RVA_R3_READPIXELS,ReadPixels,(int x,int y,int w,int h,unsigned fmt,unsigned ty,void *d),(x,y,w,h,fmt,ty,d)) \
+ F(FL_RVA_R3_RENDERBUFFERSTORAGE,RenderbufferStorage,(unsigned t,unsigned f,int w,int h),(t,f,w,h)) \
+ F(FL_RVA_R3_FRAMEBUFFERTEXTURE2D,FramebufferTexture2D,(unsigned t,unsigned a,unsigned tt,unsigned tex,int m),(t,a,tt,tex,m)) \
+ F(FL_RVA_R3_FRAMEBUFFERRENDERBUFFER,FramebufferRenderbuffer,(unsigned t,unsigned a,unsigned tt,unsigned buf),(t,a,tt,buf)) \
+ F(FL_RVA_R3_BINDFRAMEBUFFER,BindFramebuffer,(unsigned t,unsigned id),(t,id)) \
+ F(FL_RVA_R3_STENCILOP,StencilOp,(unsigned a,unsigned b,unsigned c),(a,b,c)) \
+ F(FL_RVA_R3_STENCILFUNC,StencilFunc,(unsigned f,int ref,unsigned m),(f,ref,m)) \
+ F(FL_RVA_R3_DEPTHFUNC,DepthFunc,(unsigned f),(f)) \
+ F(FL_RVA_R3_POLYGONOFFSET,PolygonOffset,(float a,float b),(a,b)) \
+ F(FL_RVA_R3_CULLFACE,CullFace,(unsigned v),(v)) \
+ F(FL_RVA_R3_FRONTFACE,FrontFace,(unsigned v),(v)) \
+ F(FL_RVA_R3_DELETERENDERBUFFERS,DeleteRenderbuffers,(int n,const unsigned *ids),(n,ids)) \
+ F(FL_RVA_R3_SCISSOR,Scissor,(int x,int y,int w,int h),(x,y,w,h)) \
+ F(FL_RVA_R3_FINISH,Finish,(void),()) \
+ F(FL_RVA_R3_DISABLE,Disable,(unsigned cap),(cap)) \
+ F(FL_RVA_R3_ENABLE,Enable,(unsigned cap),(cap)) \
+ F(FL_RVA_R3_BLENDEQUATION,BlendEquation,(unsigned what),(what)) \
+ F(FL_RVA_R3_BLENDFUNC,BlendFunc,(unsigned a,unsigned b),(a,b))
 #define R3_MAKE(offset,name,proto,args) static void (*r3_##name)proto; \
     static void r3_on_##name proto{r3_barrier();r3_##name args;}
 #define r3_on_BlendFunc r3_flush_BlendFunc

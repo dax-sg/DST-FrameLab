@@ -65,6 +65,11 @@ local function attach()
     end
     if early~="1" and po_enabled=="1" and rawget(_G,"Translator") then translation_cache() end
     local mods=mod_catalog(control,check,registry,load,exists)
+    -- A directory snapshot describes loose files only. A mod may provide
+    -- modules from its own archive or an in-memory searcher. Never let a
+    -- physical miss stand in for the host's Lua result, even for C loaders.
+    local native_loader=mods and mods.native_loader
+    local native_exists=mods and mods.native_exists
     local type, sub, find = type, string.sub, string.find
     local function missing(filename,manifest,relative,...)
         if type(filename)~="string" or (manifest~=nil and type(manifest)~="string")
@@ -103,8 +108,13 @@ local function attach()
     end
     kleiloadlua = function(...)
         local filename,manifest=...
-        if missing(...) and check~="1" then return nil end
-        if mods and mods.modpath(filename) then return mods.load(...) end
+        -- Bare Klei scripts cannot be mod-catalog paths. Keep the original
+        -- argument tuple for every fallback, including aliases and manifests.
+        local prefix=type(filename)=="string" and sub(filename,1,1)
+        if prefix=="." then
+            if not native_loader or missing(...) then return load(...) end
+            if mods and mods.modpath(filename) then return mods.load(...) end
+        end
         if vanilla(...) and
             (sub(filename,1,8)=="scripts/" or sub(filename,1,8)=="scripts\\" or sub(filename,1,2)=="./" or sub(filename,1,2)==".\\") then
             -- Main and worldgen are owned by the host and can require an injected environment.
@@ -138,6 +148,14 @@ local function attach()
                                     last=player
                                     report()
                                     report_assets()
+                                    local snapshot=rawget(_G,"FrameLabStartupStats")
+                                    if type(snapshot)=="function" then
+                                        local ok,info=pcall(snapshot)
+                                        if ok and type(info)=="table" then
+                                            print("[FrameLabReady]",info.lua,info.files,info.filemiss,info.plans,
+                                                info.backend,info.prefabs,info.restores,info.topology,info.graphs,info.pruned)
+                                        end
+                                    end
                                 elseif not player then
                                     last=false
                                 end
@@ -158,14 +176,19 @@ local function attach()
         end
         return load(...)
     end
-    if type(exists) == "function" then
+    -- Never substitute a cached boolean for a foreign existence hook.
+    if native_exists and type(exists) == "function" then
         kleifileexists = function(...)
             local filename,manifest=...
-            if missing(...) then
-                if check=="1" or not verified[false] then return checked(false,exists(...)) end
-                return results[false]
+            if type(filename)=="string" and sub(filename,1,1)=="." then
+                if not native_loader and sub(filename,-4)==".lua" then return exists(...) end
+                if missing(...) then
+                    if sub(filename,-4)==".lua" then return exists(...) end
+                    if check=="1" or not verified[false] then return checked(false,exists(...)) end
+                    return results[false]
+                end
+                if mods and mods.modpath(filename) then return mods.exists(...) end
             end
-            if mods and mods.modpath(filename) then return mods.exists(...) end
             if vanilla(...) and present(filename) then
                 if check=="1" or not verified[true] then return checked(true,exists(...)) end
                 return results[true]

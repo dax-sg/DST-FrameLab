@@ -5,7 +5,8 @@ local G=GLOBAL
 local string,table,math=G.string,G.table,G.math
 local type,tonumber,error,pcall=G.type,G.tonumber,G.error,G.pcall
 local rawget,rawset,pairs,select=G.rawget,G.rawset,G.pairs,G.select
-local clock=G.os and G.os.clock
+local os=rawget(G,"os")
+local clock=type(os)=="table" and rawget(os,"clock")
 local byte,sub,find,match,char=string.byte,string.sub,string.find,string.match,string.char
 local concat,number,huge=table.concat,tonumber,math.huge
 local kind,fail,protect=type,error,pcall
@@ -262,8 +263,18 @@ local function constant_limit(why)
     return match(why,": main function has more than 65536 constants$") or
         match(why,": function at line %d+ has more than 65536 constants$")
 end
+-- The optional diagnostic clock may be absent or replaced by another mod.
+-- Never let its failure suppress a stock save callback or time it from zero.
 local function now()
-    return clock and clock()*1000 or 0
+    if kind(clock)~="function" then return nil end
+    local ok,value=protect(clock)
+    if ok and kind(value)=="number" then
+        local ms=value*1000
+        if ms>=0 and ms<huge then return ms end
+    end
+end
+local function elapsed(first,last)
+    return first and last and last>=first and last-first or 0
 end
 local function target_name(t)
     if kind(t)~="table" then return "unknown" end
@@ -280,7 +291,7 @@ local function reader(fn,index,stats,mode,isclient)
         local compiled=now()
         local info={index=index,bytes=kind(text)=="string" and #text or 0,
             result=ok and "normal" or "failed",reason=ok and "none" or (ok==nil and "compile" or "runtime"),
-            offset=0,tables=0,fields=0,sections=0,compile_run_ms=math.max(0,compiled-start),decode_ms=0,jump=false}
+            offset=0,tables=0,fields=0,sections=0,compile_run_ms=elapsed(start,compiled),decode_ms=0,jump=false}
         if isclient then
             local jump=rawget(G,"DSTFastJump")
             if kind(jump)=="table" and rawget(jump,"FrameLabOwner")=="framelab.windows.v6"
@@ -299,7 +310,7 @@ local function reader(fn,index,stats,mode,isclient)
             else
                 local before=now()
                 local valid,result=protect(parse,text,info,isclient)
-                info.decode_ms=math.max(0,now()-before)
+                info.decode_ms=elapsed(before,now())
                 if valid and kind(result)=="table" then
                     ok,data=true,result
                     -- Parsing cannot certify DoInitGame. Only the jump transaction
@@ -311,7 +322,7 @@ local function reader(fn,index,stats,mode,isclient)
             end
         end
         info.phase=ok and "decoded" or "failed"
-        info.ms=math.max(0,now()-start)
+        info.ms=elapsed(start,now())
         info.world=ok and target_name(data) or "unknown"
         stats.reads=stats.reads+1
         if info.jump then stats.jump_reads=stats.jump_reads+1 end

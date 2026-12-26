@@ -1,68 +1,71 @@
-# 编译 FrameLab · Build FrameLab
+# 构建 FrameLab · Build FrameLab
 
-客户端 1.12.0 / 服务端 1.10.0 · Windows x64 · DST 768736 · 大雄(山哥)
+[简体中文首页](README.md) · [English overview](README.en.md) · [发布核验 / Release checks](docs/release-1150-1120/README.md)
 
-[首页](README.md) · [English instructions](#english) · [文件校验](docs/release-1120-1100/README.md) · [第三方许可](NOTICE.md)
+**Windows x64 · DST 768999 · Client 1.15.0 · Server 1.12.0 · V8 P17.2 / 81704**
 
-## 准备工具
+## 从源码构建
 
-请下载完整仓库。`client`、`server` 共用 `loading`、`profiles` 和根目录的 CMake 工程。构建过程直接从源码生成两个 DLL，无需下载原版加载 DLL、游戏文件或私人存档。运行模组仍需安装 DontStarveLuaJIT2 普通版。
+保留整个仓库目录结构。客户端和服务端共用 `core/`、`loading/`、`profiles/` 和 `tools/`。若只想安装模组，请下载 [Release 的运行包](https://github.com/dax-sg/DST-FrameLab/releases/tag/win64-768999-c1.15.0-s1.12.0)。构建不需要工坊版 DLL、游戏存档或运行中的 Steam。实际游玩时仍需单独安装 [DontStarveLuaJIT2 普通版](https://steamcommunity.com/sharedfiles/filedetails/?id=3444078585&l=schinese)。
 
-| 工具 | 复核版本 | 用途 |
-| --- | --- | --- |
-| PowerShell 7 | 7.7.0 | 运行 `build.ps1` |
-| Zig | 0.14.1 | 编译原生 C 模块 |
-| MinGW-w64 x64 GCC / G++ | 16.2.0 | 编译 C++ 加载器、依赖并链接 DLL |
-| CMake / Ninja | 4.4.4 / 1.13.2 | 配置、构建和安装 |
-| 64 位 Python / zlib | 3.13.9 / 1.3.1 | 可选，打包及部分离线测试。打包脚本使用标准库，要求 Python 3.10 及以上 |
-| `luajit.exe` | LuaJIT 2.1 | 可选，配置 CMake 时可见才会加入四项 Lua 测试 |
+### 工具准备
 
-在 PowerShell 7 中打开仓库根目录。将 `zig.exe`、`gcc.exe`、`g++.exe`、`cmake.exe`、`ninja.exe` 加入 PATH。也可设置 `FL_ZIG` 为 Zig 可执行文件路径，`DSTFAST_TOOLS` 为工具目录。脚本仅在构建期间调整 PATH。
+在 Windows 64 位下准备 Python 3.10 或更高的 64 位版本、PowerShell 7、CMake、Ninja、MinGW-w64 的 GCC 和 G++、Zig。让 `pwsh.exe`、`cmake.exe`、`ninja.exe`、`gcc.exe`、`g++.exe`、`zig.exe` 和 `luajit.exe` 可从 PATH 找到。LuaJIT 用于额外的 Lua 离线用例。环境变量 `DSTFAST_TOOLS` 可指定 MinGW 的 bin 目录，`FL_ZIG` 或 `--zig` 可指定 Zig 可执行文件。
 
-## 构建和打包
-
-只需编译时使用第一条命令。若要测试并生成 ZIP，直接运行第二组命令。
+建议使用干净的纯英文短路径。打开 PowerShell，在仓库根目录执行以下命令。
 
 ```powershell
-.\build.ps1 -RunTests
+python -B build.py --run-tests --verify
+python -B tools/check_local.py out/stage/mods
 ```
+
+首条命令调用 `build.ps1`，配置 CMake 的 Release 构建，使用 Ninja 编译并运行 CTest，再把两个模组安装到独立的输出目录。`--verify` 将每个安装文件和 ZIP 与发布清单逐项比对。本次找到 LuaJIT 时为 31 项测试。未检测到 LuaJIT 时仅注册 23 项，建议先补齐工具，再换一个干净构建目录重新配置。
+
+| 输出 | 用途 |
+| --- | --- |
+| `out/stage/mods/FrameLabClient/` | 客户端，含 `FrameLabClient.dll` |
+| `out/stage/mods/FrameLab/` | 服务端，含 `FrameLabWorld.dll` |
+| `dist/` | 分端和合并运行包、SHA-256 清单 |
+
+- 仅打包一端可加 `--target client` 或 `--target server`。CMake 仍构建共享工程。可用 `--jobs 5`、`--build-dir out`、`--dist dist` 指定并行度和输出目录。只需编译与测试可直接运行 `.\build.ps1 -RunTests`。
+- 新增或修改代码时可去掉 `--verify` 生成自己的包。工具链、压缩库版本或代码差异都可能改变哈希。请保留正式发布的校验清单，单独检查差异。
+- 中文路径遇到编译器限制时，在仓库外新建独立镜像。以下命令只构建测试并检查安装目录。
 
 ```powershell
-python -B .\build.py --run-tests --verify
-Get-Content .\dist\SHA256SUMS.txt
+python -B tools/ascii_build.py --work C:\FrameLabBuild --tests
+python -B tools/check_local.py C:\FrameLabBuild\build\stage\mods
 ```
 
-- `build.ps1` 使用 `-Zig`、`-BuildDir`、`-Jobs` 参数。`build.py` 对应 `--zig`、`--build-dir`、`--jobs`，另有 `--dist`。默认目录分别为 `out` 和 `dist`。首次构建或切换编译器请使用新的空构建目录。
-- `--target client` 或 `--target server` 只打包所选一端，仍编译共用工程的两个目标。默认两端分别打包并生成双端合包。原有 `tools/local_mod_pack.py` 入口转到根目录脚本。
-- `--verify` 对照 [43 个文件的 SHA-256](docs/release-1120-1100/files.json) 和 [ZIP 校验值](docs/release-1120-1100/SHA256SUMS.txt)。修改源码或使用其他工具版本时，去掉这个选项以生成自己的包。脚本仍会检查目录、文件名、版本及压缩包解压后的内容。工具链或 zlib 差异可能改变摘要。
-- 完整的客户端目录为 `out/stage/mods/FrameLabClient`，包含 `FrameLabClient.dll`。服务端为 `out/stage/mods/FrameLab`，包含 `FrameLabWorld.dll`。`framelab_world.lua`、`framelab_health.lua` 和各自的许可由安装步骤放入目录。客户端还包含 `framelab_panel.lua`。单独复制 `localmod` 会缺少文件。
-- 构建脚本不会替你安装到游戏目录，也不会上传工坊。测试加载器使用 CTest，配置时能找到 LuaJIT 应有 19 项，找不到时有 15 项。
+### 维护和校验
 
-## 可选的游戏版本离线核对
+运行 `cmake -P tools/compose.cmake` 检查分片源码与组合文件是否一致。只有主动编辑了对应的分片源码后，才需运行 `cmake -DFL_WRITE=ON -P tools/compose.cmake` 重新生成组合文件并审查差异。详见 [V8 架构](架构与维护.md)。
 
-可先运行 `python -B .\tools\check_game.py`。指定其他 Steam 库时加 `--steamapps` 和相应的 steamapps 目录。预检通过只说明文件特征符合预期，实际加载结果请在游戏内检查。
+公开比对使用 [files.json](docs/release-1150-1120/files.json)、[mod-files.json](docs/release-1150-1120/mod-files.json) 和 [SHA256SUMS.txt](docs/release-1150-1120/SHA256SUMS.txt)。`tools/verify_p172.py` 需要开发阶段的原始交付目录和本机实测证据。公开源码的构建、打包和验证均不依赖这些历史材料。
 
-以下测试只读取本机游戏和前置的对应版本文件，不启动游戏。将 `$apps` 指向实际的 Steam 库。请使用受信任的 DST 768736 与 DontStarveLuaJIT2 普通版 3.7.0。`verify_saves.py` 会核对输入版本的哈希。更多说明见[实测记录](验证记录.md)。
+## Build from source
+
+Keep the full repository. Both roles depend on `core/`, `loading/`, `profiles/` and `tools/`. To play without compiling, use the [runtime ZIP files](https://github.com/dax-sg/DST-FrameLab/releases/tag/win64-768999-c1.15.0-s1.12.0). The build uses no Workshop DLLs, live Steam session or game saves. To run the mods, install [standard DontStarveLuaJIT2](https://steamcommunity.com/sharedfiles/filedetails/?id=3444078585&l=english) separately.
+
+### Prerequisites and commands
+
+Use Windows x64, 64-bit Python 3.10+, PowerShell 7, CMake, Ninja, MinGW-w64 GCC and G++, Zig and LuaJIT on PATH. Optionally point `DSTFAST_TOOLS` at the MinGW bin directory and `FL_ZIG` or `--zig` at the Zig executable. Put `luajit.exe` on PATH before configuring to include the eight Lua tests. A full CTest run has 31 tests. With no LuaJIT, CMake registers 23. Use a fresh build directory after changing tool discovery.
+
+From the repository root in PowerShell, preferably under a short ASCII path, run the following.
 
 ```powershell
-$apps = Join-Path ${env:ProgramFiles(x86)} 'Steam\steamapps'
-$game = Join-Path $apps "common\Don't Starve Together"
-$vm = Join-Path $apps 'workshop\content\322330\3444078585\deps\lua51DS.dll'
-$jit = (Get-Command luajit.exe).Source
-$zig = (Get-Command zig.exe).Source
-$py = (Get-Command python.exe).Source
-
-.\client\test.ps1 -Zig $zig -GameRoot $game -LuaRuntime $vm -LuaJIT $jit -Output .\out\client-tests
-.\server\test.ps1 -Zig $zig -GameRoot $game -LuaRuntime $vm -LuaJIT $jit -Python $py -Output .\out\server-tests
-& $py -B .\loading\tests\verify_saves.py --scripts "$game\data\databundles\scripts.zip" --vm $vm
+python -B build.py --run-tests --verify
+python -B tools/check_local.py out/stage/mods
 ```
 
-## English
+`build.py` calls `build.ps1` to configure a Release build with CMake and Ninja, compile, run CTest and stage both roles. Inspect `out/stage/mods/FrameLabClient/FrameLabClient.dll` and `out/stage/mods/FrameLab/FrameLabWorld.dll`. The `dist/` directory holds separate and combined runtime ZIPs and checksums.
 
-Each native module contains profiles for 765779, 768513 and 768736. Only 768736 was exercised in the current game tests. Run `python -B tools/check_game.py` for a local preflight. Each package includes the shared world reader and health script. The client also needs `framelab_panel.lua`. The installed folders contain 22 client files and 21 server files.
+- Select packages with `--target client` or `--target server`. CMake still builds both roles. Override defaults with `--jobs 5`, `--build-dir out` and `--dist dist`. Use `.\build.ps1 -RunTests` to skip packaging.
+- `--verify` checks staged files and archives against the [published manifests](docs/release-1150-1120/README.md). Compiler, ZIP compression or source differences may change hashes. For a modified build, omit this option and compare outputs separately. Keep the published checksums intact.
+- If a compiler has trouble with a non-ASCII path, use `python -B tools/ascii_build.py --work C:\FrameLabBuild --tests` with a separate directory outside the checkout. Inspect its `build\stage\mods` directory with `tools/check_local.py`.
+- Run `cmake -P tools/compose.cmake` to check composed files. After editing their source fragments, regenerate with `cmake -DFL_WRITE=ON -P tools/compose.cmake` and review the diff. The historical `tools/verify_p172.py` checks a private development archive. Public builds use `build.py --verify`.
 
-Use a complete checkout on Windows x64. Keep both `loading` and `profiles` for each role. Put PowerShell 7, Zig, x64 MinGW-w64 GCC/G++, CMake and Ninja on PATH. The table above lists the verified versions. The main build needs no game files and fetches no standalone loading DLLs.
+## 本次构建环境 · Reference toolchain
 
-- Run `.\build.ps1 -RunTests` at the repository root. With `luajit.exe` on PATH at configure time, CTest runs 19 tests. Without it the four Lua cases are omitted. Use `-Zig` for an explicit compiler path and `-BuildDir` to select a fresh output directory.
-- To build, test, package and compare with this release, run `python -B .\build.py --run-tests --verify` with 64-bit Python 3.10 or newer. A different compiler or zlib version can change hashes. Omit `--verify` for a custom build. Select `--target client` or `--target server` to package only one role. CMake builds both targets.
-- Use complete folders under `out/stage/mods` or the ZIPs in `dist`. Keep all licenses. Nothing is installed into the game automatically. The optional version-specific tests above read local game inputs without starting the game. The release was tested with DST 768736 and standard DontStarveLuaJIT2 3.7.0.
+Python 3.13.9 x64 · PowerShell 7.7 · CMake 4.5.1 · Ninja 1.13.2 · MinGW-w64 x86_64 GCC/G++ 16.2.0 (UCRT, POSIX, SEH) · Zig 0.14.1 · LuaJIT 2.1
+
+测试通过说明离线用例通过。游戏内实测条件和限制另见[发布核验](docs/release-1150-1120/README.md)。The [verification report](docs/release-1150-1120/README.md) distinguishes the offline suite from in-game checks.

@@ -14,7 +14,7 @@ end
 local initial=take()
 if not (initial.bloom and initial.bloom.attached and initial.bloom.source=="AnimRender"
         and initial.high_view_bloom==2 and fx:IsBloomEnabled() and initial.r3.installed
-        and initial.compatibility.native_build==11200 and not initial.compatibility.restart_required) then
+        and initial.compatibility.native_build==11500 and not initial.compatibility.restart_required) then
     emit("FAIL incorrect setup")
     return done(false)
 end

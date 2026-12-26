@@ -34,11 +34,7 @@ static int mx_frame(unsigned mode,MX_ARGS){
     if(!mx_can_single)mx_can_single=mx_init_single()?1:-1;
     if(mx_can_single<0){mx_status(-1);mx_fullstop=1;MCNT(29);return 0;}
     if(!mx_session()){MCNT(29);return 0;}
-#if FL_GAME_BUILD == 765779
-    if(MX_U(a1,44)!=MX_U(g_opt_exe_base,0x5b3430u))return 0;
-#else
-    if(MX_U(a1,44)!=MX_U(g_opt_exe_base,0x5b9468u))return 0;
-#endif
+    if(MX_U(a1,44)!=MX_U(g_opt_exe_base,FL_RVA_MESH_FRAME))return 0;
     MxBatch batch;
     if(mx_list(&batch,frame,n,a4,a5,a6,a7,a8)||batch.bits||!mx_select(&batch,n,mode))return 0;
     (void)a11;(void)a12;(void)a15;(void)a18;(void)a21;(void)a23;(void)a25;(void)a26;

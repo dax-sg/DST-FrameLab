@@ -6,6 +6,8 @@
 #include <thread>
 #include <fstream>
 #include <cstdio>
+#include <atomic>
+#include <thread>
 #include <chrono>
 #include <vector>
 #include <cstring>
@@ -110,10 +112,12 @@ int main(){
     Member m{(uint32_t)mz_crc32(0,(const unsigned char*)original.data(),original.size()),
              packed,(unsigned)original.size(),offset};
     std::string decoded(original.size(),'\0');
-    CHECK(c::consume(m,&z[offset],(unsigned char*)decoded.data())&&original==decoded);
+    for(unsigned n=0;n<64;n++){
+        CHECK(c::consume(m,&z[offset],(unsigned char*)decoded.data())&&original==decoded);
+    }
     z[offset]^=1;
     CHECK(!c::consume(m,&z[offset],(unsigned char*)decoded.data()));
-    CHECK(c::stats().animationHits==1&&c::stats().learned>=4);
+    CHECK(c::stats().animationHits==64&&c::stats().learned>=4);
     CHECK(c::select("world","Example\tv2\n")&&done()&&c::stats().replayed==0);
     CHECK(!c::source(ugc,true).text);
     CHECK(c::select("world",roster)&&done()&&c::stats().replayed>=4);
@@ -148,6 +152,14 @@ int main(){
     }
     CHECK(done()&&c::stats().unique<=12);
     CHECK(c::stats().bytes<=c::stats().budget);
+    for(int i=0;i<12;i++){
+        c::bind(data,logline);
+        CHECK(c::select("shard","Example\tv8\n"));
+        c::suspend_vm();c::suspend_vm();
+        CHECK(!c::select("shard","Example\tv8\n")&&!c::stats().epoch);
+    }
+    CHECK(done()); // includes retired callbacks; no blocking in VM teardown
+    c::bind(data,logline);
     c::report("end");
     c::bind(data,logline,false);
     CHECK(c::select("client","Example\tv8\n")&&done());
@@ -157,6 +169,9 @@ int main(){
     CHECK(c::stats().textureHints==0&&c::stats().animationJobs==0&&c::stats().sources>0);
     auto before=c::source(local,false);auto total=c::stats();
     CHECK(before.text&&total.epoch&&total.priorityJobs);
+    c::suspend_vm();c::suspend_vm();
+    CHECK(!c::select("shard","Example\tv8\n")); // delayed after owner closed
+    CHECK(!c::stats().epoch&&!c::source(local,true).text&&c::idle());
     c::bind(data,logline);
     CHECK(!c::source(local,true).text&&c::qualify(local,"","").empty());
     CHECK(c::select("shard","Example\tv8\n")&&done());
@@ -173,6 +188,35 @@ int main(){
     CHECK(c::select("world","Example\tv8\n")&&done()&&!c::stats().rebinds);
     c::bind(data,logline);c::retire();
     CHECK(c::select("world","Example\tv8\n")&&done()&&!c::stats().rebinds);
+    // Readers may overlap cancellation, publication, and role changes.
+    std::atomic<bool> stop=false,bad=false;
+    std::atomic<unsigned> rounds=0;
+    {
+        std::jthread reader([&](std::stop_token token){
+            while(!stop&&!token.stop_requested()){
+                auto s=c::stats();
+                auto file=c::source(local,false);
+                if(s.bytes>s.budget||(file.text&&*file.text!="return 667788"))bad=true;
+                ++rounds;
+                std::this_thread::yield();
+            }
+        });
+        // Do not count a thread that has not yet been scheduled as a reader.
+        // Retain concurrent reads throughout the transition loop.
+        const auto deadline=GetTickCount64()+5000;
+        while(!rounds.load() && GetTickCount64()<deadline)Sleep(1);
+        CHECK(rounds.load()>0);
+        for(int i=0;i<32;++i){
+            c::bind(data,logline);
+            CHECK(c::select(i%2?"shard":"client","Example\tv8\n"));
+            if(i%3==0)c::retire();
+        }
+        stop=true;
+    }
+    CHECK(rounds.load()>0);CHECK(!bad);CHECK(done());
+    c::retire();
+    CHECK(!c::source(local,true).text&&!c::stats().epoch);
+    std::puts("PASS concurrent catalog readers and 32 VM/role transitions");
     std::printf("PASS %zu checks, local + UGC + packed, isolation, CRC, mutation, learning, cancellation\n",passed);
 }
 

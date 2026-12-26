@@ -18,6 +18,28 @@ static void test_order130(void) {
         CHECK(fl_needs_game_order(seq,16),"infinite distance delegates");
         seq[pos].dist2=original;
     }
+    /* Exhaust both live input sizes, all equality patterns, duplicates,
+     * empty ranges, zero/high hashes and conflicts with the implicit tag. */
+    {
+        int prior=fl_tag_index;
+        fl_tag_index=1;
+        const uint32_t keys[]={0u,0x321a0c13u,0x80000000u,UINT32_MAX};
+        for(unsigned k=0;k<1024;k++){
+            const uint32_t e[]={keys[k&3],keys[(k>>2)&3]};
+            const uint32_t need=keys[(k>>4)&3];
+            const uint32_t banned[]={keys[(k>>6)&3],keys[(k>>8)&3]};
+            for(unsigned n=0;n<=2;++n){
+                int yes=0,deny=0;
+                for(unsigned i=0;i<n;++i){
+                    if(e[i]==need)yes=1;
+                    if(e[i]==banned[0] || e[i]==banned[1])deny=1;
+                }
+                CHECK(fl_native_match_tags(n?e:NULL,n,&need,1,banned,2,NULL,0)==
+                      (yes && !deny),"short native tag parity");
+            }
+        }
+        fl_tag_index=prior;
+    }
     const uint32_t tags[]={71,333};
     uint32_t k=fl_query_shape(1,2,3,4,tags,1,NULL,0,tags+1,1);
     size_t reserve=20;
@@ -50,6 +72,14 @@ static void test_order130(void) {
     CHECK(fl_prefer_engine(k^1,&reserve) && reserve==2048,"latest shape");
     fl_forget_orders();
     CHECK(!fl_prefer_engine(k^1,&reserve),"world reset");
+    const unsigned dense_hints[]={1,3,7,15,15};
+    for(unsigned r=0;r<5;r++) {
+        fl_note_ambiguity(k,576);
+        for(unsigned j=0;j<dense_hints[r];j++)
+            CHECK(fl_prefer_engine(k,&reserve) && reserve==648,"two live order observations");
+        CHECK(!fl_prefer_engine(k,&reserve),"dense routing must expire");
+    }
+    fl_forget_orders();
     seq[0].dist2=-0.f;
     CHECK(fl_needs_game_order(seq,16),"noncanonical distance delegates");
 }

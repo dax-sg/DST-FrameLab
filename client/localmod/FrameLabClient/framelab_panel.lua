@@ -5,6 +5,9 @@ local env=G.getfenv(1)
 local api=G.rawget(env,"FrameLabStatusUI")
 local add=G.rawget(env,"AddClassPostConstruct")
 if not api or G.type(add)~="function" then return end
+-- Stock Redux pagination controls. Optional reads must not enter strict.lua.
+local scrollback=G.rawget(G,"CONTROL_SCROLLBACK")
+local scrollfwd=G.rawget(G,"CONTROL_SCROLLFWD")
 local Screen=G.require("widgets/screen")
 local Text=G.require("widgets/text")
 local TextButton=G.require("widgets/textbutton")
@@ -70,23 +73,47 @@ local Panel=G.Class(Screen,function(self)
     self.index=1
     self:Refresh()
 end)
+local function buttons(self,zh)
+    if self.language==zh then return end
+    self.language=zh
+    self.buttons[1]:SetText(zh and "上一页" or "Previous")
+    self.buttons[2]:SetText(zh and "关闭" or "Close")
+    self.buttons[3]:SetText(zh and "下一页" or "Next")
+end
 function Panel:Refresh()
-    local ok,d=G.pcall(api.get,true,self.lastSample)
-    if not ok or not d then
-        self.status:SetString("FrameLab    暂无数据 / Status unavailable")
-        self.lastSample=nil
+    -- Limit failed samples too. A missing provider must leave Close usable.
+    self.elapsed=0
+    local ok,d=G.pcall(api.get,true,self.lastSample,self.index)
+    local pages=ok and G.type(d)=="table" and d.pages
+    local p=G.type(pages)=="table" and pages[self.index]
+    if G.type(p)~="table" or G.type(p.title)~="string" or G.type(p.rows)~="table"
+        or G.type(d.version)~="string" or G.type(d.context)~="string" or G.type(d.label)~="string" then
+        if not self.unavailable then
+            G.print("[FrameLabPanel] "..(ok and "Missing status data" or G.tostring(d)))
+            self.unavailable=true
+        end
+        self.lastSample,self.count,self.index=nil,nil,1
+        self.heading:SetString("FrameLab")
+        self.status:SetColour(colour.warn)
+        self.status:SetString("暂无数据 / Status unavailable")
+        self.hint:SetString("")
+        for _,pair in G.ipairs(self.cells) do
+            pair[1]:SetString("")
+            pair[2]:SetString("")
+        end
+        if self.language==nil then self.buttons[2]:SetText("关闭 / Close") end
         return
     end
+    self.unavailable=nil
     self.lastSample=d.sample
-    self.count=#d.pages
-    local p=d.pages[self.index]
+    self.count=#pages
     self.heading:SetString(G.string.format("%s     %d / %d",p.title,self.index,self.count))
-    self.status:SetColour(colour[d.tone])
+    self.status:SetColour(colour[d.tone] or colour.warn)
     self.status:SetString("FrameLab "..d.version.."     "..d.context.."     "..d.label)
-    self.hint:SetTruncatedString(d.hint,882,nil,true)
+    self.hint:SetTruncatedString(G.type(d.hint)=="string" and d.hint or "",882,nil,true)
     for i,pair in G.ipairs(self.cells) do
         local row=p.rows[i]
-        if row then
+        if G.type(row)=="table" and G.type(row.key)=="string" and G.type(row.value)=="string" then
             align(pair[1],row.key,409,-425,true)
             align(pair[2],row.value,430,425,false)
             pair[2]:SetColour(colour[row.tone] or colour.body)
@@ -95,16 +122,10 @@ function Panel:Refresh()
             pair[2]:SetString("")
         end
     end
-    if self.language~=d.chinese then
-        self.language=d.chinese
-        self.buttons[1]:SetText(d.chinese and "上一页" or "Previous")
-        self.buttons[2]:SetText(d.chinese and "关闭" or "Close")
-        self.buttons[3]:SetText(d.chinese and "下一页" or "Next")
-    end
-    self.elapsed=0
+    buttons(self,d.chinese==true)
 end
 function Panel:Turn(n)
-    if not self.count then return end
+    if not self.count or self.count<1 then return end
     self.index=(self.index-1+n)%self.count+1
     self:Refresh()
 end
@@ -114,15 +135,17 @@ function Panel:OnUpdate(dt)
     return true
 end
 function Panel:Close()
-    if G.TheFrontEnd:GetActiveScreen()==self then G.TheFrontEnd:PopScreen(self) end
+    local front=G.rawget(G,"TheFrontEnd")
+    if front and front:GetActiveScreen()==self then front:PopScreen(self) end
 end
 function Panel:OnControl(control,down)
     if Screen.OnControl(self,control,down) then return true end
     if not down then
         if control==G.CONTROL_CANCEL or control==G.CONTROL_PAUSE then self:Close() return true end
-        if control==G.CONTROL_PAGELEFT then self:Turn(-1) return true end
-        if control==G.CONTROL_PAGERIGHT then self:Turn(1) return true end
+        if scrollback and control==scrollback then self:Turn(-1) return true end
+        if scrollfwd and control==scrollfwd then self:Turn(1) return true end
     end
+    return false
 end
 function Panel:OnDestroy()
     self.lastSample=nil
@@ -133,6 +156,7 @@ local function open()
     if not frontend then return false end
     local active=frontend:GetActiveScreen()
     if active and active.name=="FrameLabStatusScreen" then return true end
+    if frontend.GetOpenScreenOfType and frontend:GetOpenScreenOfType("FrameLabStatusScreen") then return false end
     api.refresh()
     frontend:PushScreen(Panel())
     return true
@@ -149,11 +173,11 @@ local function attach(screen,root,pause)
     b:SetOnClick(open)
     local function refresh()
         local ok,d=G.pcall(api.get,false)
-        if not ok or not d then return end
-        local title="FrameLab "..d.version.."  "..d.label
+        local valid=ok and G.type(d)=="table" and G.type(d.version)=="string" and G.type(d.label)=="string"
+        local title=valid and ("FrameLab "..d.version.."  "..d.label) or "FrameLab"
         if b.lastTitle==title then return end
         b.lastTitle=title
-        b:SetTextColour(colour[d.tone])
+        b:SetTextColour(valid and colour[d.tone] or colour.warn)
         b:SetText(title)
         local w=b:GetSize()
         b:SetPosition(G.RESOLUTION_X*.5-32-w*.5,-G.RESOLUTION_Y*.5+(pause and 65 or screen.updatename and 108 or 75))
@@ -167,16 +191,26 @@ local function attach(screen,root,pause)
         elapsed=elapsed+dt
         if elapsed>=3 then
             elapsed=0
-            if G.TheFrontEnd:GetActiveScreen()==screen then refresh() end
+            local front=G.rawget(G,"TheFrontEnd")
+            if front and front:GetActiveScreen()==screen then refresh() end
         end
     end
     api.refresh()
     refresh()
     timer:StartUpdating()
-    local anchor=pause and screen.menu or screen.submenu or screen.play_button
+    local anchor=pause and root or screen.submenu or screen.play_button
     if anchor and anchor.focus_flow and not anchor.focus_flow[G.MOVE_RIGHT] then
-        anchor:SetFocusChangeDir(G.MOVE_RIGHT,b)
-        b:SetFocusChangeDir(G.MOVE_LEFT,anchor)
+        if pause then
+            -- Applying options replaces PauseScreen.menu. Its parent survives.
+            -- Widget tries the focused child first, including other mods' links.
+            anchor:SetFocusChangeDir(G.MOVE_RIGHT,function()
+                return screen.menu and screen.menu.focus and b or nil
+            end)
+            b:SetFocusChangeDir(G.MOVE_LEFT,function() return screen.menu end)
+        else
+            anchor:SetFocusChangeDir(G.MOVE_RIGHT,b)
+            b:SetFocusChangeDir(G.MOVE_LEFT,anchor)
+        end
     end
 end
 local function safe(screen,root,pause)

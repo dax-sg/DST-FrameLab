@@ -19,7 +19,7 @@ static int setup_vm(const wchar_t *path){
 static lua_State *lab_create(void){
   lua_State *L=lab_new();
   if (!L || !fl_vm_layout(L)) return NULL;
-  fl_abi=1; fl_owner=L; fl_owner_thread=GetCurrentThreadId();fl_state=1;
+  fl_context.vm.abi=1; fl_context.vm.owner=L; fl_context.vm.thread=GetCurrentThreadId();fl_context.process.state=1;
   return L;
 }
 #define luaL_newstate lab_create
@@ -898,7 +898,7 @@ static void build_rm3_packet(PacketBuf *pb, int id,
 static void env_reset(int join_complete)
 {
   if (!g_fake_exe_base)
-    g_fake_exe_base = (uint8_t *)calloc(1, 0x600b30UL + sizeof(void *));
+    g_fake_exe_base = (uint8_t *)calloc(1, FL_RVA_NET_MGR + sizeof(void *));
   if (!g_test_L) {
     g_test_L = luaL_newstate();
     CHECK(g_test_L != NULL);
@@ -914,7 +914,7 @@ static void env_reset(int join_complete)
   memset(g_fake_net_mgr, 0, sizeof(g_fake_net_mgr));
   g_fake_net_mgr[0x309] = 0; /* pure client */
   g_fake_net_mgr[0x500] = 1; /* m_doneLoadingMap = 1 */
-  *(uint8_t **)(g_fake_exe_base + 0x600b30UL) = g_fake_net_mgr;
+  *(uint8_t **)(g_fake_exe_base + FL_RVA_NET_MGR) = g_fake_net_mgr;
   g_opt_exe_base = (uintptr_t)g_fake_exe_base;
 
   memset(g_fake_sim, 0, sizeof(g_fake_sim));

@@ -1,0 +1,5 @@
+// Native profiles shipped in both DLLs. Keep exact executable identities in identities.inc.
+FL_BUILD(765779)
+FL_BUILD(768513)
+FL_BUILD(768736)
+FL_BUILD(768999)

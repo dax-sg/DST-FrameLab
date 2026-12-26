@@ -3,25 +3,13 @@
  * The hook never executes a brain, changes its status, or schedules it. */
 #define FL_BRAIN_LIMIT 2048u
 static uint64_t fl_rosters,fl_roster_candidates,fl_roster_active,fl_roster_fallback;
-static int fl_ai_roster(lua_State *L) {
-    enum {A_LIVE=1,A_QUEUE,A_SCRIPT,A_SLEEP,A_KEY,A_BODY,A_IND,A_ASLEEP,A_VALID,A_AWAKE,A_REG,A_END};
-    if(!fl_vm_ok(L) || !g_srv_rvas || !g_srv_base || !g_srv_direct_verified ||
-       !(fl_flags&FL_DIRECT) || !(fl_flags&FL_LUNA) || L->top!=L->base+A_END ||
-       mref(L->maxstack,TValue)-L->top<1)return -1;
-    const TValue *a=L->base;
-    if(!tvistab(a+A_LIVE) || !tvistab(a+A_QUEUE) || !tvistab(a+A_SCRIPT) ||
-       !tvisfunc(a+A_SLEEP) || !tvistab(registry(L)))return -1;
-    for(int j=A_KEY;j<A_END;j++)if(!tvisstr(a+j))return -1;
-    GCtab *live=tabV(a+A_LIVE), *queue=tabV(a+A_QUEUE), *cls=tabV(a+A_SCRIPT);
-    if(tabref(live->metatable) || tabref(queue->metatable) || live==queue ||
-       live->hmask<63 || live->hmask>16383 || live->asize>1 || queue->asize<65 ||
-       (live->asize && !tvisnil(arrayslot(live,0))))return -1;
-    if(fl_ai_table(cls,a+A_IND)!=cls || !fl_ai_same(cls,a+A_ASLEEP,a+A_SLEEP))return -1;
-    GCtab *mt=fl_ai_table(tabV(registry(L)),a+A_REG);
-    if(!mt || g_srv_luna[SJ_WIN64_LUNA_ENTITY].cached_mt!=mt)return -1;
-    GCtab *methods=fl_ai_table(mt,a+A_IND);
-    if(!methods || !fl_ai_leaf(L,methods,a+A_VALID,2) || !fl_ai_leaf(L,methods,a+A_AWAKE,3))return -1;
-    struct Actor { const TValue *key; GCtab *inst; void *proxy; } actors[FL_BRAIN_LIMIT];
+enum {A_LIVE=1,A_QUEUE,A_SCRIPT,A_SLEEP,A_KEY,A_BODY,A_IND,A_ASLEEP,A_VALID,A_AWAKE,A_REG,A_END};
+/* Keep the scratch frame off rejected small queues. The instance pointer
+   dies before the proxy is used. Queue commit stays after all checks. */
+static __attribute__((noinline)) int fl_collect_actors(lua_State *L,const TValue *a,
+        GCtab *live,GCtab *queue,GCtab *cls,GCtab *mt) {
+    struct Actor { const TValue *key; union { GCtab *inst; void *proxy; }; } actors[FL_BRAIN_LIMIT];
+    _Static_assert(sizeof(actors[0])==2*sizeof(void*),"compact scratch");
     const Node *hash=noderef(live->node);
     unsigned count=0;
     /* LuaJIT iterates the array (empty here) then hash nodes by increasing
@@ -68,6 +56,26 @@ static int fl_ai_roster(lua_State *L) {
     fl_roster_candidates+=count;
     fl_roster_active+=active;
     return (int)active;
+}
+
+static int fl_ai_roster(lua_State *L) {
+    if(!fl_vm_ok(L) || !g_srv_rvas || !g_srv_base || !g_srv_direct_verified ||
+       !(fl_context.process.flags&FL_DIRECT) || !(fl_context.process.flags&FL_LUNA) || L->top!=L->base+A_END ||
+       mref(L->maxstack,TValue)-L->top<1)return -1;
+    const TValue *a=L->base;
+    if(!tvistab(a+A_LIVE) || !tvistab(a+A_QUEUE) || !tvistab(a+A_SCRIPT) ||
+       !tvisfunc(a+A_SLEEP) || !tvistab(registry(L)))return -1;
+    for(int j=A_KEY;j<A_END;j++)if(!tvisstr(a+j))return -1;
+    GCtab *live=tabV(a+A_LIVE), *queue=tabV(a+A_QUEUE), *cls=tabV(a+A_SCRIPT);
+    if(tabref(live->metatable) || tabref(queue->metatable) || live==queue ||
+       live->hmask<63 || live->hmask>16383 || live->asize>1 || queue->asize<65 ||
+       (live->asize && !tvisnil(arrayslot(live,0))))return -1;
+    if(fl_ai_table(cls,a+A_IND)!=cls || !fl_ai_same(cls,a+A_ASLEEP,a+A_SLEEP))return -1;
+    GCtab *mt=fl_ai_table(tabV(registry(L)),a+A_REG);
+    if(!mt || g_srv_luna[SJ_WIN64_LUNA_ENTITY].cached_mt!=mt)return -1;
+    GCtab *methods=fl_ai_table(mt,a+A_IND);
+    if(!methods || !fl_ai_leaf(L,methods,a+A_VALID,2) || !fl_ai_leaf(L,methods,a+A_AWAKE,3))return -1;
+    return fl_collect_actors(L,a,live,queue,cls,mt);
 }
 
 /* Small, advisory reads for the upcoming queue slice. A callback may

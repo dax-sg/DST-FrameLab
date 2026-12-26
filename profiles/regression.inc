@@ -1,6 +1,12 @@
 static void fl_guard_tests(void) {
     _Alignas(16) uint8_t ent[0x230]={0},comp[0x130]={0},ep[0x30]={0},cp[0x30]={0},sim[0x100]={0};
     uint8_t before[sizeof cp];
+#if FL_EM_DEFERRED
+    CHECK(sj_srv_em_update_pos_can_fast(ent,0,120000.0f,0,0),"finite move within deferred sleep threshold");
+    CHECK(!sj_srv_em_update_pos_can_fast(ent,0,130000.0f,0,0),"defer large position change");
+    CHECK(!sj_srv_em_update_pos_can_fast(ent,0,NAN,0,0),"delegate nonfinite position change");
+    CHECK(!sj_srv_em_update_pos_can_fast(ent,1,2.0f,0,0),"normal wake rules still apply");
+#endif
     *(uint32_t *)(ent+8)=42;
     *(uint32_t *)(sim+0x80)=1;
     *(void **)ep=ent;
@@ -43,7 +49,7 @@ static void fl_guard_tests(void) {
               !fl_shape_eligible(comp,type,DBL_MAX,h)&&!fl_shape_eligible(comp,type,-1,h)&&
               !fl_shape_eligible(comp,type,DBL_MIN,h)&&!fl_shape_eligible(comp,type,1,NAN),"bad shape arguments");
     }
-#if FL_GAME_BUILD != 765779
+#if !FL_ABI_ORIGINAL
     *(void **)(comp+0x30)=ent;
     *(void **)(comp+0x38)=ent+8;
     int prev=g_srv_phys_update_active_hooked;

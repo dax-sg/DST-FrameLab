@@ -49,6 +49,10 @@ try {
         if ($LASTEXITCODE -ne 0) {throw "Adaptive bloom controller tests failed"}
         & $LuaJIT -joff tests/bloom_controller.lua
         if ($LASTEXITCODE -ne 0) {throw "Adaptive bloom interpreted tests failed"}
+        & $LuaJIT tests/storm_overlay.lua
+        if ($LASTEXITCODE) { throw "Storm HUD test failed" }
+        & $LuaJIT -joff tests/storm_overlay.lua
+        if ($LASTEXITCODE) { throw "Storm HUD interpreter test failed" }
         & $LuaJIT tests/r3_controller.lua
         if ($LASTEXITCODE -ne 0) {throw "R3 controller tests failed"}
         & $LuaJIT -joff tests/r3_controller.lua

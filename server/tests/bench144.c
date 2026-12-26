@@ -141,15 +141,15 @@ LAB void prepare(unsigned which,unsigned seed) {
     g_srv_orig_sh_upd_pos=movement_fallback;
 #if defined(LAB144)
     static FlChange site;
-    site.address=(uint8_t*)sj_srv_em_update_ent_pos_hook;site.length=10;
-    memcpy(site.after,site.address,10);
+    site.address=(uint8_t*)sj_srv_em_update_ent_pos_hook;site.length=FL_EM_ENTRY_SIZE;
+    memcpy(site.after,site.address,FL_EM_ENTRY_SIZE);
     fl_em_site=&site;
 #endif
     sj_srv_fe_cell_snap_invalidate();fl_reset_tags();fl_groups_enabled=fl_tag_index=1;
     *(void **)(worldsim+0x78)=manager;
-    *(void **)(manager+0x208)=grid;
+    *(void **)(manager+FL_EM_GRID)=grid;
     *(void **)(grid+0x28)=sentinel;
-    *(float *)(grid+0x38)=g_srv_fe_last_cell_sz=8.f;
+    *(float *)(grid+0x38)=fl_space.last_size=8.f;
     sentinel[0x29]=1; *(void **)(sentinel+8)=make_map(0,NLAB);
     cell.ents.begin=members;cell.ents.end=members+512;
     for(unsigned j=0;j<24;j++)key[j]=311+151*j;
@@ -308,7 +308,7 @@ LAB int attach_lab(HMODULE h,lua_State *L,const char *name) {
     (void)fl_prefetch_brains;
 #endif
     if(!fl_resolve_api(h)||!fl_vm_layout(L))return 0;
-    fl_owner=L;fl_owner_thread=GetCurrentThreadId();fl_abi=1;fl_state=1;
+    fl_context.vm.owner=L;fl_context.vm.thread=GetCurrentThreadId();fl_context.vm.abi=1;fl_context.process.state=1;
     lua_pushcclosure(L,lab_save,0);lua_setfield(L,LUA_GLOBALSINDEX,name);
     char keyname[32];
     snprintf(keyname,sizeof(keyname),"%s_tag",name);

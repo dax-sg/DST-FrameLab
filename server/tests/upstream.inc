@@ -543,6 +543,8 @@ static void test_rm3_clean_kernels(void)
   void *getnet_this = (void *)(base + 0x22b070UL);
 #elif FL_GAME_BUILD == 768513
   void *getnet_this = (void *)(base + 0x22e3b0UL);
+#elif FL_GAME_BUILD == 768999
+  void *getnet_this = (void *)(base + 0x02af10UL);
 #else
   void *getnet_this = (void *)(base + 0x22e3c0UL);
 #endif
@@ -559,6 +561,9 @@ static void test_rm3_clean_kernels(void)
 #elif FL_GAME_BUILD == 768513
       0x451be0UL, 0x451e20UL, 0x4531b0UL, 0x453370UL, 0x4589a0UL,
       0x458e20UL, 0x452ea0UL, 0x459260UL, 0x459bc0UL, 0x45a040UL, 0x45b800UL
+#elif FL_GAME_BUILD == 768999
+      0x454c00UL, 0x454e40UL, 0x456210UL, 0x4563d0UL, 0x45ba10UL,
+      0x45be90UL, 0x455f00UL, 0x45c2d0UL, 0x45cc00UL, 0x45d080UL, 0x45e890UL
 #else
       0x451bd0UL, 0x451e10UL, 0x4531a0UL, 0x453360UL, 0x458990UL,
       0x458e10UL, 0x452e90UL, 0x459250UL, 0x459bb0UL, 0x45a030UL, 0x45b7f0UL
@@ -573,6 +578,8 @@ static void test_rm3_clean_kernels(void)
   /* Transform (0x453eb0): dirty u16 @ +0x1ba */
 #elif FL_GAME_BUILD == 768513
   /* Transform (0x4589a0): dirty u16 @ +0x1ba */
+#elif FL_GAME_BUILD == 768999
+  /* Transform (0x45ba10): dirty u16 @ +0x1ba */
 #else
   /* Transform (0x458990): dirty u16 @ +0x1ba */
 #endif
@@ -581,6 +588,8 @@ static void test_rm3_clean_kernels(void)
   *(void **)comp = (void *)(base + 0x453eb0UL);
 #elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x4589a0UL);
+#elif FL_GAME_BUILD == 768999
+  *(void **)comp = (void *)(base + 0x45ba10UL);
 #else
   *(void **)comp = (void *)(base + 0x458990UL);
 #endif
@@ -592,6 +601,8 @@ static void test_rm3_clean_kernels(void)
   /* AnimState (0x454930): dirty u32 @ +0xa0 */
 #elif FL_GAME_BUILD == 768513
   /* AnimState (0x452ea0): dirty u32 @ +0xa0 */
+#elif FL_GAME_BUILD == 768999
+  /* AnimState (0x455f00): dirty u32 @ +0xa0 */
 #else
   /* AnimState (0x452e90): dirty u32 @ +0xa0 */
 #endif
@@ -600,6 +611,8 @@ static void test_rm3_clean_kernels(void)
   *(void **)comp = (void *)(base + 0x454930UL);
 #elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x452ea0UL);
+#elif FL_GAME_BUILD == 768999
+  *(void **)comp = (void *)(base + 0x455f00UL);
 #else
   *(void **)comp = (void *)(base + 0x452e90UL);
 #endif
@@ -611,6 +624,8 @@ static void test_rm3_clean_kernels(void)
   /* Physics (0x454db0): dirty u16 @ +0xb4 */
 #elif FL_GAME_BUILD == 768513
   /* Physics (0x459260): dirty u16 @ +0xf4 */
+#elif FL_GAME_BUILD == 768999
+  /* Physics (0x45c2d0): dirty u16 @ +0xf4 */
 #else
   /* Physics (0x459250): dirty u16 @ +0xf4 */
 #endif
@@ -619,12 +634,16 @@ static void test_rm3_clean_kernels(void)
   *(void **)comp = (void *)(base + 0x454db0UL);
 #elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x459260UL);
+#elif FL_GAME_BUILD == 768999
+  *(void **)comp = (void *)(base + 0x45c2d0UL);
 #else
   *(void **)comp = (void *)(base + 0x459250UL);
 #endif
   CHECK(sj_srv_rm3_comp_is_clean(comp, base) == 1, "RM3 Physics clean");
 #if FL_GAME_BUILD == 765779
   *(uint16_t *)(comp + 0xb4) = 4;
+#elif FL_GAME_BUILD == 768999
+  *(uint16_t *)(comp + 0xf4) = 4;
 #else
   *(uint16_t *)(comp + 0xf4) = 4;
 #endif
@@ -634,6 +653,8 @@ static void test_rm3_clean_kernels(void)
   /* SoundEmitter (0x454390): pending vec empty & +0x7b==0 */
 #elif FL_GAME_BUILD == 768513
   /* SoundEmitter (0x458e20): pending vec empty & +0x7b==0 */
+#elif FL_GAME_BUILD == 768999
+  /* SoundEmitter (0x45be90): pending vec empty & +0x7b==0 */
 #else
   /* SoundEmitter (0x458e10): pending vec empty & +0x7b==0 */
 #endif
@@ -643,6 +664,8 @@ static void test_rm3_clean_kernels(void)
   *(void **)comp = (void *)(base + 0x454390UL);
 #elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x458e20UL);
+#elif FL_GAME_BUILD == 768999
+  *(void **)comp = (void *)(base + 0x45be90UL);
 #else
   *(void **)comp = (void *)(base + 0x458e10UL);
 #endif
@@ -721,6 +744,9 @@ static void test_rm3_v3_kernels(void)
 #elif FL_GAME_BUILD == 768513
     0x451be0UL, 0x451ca0UL, 0x451e20UL, 0x4531b0UL, 0x453370UL, 0x4589a0UL,
     0x458e20UL, 0x452ea0UL, 0x459260UL, 0x459bc0UL, 0x45a040UL, 0x45b800UL
+#elif FL_GAME_BUILD == 768999
+    0x454c00UL, 0x454cc0UL, 0x454e40UL, 0x456210UL, 0x4563d0UL, 0x45ba10UL,
+    0x45be90UL, 0x455f00UL, 0x45c2d0UL, 0x45cc00UL, 0x45d080UL, 0x45e890UL
 #else
     0x451bd0UL, 0x451c90UL, 0x451e10UL, 0x4531a0UL, 0x453360UL, 0x458990UL,
     0x458e10UL, 0x452e90UL, 0x459250UL, 0x459bb0UL, 0x45a030UL, 0x45b7f0UL
@@ -735,6 +761,8 @@ static void test_rm3_v3_kernels(void)
     *(void **)(fake_img + all_vtbls[i] + 0x80) = (void *)(base + 0x22b070UL);
 #elif FL_GAME_BUILD == 768513
     *(void **)(fake_img + all_vtbls[i] + 0x80) = (void *)(base + 0x22e3b0UL);
+#elif FL_GAME_BUILD == 768999
+    *(void **)(fake_img + all_vtbls[i] + 0x80) = (void *)(base + 0x02af10UL);
 #else
     *(void **)(fake_img + all_vtbls[i] + 0x80) = (void *)(base + 0x22e3c0UL);
 #endif
@@ -745,6 +773,9 @@ static void test_rm3_v3_kernels(void)
 #elif FL_GAME_BUILD == 768513
         (all_vtbls[i] == 0x45b800UL) ? (void *)(base + 0x219b30UL)
                                      : (void *)(base + 0x14af40UL);
+#elif FL_GAME_BUILD == 768999
+        (all_vtbls[i] == 0x45e890UL) ? (void *)(base + 0x32ea20UL)
+                                     : (void *)(base + 0x20f730UL);
 #else
         (all_vtbls[i] == 0x45b7f0UL) ? (void *)(base + 0x219b40UL)
                                      : (void *)(base + 0x14af40UL);
@@ -753,6 +784,8 @@ static void test_rm3_v3_kernels(void)
   /* Non-networked component vtable at 0x440000 */
 #if FL_GAME_BUILD == 765779
   *(void **)(fake_img + 0x440000UL + 0x80) = (void *)(base + 0x30e690UL);
+#elif FL_GAME_BUILD == 768999
+  *(void **)(fake_img + 0x440000UL + 0x80) = (void *)(base + 0x127bf0UL);
 #else
   *(void **)(fake_img + 0x440000UL + 0x80) = (void *)(base + 0x123040UL);
 #endif
@@ -763,6 +796,8 @@ static void test_rm3_v3_kernels(void)
   *(void **)comp = (void *)(base + 0x453eb0UL);
 #elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x4589a0UL);
+#elif FL_GAME_BUILD == 768999
+  *(void **)comp = (void *)(base + 0x45ba10UL);
 #else
   *(void **)comp = (void *)(base + 0x458990UL);
 #endif
@@ -771,6 +806,8 @@ static void test_rm3_v3_kernels(void)
   *(void **)comp = (void *)(base + 0x457410UL);
 #elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x45b800UL);
+#elif FL_GAME_BUILD == 768999
+  *(void **)comp = (void *)(base + 0x45e890UL);
 #else
   *(void **)comp = (void *)(base + 0x45b7f0UL);
 #endif
@@ -787,6 +824,8 @@ static void test_rm3_v3_kernels(void)
   *(void **)comp = (void *)(base + 0x453eb0UL);
 #elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x4589a0UL);
+#elif FL_GAME_BUILD == 768999
+  *(void **)comp = (void *)(base + 0x45ba10UL);
 #else
   *(void **)comp = (void *)(base + 0x458990UL);
 #endif
@@ -804,6 +843,8 @@ static void test_rm3_v3_kernels(void)
   *(void **)comp = (void *)(base + 0x454930UL);
 #elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x452ea0UL);
+#elif FL_GAME_BUILD == 768999
+  *(void **)comp = (void *)(base + 0x455f00UL);
 #else
   *(void **)comp = (void *)(base + 0x452e90UL);
 #endif
@@ -824,6 +865,10 @@ static void test_rm3_v3_kernels(void)
   *(void **)comp = (void *)(base + 0x459260UL);
   *(uint16_t *)(comp + 0xf2) = 0x0401u;
   *(uint16_t *)(comp + 0xf4) = 0x0403u;
+#elif FL_GAME_BUILD == 768999
+  *(void **)comp = (void *)(base + 0x45c2d0UL);
+  *(uint16_t *)(comp + 0xf2) = 0x0401u;
+  *(uint16_t *)(comp + 0xf4) = 0x0403u;
 #else
   *(void **)comp = (void *)(base + 0x459250UL);
   *(uint16_t *)(comp + 0xf2) = 0x0401u;
@@ -832,6 +877,8 @@ static void test_rm3_v3_kernels(void)
   CHECK(sj_srv_rm3_comp_postser_inline(comp, base) == 1, "RM3 v3 Physics PostSer inline");
 #if FL_GAME_BUILD == 765779
   CHECK(*(uint16_t *)(comp + 0xb2) == 0x0002u && *(uint16_t *)(comp + 0xb4) == 0u,
+#elif FL_GAME_BUILD == 768999
+  CHECK(*(uint16_t *)(comp + 0xf2) == 0x0002u && *(uint16_t *)(comp + 0xf4) == 0u,
 #else
   CHECK(*(uint16_t *)(comp + 0xf2) == 0x0002u && *(uint16_t *)(comp + 0xf4) == 0u,
 #endif
@@ -843,6 +890,8 @@ static void test_rm3_v3_kernels(void)
   *(void **)comp = (void *)(base + 0x454390UL);
 #elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x458e20UL);
+#elif FL_GAME_BUILD == 768999
+  *(void **)comp = (void *)(base + 0x45be90UL);
 #else
   *(void **)comp = (void *)(base + 0x458e10UL);
 #endif
@@ -857,6 +906,8 @@ static void test_rm3_v3_kernels(void)
   *(void **)comp = (void *)(base + 0x44d8f0UL);
 #elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x451be0UL);
+#elif FL_GAME_BUILD == 768999
+  *(void **)comp = (void *)(base + 0x454c00UL);
 #else
   *(void **)comp = (void *)(base + 0x451bd0UL);
 #endif
@@ -869,6 +920,8 @@ static void test_rm3_v3_kernels(void)
   *(void **)comp = (void *)(base + 0x44e970UL);
 #elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x453370UL);
+#elif FL_GAME_BUILD == 768999
+  *(void **)comp = (void *)(base + 0x4563d0UL);
 #else
   *(void **)comp = (void *)(base + 0x453360UL);
 #endif
@@ -881,6 +934,8 @@ static void test_rm3_v3_kernels(void)
   *(void **)comp = (void *)(base + 0x44e7a0UL);
 #elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x4531b0UL);
+#elif FL_GAME_BUILD == 768999
+  *(void **)comp = (void *)(base + 0x456210UL);
 #else
   *(void **)comp = (void *)(base + 0x4531a0UL);
 #endif
@@ -893,6 +948,8 @@ static void test_rm3_v3_kernels(void)
   *(void **)comp = (void *)(base + 0x455c00UL);
 #elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x45a040UL);
+#elif FL_GAME_BUILD == 768999
+  *(void **)comp = (void *)(base + 0x45d080UL);
 #else
   *(void **)comp = (void *)(base + 0x45a030UL);
 #endif
@@ -905,6 +962,8 @@ static void test_rm3_v3_kernels(void)
   *(void **)comp = (void *)(base + 0x44db30UL);
 #elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x451e20UL);
+#elif FL_GAME_BUILD == 768999
+  *(void **)comp = (void *)(base + 0x454e40UL);
 #else
   *(void **)comp = (void *)(base + 0x451e10UL);
 #endif
@@ -917,6 +976,8 @@ static void test_rm3_v3_kernels(void)
   *(void **)comp = (void *)(base + 0x457410UL);
 #elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x45b800UL);
+#elif FL_GAME_BUILD == 768999
+  *(void **)comp = (void *)(base + 0x45e890UL);
 #else
   *(void **)comp = (void *)(base + 0x45b7f0UL);
 #endif
@@ -927,6 +988,8 @@ static void test_rm3_v3_kernels(void)
   *(void **)comp = (void *)(base + 0x455780UL);
 #elif FL_GAME_BUILD == 768513
   *(void **)comp = (void *)(base + 0x459bc0UL);
+#elif FL_GAME_BUILD == 768999
+  *(void **)comp = (void *)(base + 0x45cc00UL);
 #else
   *(void **)comp = (void *)(base + 0x459bb0UL);
 #endif

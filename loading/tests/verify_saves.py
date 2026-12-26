@@ -1,8 +1,9 @@
 """Win64 in-memory regression for reviewed DST Win64 builds. Never reads or runs user saves.
-Pass the scripts.zip and the standard 3.7.0 lua51DS.dll from the game.
+Pass the scripts.zip and the standard 3.7.0/3.7.1 lua51DS.dll from the game.
 """
 import argparse, json
 from pathlib import Path
+from verify_startup import SCRIPT_BUILDS
 import ctypes as ct, os, hashlib, zipfile
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--scripts',type=Path,required=True)
@@ -17,6 +18,9 @@ verify(vm,'ffbae9249b1625f3407b8accc42a30b83f781cd94423eceed0c6af58a4cbfd80')
 manifest=json.loads((p/'profiles/manifest.json').read_text('utf-8'))
 script_hash=hashlib.sha256(args.scripts.read_bytes()).hexdigest()
 supported=[v for v in ('768513','768736') if script_hash in manifest[v]['scripts_sha256']]
+# The new script bundles can be exercised before enabling any native game profile.
+if SCRIPT_BUILDS.get(script_hash)=="768999":
+    supported.append("768999")
 if not supported:raise ValueError('Unreviewed script archive')
 print('Scripts',supported,script_hash)
 z=zipfile.ZipFile(args.scripts)

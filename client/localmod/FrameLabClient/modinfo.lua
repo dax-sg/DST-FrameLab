@@ -1,6 +1,9 @@
 -- DST supplies locale in the modinfo environment. Only display text is localized.
 local function languages(ch, en)
-    return (locale == "zh" or locale == "zhr" or locale == "zht") and ch or en
+    return (locale == "zh" or locale == "zhr" or locale == "zht" or locale == "chs" or locale == "cht"
+        or locale == "zh-cn" or locale == "zh-tw" or locale == "zh_CN" or locale == "zh_TW"
+        or locale == "zh_cn" or locale == "zh_tw" or locale == "zh-CN" or locale == "zh-TW"
+        or locale == "schinese" or locale == "tchinese" or locale == "chinese") and ch or en
 end
 
 local function toggle()
@@ -12,9 +15,9 @@ end
 
 name = languages("FrameLab · 客户端优化", "FrameLab Client")
 description = languages(
-[[Windows 64 位客户端 · 1.12.0
+[[Windows 64 位客户端 · 1.15.0
 请先启用 DontStarveLuaJIT2。
-适配 DST 768736 / 前置 3.7.0。
+适配 DST 768999 / 前置 3.7.1。
 
 默认开启纯内存快速进服和资源预取。
 大型地图超限时自动尝试内存恢复。
@@ -30,9 +33,9 @@ R3 或补帧会暂停 R2 和旧合批。
 勿与 StarveJIT 或独立加载器叠加。
 改 R3 和加载配置后请退出游戏再启动。
 在主菜单或暂停菜单查看运行状态。]],
-[[Windows x64 | Client 1.12.0
+[[Windows x64 | Client 1.15.0
 Enable DontStarveLuaJIT2 first.
-DST 768736 and LuaJIT2 3.7.0.
+DST 768999 and LuaJIT2 3.7.1.
 
 Fast joins and prefetch use RAM.
 Large map recovery in RAM.
@@ -51,7 +54,7 @@ Quit and relaunch for R3 or
 loading settings to take effect.
 Status on main and pause menus.]])
 author = "大雄(山哥)"
-version = "1.12.0"
+version = "1.15.0"
 api_version = 10
 icon_atlas = "modicon.xml"
 icon = "modicon.tex"
@@ -191,7 +194,7 @@ configuration_options = {
     {
         name = "StatusPanel",
         label = languages("FrameLab 状态入口", "FrameLab status button"),
-        hover = languages("在主菜单和暂停菜单查看运行状态、冲突和内存用量。关闭后仍可输入 c_framelab_panel()。", "View status, conflicts and RAM use on the main and pause menus. c_framelab_panel() still works when hidden."),
+        hover = languages("在主菜单和暂停菜单查看运行状态、冲突、内存、R3 提交帧率和恢复次数。关闭后仍可输入 c_framelab_panel()。", "View status, conflicts, RAM use, R3 present FPS and recovery counts on the main and pause menus. c_framelab_panel() still works when hidden."),
         options = toggle(),
         default = 1,
     },

@@ -18,11 +18,12 @@ end
 ]]
 local limit='test:1: main function has more than 65536 constants'
 local good='return {meta={saveversion=5.27},map={width=1,height=1,tiles="a",prefab="cave",topology={ids={},colours={},edges={},nodes={},level_type="SURVIVAL",overrides={}}},ents={}}'
-local function instance(mode,client,changed)
+local function instance(mode,client,changed,clocklib)
     local pending,calls,received,log=nil,0,nil,{}
     local api={TheSim={},SaveIndex={},ShardIndex={},print=function(s)log[#log+1]=s end}
     setmetatable(api,{__index=_G})
     api.GLOBAL=api
+    api.os=clocklib or os
     api.debug=debug;api.getfenv=getfenv;api.setfenv=setfenv
     api.DSTFastJump={Status=function() return "reading" end,FrameLabOwner="framelab.windows.v6"}
     function api.TheSim:GetPersistentString(_,cb) pending=cb;return true,nil,9 end
@@ -138,4 +139,51 @@ for _,client in ipairs({true,false}) do
     local status=g.FrameLabSaveStatus()
     check(status.last.result=="awaiting_upgrade" and status.last.phase=="decoded" and status.decoded==1 and status.recovered==0)
 end
-print("FrameLab world reader checks",checks,"negative fixtures",#bad)
+-- Inject faults before binding the reader, including a bad second reading.
+-- Ordinary callbacks and genuine parser errors must keep the same semantics.
+local timer_cases=0
+for _,client in ipairs({true,false}) do
+    for _,index in ipairs({"ShardIndex","SaveIndex"}) do
+        local slot=index=="SaveIndex"
+        local clockless,dispatch,original=instance(1,client,false,{})
+        check(dispatch("normal",true,index,slot)==original and clockless.FrameLabSaveStatus().last.ms==0)
+        for _,fault in ipairs({"throw","missing","table","nan","infinite","negative","overflow","backwards"}) do
+            local at,n
+            local function clock()
+                n=n+1
+                if n~=at then return n end
+                if fault=="throw" then error("clock failed") end
+                if fault=="table" then return {} end
+                if fault=="nan" then return 0/0 end
+                if fault=="infinite" then return math.huge end
+                if fault=="negative" then return -1 end
+                if fault=="overflow" then return 1e307 end
+                if fault=="backwards" then return 0 end
+            end
+            local g,send,stock=instance(1,client,false,{clock=clock})
+            for _,text in ipairs({"normal",good}) do
+                local length=text=="normal" and 3 or 5
+                for step=1,length do
+                    at,n=step,0
+                    local result=send(text,true,index,slot)
+                    check(text=="normal" and result==stock or text==good and result.map.prefab=="cave")
+                    local s=g.FrameLabSaveStatus()
+                    check(s.failed==0 and s.total_ms>=0 and s.total_ms<math.huge)
+                    local function duration(first,last)
+                        if at==last or at==first and fault~="backwards" then return 0 end
+                        return (last-(at==first and 0 or first))*1000
+                    end
+                    check(s.last.ms==duration(1,length) and s.last.compile_run_ms==duration(1,2))
+                    check(s.last.decode_ms==(length==5 and duration(3,4) or 0))
+                    timer_cases=timer_cases+1
+                end
+            end
+            at,n=0,0
+            check(send("normal",true,index,slot)==stock and g.FrameLabSaveStatus().last.ms==2000)
+            at,n=1,0
+            send("not a save",false,index,slot)
+            check(g.FrameLabSaveStatus().last.result=="rejected")
+        end
+    end
+end
+print("FrameLab world reader checks",checks,"negative fixtures",#bad,"clock faults",timer_cases)

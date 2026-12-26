@@ -11,7 +11,7 @@ def private_client(client, prefix):
     if client.name != "client" or not (root / "build.ps1").is_file():
         raise ValueError("Pass the client folder of the integrated FrameLab source")
     work = Path(tempfile.mkdtemp(prefix=prefix))
-    for folder in ("client", "server", "loading"):
+    for folder in ("client", "server", "loading", "core", "profiles", "tools"):
         shutil.copytree(root / folder, work / folder, ignore=shutil.ignore_patterns(
             "out", "release", "build", "*.dll", "*.zip", "*.exe", "*.pdb", "__pycache__"))
     for path in root.iterdir():
@@ -22,6 +22,7 @@ def private_client(client, prefix):
 
 def package(client, zig, output):
     root = client.parent
+    subprocess.run(["cmake", "-DFL_WRITE=ON", "-P", "tools/compose.cmake"], cwd=root,check=True)
     shell = shutil.which("pwsh.exe") or "powershell.exe"
     zig = str(Path(shutil.which(zig) or zig).resolve(strict=True))
     subprocess.run([shell, "-NoProfile", "-File", str(root / "build.ps1"),

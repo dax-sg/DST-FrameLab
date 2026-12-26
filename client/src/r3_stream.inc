@@ -2,10 +2,18 @@
  * Lazily snapshot the first use, never keep engine pointers or mapped ranges.
  * Pooled and changing buffers are intentionally left with the original draw.
  */
+#include "r3_quad.h"
+static unsigned r3_resident(const R3Stream *s) {
+    return s->quads ? (s->size/96u)*64u : s->size;
+}
+static void r3_read_range(unsigned char *dst,const R3Stream *s,size_t start,size_t size) {
+    if(s->quads)fl_quad_range(dst,s->bytes,start,size);
+    else memcpy(dst,s->bytes+start,size);
+}
 static void r3_drop_stream(R3Renderer *r,R3Stream *b,int why){
     if(!b->bytes)return;
     ++r->geometry_epoch;
-    r->used-=b->size;free(b->bytes);memset(b,0,sizeof(*b));
+    r->used-=r3_resident(b);free(b->bytes);memset(b,0,sizeof(*b));
     R3_SET(R3_MEM,r->used);
     if(why>=0)R3_INC(why);
 }
@@ -92,7 +100,7 @@ static R3Stream *r3_source(R3Renderer *r,unsigned id){
     }
     r3g.BindBuffer(0x8f36,(unsigned)prev);
     if(!data)return NULL;
-    *choice=(R3Stream){id,(unsigned)len,r->clock_ms,++r->access,data};
+    *choice=(R3Stream){id,(unsigned)len,0,r->clock_ms,++r->access,data};
     r->used+=(unsigned)len;R3_SET(R3_MEM,r->used);R3_INC(R3_CAPTURES);
     return choice;
 }
@@ -104,9 +112,11 @@ static unsigned r3_index(const unsigned char *p,int width,unsigned i){
 }
 /* A rejected packet only touched unused tail space. The queue counters and
  * all GL bindings are still the previous, committed batch. */
-static int r3_unpack(R3Vertex *to,const unsigned char *src,size_t available,
+static int r3_unpack(R3Vertex *to,const R3Stream *s,size_t start,
                      const unsigned char *ind,int iw,unsigned count,int strip,int skin,
                      const uint16_t key[4],unsigned *bones) {
+    if(start>s->size)return 0;
+    const size_t available=(s->size-start)/16u;
     unsigned max_bones=0;
     for(unsigned k=0;k<count;k++){
         unsigned at=k;
@@ -117,7 +127,9 @@ static int r3_unpack(R3Vertex *to,const unsigned char *src,size_t available,
         unsigned idx=r3_index(ind,iw,at);
         if(idx>=available)return 0;
         R3Vertex *v=to+k;
-        memcpy(v->xyuv,src+16ull*idx,16);
+        if(!s->quads)memcpy(v->xyuv,s->bytes+start+16ull*idx,16);
+        else if(!(start&15u))memcpy(v->xyuv,s->bytes+fl_quad_at(start/16u+idx),16);
+        else fl_quad_range((unsigned char *)v->xyuv,s->bytes,start+16ull*idx,16);
         memcpy(v->key,key,8);
         if(skin){
             float raw=(v->xyuv[3]+.5f)*.5f;
@@ -142,12 +154,12 @@ static int r3_fill_source(R3Renderer *r,const R3Original *o,unsigned output,
         size_t size=(size_t)o->count*iw;
         if(!ib||o->index_offset>ib->size||size>ib->size-o->index_offset)return 0;
         indexed=r->indices;
-        memcpy(indexed,ib->bytes+o->index_offset,size);
+        r3_read_range(indexed,ib,o->index_offset,size);
     }
     R3Stream *vb=r3_source(r,o->source);
     if(!vb||o->vertex_offset>vb->size||o->first<0)return 0;
     uint64_t start=o->vertex_offset+(uint64_t)o->first*16;
     if(start<o->vertex_offset||start>vb->size)return 0;
-    return r3_unpack(r->q.vertices+r->q.verts,vb->bytes+start,(vb->size-start)/16,
+    return r3_unpack(r->q.vertices+r->q.verts,vb,(size_t)start,
                     indexed,iw,output,o->mode==5,r->shader->skin,tag,bones);
 }

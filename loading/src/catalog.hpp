@@ -25,6 +25,7 @@ std::string qualify(View path,View manifest,View relative);
 Source source(View path,bool allowDirect);
 void observe(View key);
 bool consume(const Member&,const unsigned char*,unsigned char*) noexcept;
+void suspend_vm() noexcept;
 void retire() noexcept;
 bool idle() noexcept;
 Snapshot stats();

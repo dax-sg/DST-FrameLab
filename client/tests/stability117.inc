@@ -38,7 +38,7 @@ static void test_stability117(void) {
     const SjWin64EngineRvas *prev_rvas=g_srv_rvas;
     SjWin64EngineRvas m={0};
     _Alignas(8) uint8_t tr[0x250]={0}, phys[0x250]={0}, waker[0x98]={0};
-    _Alignas(8) uint8_t ent[0x260]={0}, child[0x260]={0}, sim[0x140]={0}, st[0x40]={0}, em[0x280]={0};
+    _Alignas(8) uint8_t ent[0x260]={0}, child[0x260]={0}, sim[0x140]={0}, st[0x40]={0}, em[0x2a0]={0};
     _Alignas(8) uint8_t cp[0x30]={0}, ep[0x30]={0}, other[0x30]={0}, pp[0x30]={0};
     void *children[]={child};
     void *vt[7]={[6]=(void*)fl117_type};
@@ -91,7 +91,7 @@ static void test_stability117(void) {
     *(void**)(ent+0x88)=NULL;
     CHECK(!sj_srv_setpos_safe(tr,NULL,0,0,0),"partial child range");
     *(void**)(ent+0x90)=NULL;
-    fl117_ptr=ent; fl117_calls=0; em[0x268]=1;
+    fl117_ptr=ent; fl117_calls=0; em[FL_EM_SLEEP]=1;
     CHECK(sj_srv_dir_ent_set_parent_r28(ep,other)==-1,"same spawn tick and sleep enabled");
     *(uint32_t*)(sim+0x80)=1;
     CHECK(sj_srv_dir_ent_set_parent_r28(ep,other)<0 && !fl117_calls,"stale SetParent goes to the game");

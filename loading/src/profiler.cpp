@@ -260,7 +260,9 @@ struct Session {
         if(seenArchives.emplace(name).second)paths.line("anim/%s\n",name);
     }
 };
-std::unique_ptr<Session> session;
+// Timer callbacks and this optional diagnostics session share process lifetime.
+// The fixture drains its timer explicitly, never from CRT/DLL shutdown.
+Session* session=nullptr;
 std::mutex startup;
 struct Vm {
     lua_State* owner=nullptr;
@@ -305,7 +307,7 @@ const HostV2* init(const HostV2* h) noexcept try {
     candidate->forward=h->log;
     candidate->mirror=*h;
     candidate->mirror.log=mirror_log;
-    session=std::move(candidate);
+    session=candidate.release();
     session->start_timer();
     detail::enabled.store(true,std::memory_order_release);
     poll();
@@ -318,6 +320,9 @@ void bind_vm(lua_State* L,const Lua51* api,Log log) noexcept {
         session->mainThread=GetCurrentThreadId();
         poll();
     }
+}
+void unbind_vm(lua_State* L) noexcept {
+    if(current.owner==L)current={};
 }
 int tail_note(lua_State* L) noexcept {
     if(!L||current.owner!=L||!current.log||!current.api.tolstring||!current.api.gettop||
@@ -365,7 +370,7 @@ void reset_fixture() {
     detail::enabled=false;
     current={};
     if(session)session->stop_timer();
-    session.reset();
+    delete session;session=nullptr;
 }
 #endif
 } // namespace dst768513::profile

@@ -7,7 +7,7 @@
 #include <string.h>
 #include <stdbool.h>
 #include <stddef.h>
-#include "cpu_split.inc"
+#include "../../core/native/cpu_split.inc"
 static unsigned tests=0;
 #define CHECK(q) do { ++tests; if (!(q)) { fprintf(stderr,"line %d failed (%lu)\n",__LINE__,GetLastError()); return 4; } } while (0)
 static uint64_t state=UINT64_C(0x5bd008ee038d725a);

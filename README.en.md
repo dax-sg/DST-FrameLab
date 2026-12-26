@@ -1,61 +1,48 @@
 # FrameLab for Don't Starve Together
 
-[简体中文](README.md) · [14 client settings](client/README.en.md) · [4 server settings](server/README.en.md) · [Changelog](CHANGELOG.en.md) · [Build](BUILD.md) · [Downloads and verification](docs/release-1120-1100/README.md#english)
+[简体中文](README.md) · [Client guide](client/README.en.md) · [Server guide](server/README.en.md) · [Changelog](CHANGELOG.en.md) · [Download](https://github.com/dax-sg/DST-FrameLab/releases/tag/win64-768999-c1.15.0-s1.12.0)
 
-**Author · 大雄(山哥)** | Windows x64 | Tested with DST 768736 and the [standard edition of DontStarveLuaJIT2 3.7.0](https://steamcommunity.com/sharedfiles/filedetails/?id=3444078585&l=english)
+**Client 1.15.0 · Server 1.12.0** | V8 P17.2 · 81704 | By **大雄(山哥)**
 
-Use FrameLab Client on your own PC to reduce loading work, try faster cave transfers and batch animation draws. Use FrameLab Server on the host to improve world simulation. The two mods work independently. You can use both when hosting and playing on one machine.
+FrameLab reduces repeated loading, animation drawing and entity lookup work on Windows x64. Install either role independently. Each ships one main DLL. Acceleration caches live in RAM and are released on exit. Default physics preserves the game's time steps, substeps and collision callbacks.
 
-| Where you play | Edition | Main features | Steam Workshop |
+> This release fixes missing Lua modules when Fast loading is enabled with mods such as Harvest Mysterious Realm. If you switched it off as a workaround, enable it again on both the surface and caves. Save your changes and restart both shards.
+
+## Which package do I need?
+
+| How you play | Where it runs | Steam Workshop | Manual download |
 | --- | --- | --- | --- |
-| Joining a server or playing locally | [Client 1.12.0](client/README.en.md) | RAM prefetch, fast joining, cave transfers, R1 / R2 / R3 rendering, ordered packet processing and a six-page status panel | [Client](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180&l=english) |
-| Hosting a world or running dedicated shards | [Server 1.10.0](server/README.en.md) | Large saves, collision detection, spatial queries, creature AI, replication and shard diagnostics | [Server](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184&l=english) |
+| Join a friend's game | [Client 1.15.0](client/README.en.md) handles joining, prefetch, cave transfers and rendering on your PC. The host can play without it. | [3856217180](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180&l=english) | [Client ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/FrameLab-ClientMod-768999-v1.15.0.zip) |
+| Host or run a Windows dedicated server | [Server 1.12.0](server/README.en.md) handles shard startup, saves, physics, entity queries and selected creature AI checks. Guests need no server mod. | [3856217184](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184&l=english) | [Server ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/FrameLab-WorldMod-768999-v1.12.0.zip) |
+| Host and play on one PC | Enable the client for yourself and the server for the world. Each has its own settings. Optional CPU splitting requires both roles. | Subscribe to both above | [Combined ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/FrameLab-Win64-768999-World1.12.0-Client1.15.0.zip) |
 
-[Client ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/FrameLab-ClientMod-768736-v1.12.0.zip) · [Server ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/FrameLab-WorldMod-768736-v1.10.0.zip) · [Combined ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/FrameLab-Win64-768736-World1.10.0-Client1.12.0.zip) · [SHA-256](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/SHA256SUMS.txt)
+**Tested with** Windows x64, DST 768999 and [standard DontStarveLuaJIT2 3.7.1](https://steamcommunity.com/sharedfiles/filedetails/?id=3444078585&l=english). This prerequisite loads unsigned DLLs from the mod directory. Use a source you trust. Avoid running StarveJIT alongside FrameLab. Support for other game builds depends on the available profiles and runtime checks.
 
-[Release notes](https://github.com/dax-sg/DST-FrameLab/releases/tag/win64-768736-c1.12.0-s1.10.0) · [Source ZIP for this release](https://github.com/dax-sg/DST-FrameLab/archive/refs/tags/win64-768736-c1.12.0-s1.10.0.zip)
+1. Install and enable the prerequisite. Subscribe to the relevant Workshop items, then enable them under Client Mods or Server Mods. Dedicated server operators can use the [shard configuration examples](server/README.en.md).
+2. For a manual install, extract `FrameLabClient/` or `FrameLab/` into the game's `mods/` directory. Keep each folder intact. Enable one copy per role. GitHub's Source code archives require a build.
+3. Updates from Client 1.14.1 and Server 1.11.2 preserve subscriptions and settings. Save and back up the world first. After the download completes, quit and restart the game and both shards. Returning to the menu keeps the old DLL in memory.
 
-## Updating an existing installation
+## Check your installation
 
-1. Keep your Workshop subscriptions and saves. Back up the world if you host. Wait for Steam to finish downloading, then quit and relaunch. Restart both Master and Caves on a dedicated server. Returning to the menu leaves native DLLs loaded.
-2. Enable the standard edition of DontStarveLuaJIT2. It loads the unsigned `FrameLabClient.dll` or `FrameLabWorld.dll` from the mod folder. Enable only one copy of each edition.
-3. The client keeps all 12 settings from 1.10.0. The new `StatusPanel` button defaults on and the `R3Mask` experiment defaults off. The server keeps all four settings from 1.8.0. Existing R3 and transfer choices carry over.
-4. To install manually, extract the complete `FrameLabClient` or `FrameLab` folder into `mods`. Keep scripts and licenses together. Source archives require a [build](BUILD.md#english). The `localmod` directories alone lack the native modules and shared Lua files.
+- **Client** — Open FrameLab from the main or pause menu. Look for `1.15.0 / 81704` on page one. If the button is hidden, run `c_framelab_panel()`. The seven-page panel follows the game's language, with Chinese and English text.
+- **Server** — Run `c_framelab_health()` and `c_framelab_modules()` on each shard. Expect `dll=11200` and revision `81704`. The client reports `dll=11500`. Check the server logs separately.
+- **Defaults** — Fast joining or loading, client asset prefetch and automatic large save handling start enabled. Fast cave transfers, R3, CPU splitting and the loading profiler are opt-in. The guides list all 14 client settings and four server settings.
 
-## Check what is running
+## Compatibility
 
-Click **FrameLab** at the bottom right of the main or pause menu. The panel follows the game language. Chinese locales `zh`, `zhr` and `zht` use Chinese. Other locales use English. Green means running or in compatibility mode, yellow indicates a wait, restart or partial fallback, and red flags startup or conflict issues. A covered menu resumes button updates after it becomes active again.
-
-| Run locally on | Command | Result |
-| --- | --- | --- |
-| Client | `c_framelab_panel()` | Opens Runtime, Features, Compatibility, Rendering & Tween, RAM loading, and Saves & transfers. Works even with the button hidden |
-| Both | `c_framelab_health()` | Compare mod metadata, script, host and actual DLL. Expect **1.12.0 / 11200** on the client and **1.10.0 / 11000** on the server |
-| Master and Caves separately | `c_framelab_shard()` | Five groups of local shard diagnostics. Remote shard state stays on the server |
-| Both | `c_framelab_save()` | Last read result. A decoded map still needs world initialization |
-
-## Loading, transfers and large saves
-
-- **RAM loading and client prefetch default on.** Buffers are released on exit. No large disk cache is built. Network delays, host readiness, asset creation and mod startup still affect total time.
-- **Fast cave transfers default off.** The client tries to reuse its Lua state after checking map origin, world settings, topology and active assets. When necessary, it falls back to the game's transfer path. The success counter advances only after setup and entry notifications finish.
-- **Large save support defaults to Automatic.** On a LuaJIT per-function constant limit, supported maps and prefab groups can be read in memory. The original save format is preserved. Recovery cannot repair arbitrary corruption.
-- The server keeps `BulletStepMode=0`, stock physics substeps, collision callbacks and AI decision order. CPU splitting is off by default. Select Auto (same PC) on both sides to try it when hosting locally.
-
-## R3, animation interpolation and WildRender
-
-| Combination | Setup and expected result |
+| Combination | What to expect |
 | --- | --- |
-| FrameLab alone | R1 and distant R2 apply where supported. Try R3 for nearby crowds. Restart and watch saved draws |
-| R3 + [DST Animation Tween 0.1.14](https://steamcommunity.com/sharedfiles/filedetails/?id=3844633071) | Enable R3 and interpolation, disable the WildRender native plugin and restart. Check page 4 while creatures move in the same world |
-| [WildRender 1.0.0](https://steamcommunity.com/sharedfiles/filedetails/?id=3858124859) + Animation Tween | WildRender owns drawing. If R3 is requested, `-2` means FrameLab has yielded. Compatible queries and RAM loading remain available |
+| [Harvest Mysterious Realm 1.1.4.6](https://steamcommunity.com/sharedfiles/filedetails/?id=3609964985&l=english) | A directory miss lets the original loader find Lua modules supplied at runtime. All ten affected modules loaded on both shards. Script errors remain visible. |
+| [DST Animation Tween 0.1.14](https://steamcommunity.com/sharedfiles/filedetails/?id=3844633071&l=english) | Tween handles interpolation while R3 batches adjacent compatible draws in submission order. Compatibility rules pause R2 and legacy batching. |
+| [WildRender 1.0.0](https://steamcommunity.com/sharedfiles/filedetails/?id=3858124859&l=english) | R3 status `-2` means FrameLab has yielded rendering to WildRender. To use R3, disable the other native renderer and fully restart. RAM loading and applicable entity queries remain available. |
+| Standalone Fast Loading | FrameLab yields the ZIP and transfer paths handled by the other loader. To use built-in transfers, keep one transfer provider and restart. |
 
-R3 and interpolation can be used separately. R3 or interpolation pauses R2 and legacy batching. Special or unknown draws follow the original path. Avoid stacking StarveJIT, duplicate loaders or a second transfer plugin. See the [client compatibility guide](client/README.en.md).
+A short local test covered an in-place upgrade, joining a saved world and travelling to the caves and back. Some crop animation and custom shader messages can still appear independently. Transfer times depend on shard readiness, networking and other mods. See the [test results and limitations](docs/release-1150-1120/README.md).
 
-## Evidence and source
+## Downloads and source
 
-Two local, offline runs on 768736 covered the surface, ordinary caves and the return trip. All four transfers completed with zero fallbacks and zero skipped physics substeps. The runs used different renderers. Large saves were checked separately offline. These results do not predict public server performance or compatibility with every mod.
+[Runtime checksums](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/SHA256SUMS.txt) · [46-file verification](docs/release-1150-1120/README.md) · [Source ZIP](https://github.com/dax-sg/DST-FrameLab/archive/refs/tags/win64-768999-c1.15.0-s1.12.0.zip) · [Build instructions](BUILD.md) · [Credits and notices](NOTICE.md)
 
-- [Release checks](docs/release-1120-1100/README.md#english) · [Detailed test conditions in Chinese](验证记录.md) · [Previous release](docs/release-1100-180/README.md)
-- [Client source](client/src/) · [Server source](server/src/) · [Shared loader](loading/) · [Build profiles](profiles/) · [Health checks](loading/scripts/framelab_health.lua) · [Panel](client/localmod/FrameLabClient/framelab_panel.lua)
-- [Technical notes](技术说明.md) · [Loading and transfers](11项功能核对.md) · [CPU split](client/CPU分核.md) · [Earlier tests](docs/workshop-20261215/README.md) · [Credits and licenses](NOTICE.md)
+The [client](client/) and [server](server/) have separate entry points, Lua scripts and tests. The [shared core](core/) manages module lifetimes and state isolation. The [loader](loading/) handles RAM prefetch, decompression and transfers. [Profiles](profiles/) describe supported builds. The [V8 maintenance guide](架构与维护.md) is in Chinese.
 
-Maintained by 大雄(山哥). FrameLab uses DontStarveLuaJIT2 and adapts parts of StarveJIT. Upstream credits and licenses are included. This is an independent project with no official affiliation with Klei or the upstream projects.
+For bug reports, include the game and prerequisite versions, the affected client or shard, reproduction steps and the first error with nearby log lines. Remove account details, tokens, server passwords and personal file paths.

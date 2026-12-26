@@ -29,7 +29,7 @@ static void test_order130(void) {
     fl_note_ambiguity(k^1);
     CHECK(!fl_prefer_engine(k),"replaced shape");
     CHECK(fl_prefer_engine(k^1),"latest shape");
-    memset(fl_order_choices,0,sizeof(fl_order_choices));
+    memset(fl_space.choices,0,sizeof(fl_space.choices));
     seq[0].dist2=-0.f;
     CHECK(fl_needs_game_order(seq,16),"noncanonical distance delegates");
 }

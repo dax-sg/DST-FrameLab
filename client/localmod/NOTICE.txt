@@ -1,4 +1,4 @@
-FrameLab 客户端 1.12.0  |  Windows x64  |  目标 DST 768736  |  LuaJIT2 3.7.0
+FrameLab 客户端 1.15.0  |  Windows x64  |  目标 DST 768999  |  LuaJIT2 3.7.1
 
 主菜单和暂停菜单的 FrameLab 按钮显示当前状态。可在模组设置中关闭入口。
 通过 c_framelab_panel() 打开六页详情，用 c_framelab_health() 输出当前诊断。
@@ -47,7 +47,7 @@ R1 优化着色器参数与动画矩阵。R2 在 Vulkan 下按原顺序合并同
 保留按运行时特征码检查兼容性的启动方式。请先启用DontStarveLuaJIT2 普通版（3444078585）。
 启动时按当前进程的补丁特征码、方法表和 VM 接口判断兼容性。无需替换游戏文件。
 若更新后必要特征码或内存布局发生变化，整组补丁不会提交。请保留 [FrameLab] 日志和游戏版本号。
-看到 state=1 和 sites 大于 0 表示成功。profile=768736 表示本版游戏所用的地址表，实际游戏版本见主菜单。
+看到 state=1 和 sites 大于 0 表示成功。profile=768999 表示本版游戏所用的地址表，实际游戏版本见主菜单。
 
 1.5.1 修复 FindEntities 重复必需标签可能漏查的问题。保留等距时由游戏排序的处理。
 订阅客户端 3856217180，启用前置并在客户端模组列表启用本模组。等待下载完成后完整重启游戏。
@@ -75,11 +75,13 @@ heap_request=1 表示本次启动请求已识别，临时值已移除。0 表示
 私有提交量和工作集是两种不同口径，Lua 堆包含在进程内，两者不能相加。
 此功能不强制清理工作集，不修改图像质量、分辨率、动画范围或宿主的垃圾回收策略。
 
-FrameLab for DontStarveLuaJIT2, Windows x64, target game build 768736
+FrameLab for DontStarveLuaJIT2, Windows x64, target game build 768999
 This is an independent compatibility port. No affiliation with Klei, fesily,
 the LuaJIT project or the StarveJIT project is implied.
 
 StarveJIT engine optimizations, tables and portions of the engine tests
+The build 768999 Windows profile uses StarveJIT v1.2.12 as a reference.
+https://github.com/f1sherb0y/StarveJIT/releases/tag/v1.2.12
 Copyright (c) 2026 f1sherb0y (StarveJIT contributors)
 https://github.com/f1sherb0y/StarveJIT/tree/6f3672ba80689bf317a1b156c2c976e070f6906d
 MIT, see licenses/StarveJIT.txt. The original Win64 modules have been modified.
@@ -97,7 +99,7 @@ LuaJIT 2.1 by Mike Pall and contributors, fesily's DS header revision
 1b2613636ed0a90677e73ccc5b860414e0a38294. See licenses/LuaJIT.txt.
 Only the headers needed to build the readers are included. No VM is distributed.
 
-FrameLab 1.12.0 uses the LuaJIT2 entry of the enabled client mod.
+FrameLab 1.15.0 uses the LuaJIT2 entry of the enabled client mod.
 The Lua entry files and package layout are original integration code.
 The shipped package starts only in the graphical client process. FrameLab adds a
 conservative spatial tag filter, exact HasTag argument reuse, shader slot hints,
@@ -135,15 +137,15 @@ V6 使用只读文件预取。未知客户端布局只尝试公开加载接口�
 只运行一套 FrameLab 和引擎优化。启动日志中的 [FrameLabCompat] 提示冲突，不会移动或替换其他模组、系统 DLL 或前置文件。
 游戏中执行 c_framelab() 可核对脚本版本、原生版本编号和兼容状态。FrameLabCompatibility() 提供详细标记。启动后更改补帧或加载模组请完整重启游戏。
 启用 DST动画补帧时，FrameLab 让出 DrawAnimFrame 并暂停依赖它的 R2 和旧动画合批。单纯订阅不会触发。
-1.12.0 的 R3 动态合批默认关闭。DST 768736 可搭配工坊原版 DST动画补帧 0.1.14，编号 3844633071。补帧为可选项。
+1.15.0 的 R3 动态合批默认关闭。DST 768999 可搭配工坊原版 DST动画补帧 0.1.14，编号 3844633071。补帧为可选项。
 用 print(FrameLabTweenStatus()) 确认。active 表示已安装且启用，no-api 表示检测到模组但没有运行接口。
 高空自适应泛光默认关闭。启用后，R3 或补帧模式使用独立的 AnimRender 计数，拉近恢复。跳转失败仍留在原世界时恢复相应任务。
 改动 R3 或加载配置后应完全退出游戏再启动，回到主菜单不足以重载原生设置。FrameLabCompatibility().restart_options 显示待重启项。
-Workshop DST Animation Tween 0.1.14 is optional on DST 768736. Adaptive bloom can use AnimRender alongside R3 and Tween.
+Workshop DST Animation Tween 0.1.14 is optional on DST 768999. Adaptive bloom can use AnimRender alongside R3 and Tween.
 Quit and relaunch after changing R3 or loading settings. Check FrameLabCompatibility().restart_options for pending changes.
 检测到快速加载 1.3.1 的快速穿越世界启用时，FrameLab 让出跳转，仍按原选项进行内存预读。变更后请完整重启。
 请在 LuaJIT2 中选择 Vulkan 或 D3D11 后完整重启。自动模式可能使用旧版图形接口并回退。其他合批器需先检查兼容性。
-c_framelab() 显示 1.12.0、11200。R3 status=3 表示已有合批。两次检查之间 saved 增长代表减少了提交次数。
+c_framelab() 显示 1.15.0、11500。R3 status=1 表示已安装，2 表示后端就绪，3 表示已发生合批。两次检查之间 saved 增长代表减少了提交次数。
 出现异常请先关闭 R3 并重启。R3 不改动游戏文件、补帧时钟、存档格式或物理步长。
 在同一帧的网络预算内，处理完上一包的延迟物理后可按原顺序接收下一包。FrameLabSnapshot().same_frame_packets 记录次数。
 
@@ -154,6 +156,6 @@ Copyright (c) 2026 f1sherb0y (StarveJIT contributors). MIT, see licenses/StarveJ
 https://github.com/f1sherb0y/StarveJIT/tree/v1.2.7
 
 FrameLab V7 本地候选  /  Local candidate
-Win64 profiles 765779, 768513, 768736. Unrecognized executable files keep public loading only.
+Win64 profiles 765779, 768513, 768736, 768999. Unrecognized executable files keep public loading only.
 Engine profile data adapted from StarveJIT v1.2.8 (3d8fc3a1, MIT), with FrameLab-specific validation.
 Copyright (c) 2026 f1sherb0y (StarveJIT contributors). See licenses/StarveJIT.txt.

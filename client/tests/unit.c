@@ -1,4 +1,5 @@
 #define FL_UNIT 1
+#define FL_UNIT_PLAN 1
 /* Tests compile the actual plugin source. Nothing is installed into a game. */
 #include "../src/framelab.c"
 #ifdef FL_BUNDLED_LOADING
@@ -6,6 +7,7 @@ static int mock_loading_owns_zip;
 int fl_loading_owns_zip(void) {return mock_loading_owns_zip;}
 #endif
 #include "upstream.inc"
+#include "../../core/tests/cache_p17.inc"
 #include "stability117.inc"
 #include "stability124.inc"
 #include "spatial130.inc"
@@ -23,10 +25,10 @@ static void test_options(void) {
     if (!n || n>=MAX_PATH || !GetTempFileNameW(folder,L"flb",0,file)) {
         CHECK(0,"transient ini");return;
     }
-    fl_client=1;
+    fl_context.process.client=1;
 #ifdef FL_BUNDLED_LOADING
     for(int client=0;client<=1;++client){
-        fl_client=client;
+        fl_context.process.client=client;
         mock_loading_owns_zip=0;
         int original=fl_config_at(file);
         CHECK((original&FL_ZIP)!=0,"FrameLab script loader is retained by default");
@@ -38,13 +40,13 @@ static void test_options(void) {
         CHECK(fl_config_at(file)==(FL_ZIP|1),"disabled V6 leaves the override intact");
         CHECK(WritePrivateProfileStringW(L"FrameLab",L"Features",NULL,file),"clear V6 override");
     }
-    fl_client=1;
+    fl_context.process.client=1;
 #endif
     CHECK(fl_config_at(file)==268435199 && !fl_physics_mode && fl_net_budget==5,"client safe default");
-    CHECK(fl_trace_cache && fl_tag_index && fl_render_fast && fl_batch_allowed,"client cache defaults");
-    fl_client=0;
-    CHECK(fl_config_at(file)==33554175 && !fl_trace_cache && !fl_tag_index && !fl_render_fast && !fl_batch_allowed,"dedicated disables client-only features");
-    fl_client=1;
+    CHECK(fl_trace_cache && fl_tag_index && fl_context.process.render_fast && fl_batch_allowed,"client cache defaults");
+    fl_context.process.client=0;
+    CHECK(fl_config_at(file)==33554175 && !fl_trace_cache && !fl_tag_index && !fl_context.process.render_fast && !fl_batch_allowed,"dedicated disables client-only features");
+    fl_context.process.client=1;
 #define SETOPT(key,v) CHECK(WritePrivateProfileStringW(L"FrameLab",L##key,L##v,file),"test option")
     SETOPT("AnimationBatch","0");
     CHECK(fl_config_at(file)==268435199 && !fl_batch_allowed,"animation opt out");
@@ -57,11 +59,11 @@ static void test_options(void) {
     SETOPT("FastRender","2");
     CHECK(fl_config_at(file)<0,"invalid render setting");
     SETOPT("FastRender","0");
-    CHECK(fl_config_at(file)==268435199 && !fl_render_fast,"legacy render mode");
+    CHECK(fl_config_at(file)==268435199 && !fl_context.process.render_fast,"legacy render mode");
     SETOPT("FastRender","1");
     SETOPT("BloomCull","0");
     SETOPT("ShaderUniforms","0");
-    CHECK(fl_config_at(file)>0 && !fl_render_fast && !fl_batch_allowed,"render prerequisites");
+    CHECK(fl_config_at(file)>0 && !fl_context.process.render_fast && !fl_batch_allowed,"render prerequisites");
     SETOPT("BloomCull","1");
     SETOPT("ShaderUniforms","1");
     SETOPT("TraceCache","0");
@@ -81,7 +83,7 @@ static void test_options(void) {
     SETOPT("FindEntities","0");
     CHECK(!(fl_config_at(file)&FL_SPATIAL) && fl_trace_cache && !fl_tag_index,"respect spatial opt out");
     SETOPT("FindEntities","1");
-    fl_client=0;
+    fl_context.process.client=0;
     SETOPT("BulletStepMode","2");
     CHECK(fl_config_at(file)==33554431 && fl_physics_mode==2,"explicit upstream cap");
     SETOPT("Bullet","0");
@@ -89,7 +91,7 @@ static void test_options(void) {
     SETOPT("LuaDispatch","0");
     CHECK(!(fl_config_at(file)&(FL_LUNA|FL_DIRECT)),"safe method prerequisite");
     SETOPT("ClientPacketBudgetMs","0");
-    fl_client=1;
+    fl_context.process.client=1;
     CHECK(!(fl_config_at(file)&FL_FIFO),"disable packet limit");
     SETOPT("ClientPacketBudgetMs","7");
     CHECK((fl_config_at(file)&FL_FIFO) && fl_net_budget==7,"packet time");
@@ -104,7 +106,7 @@ static void test_options(void) {
     SETOPT("Features","-1");
     CHECK(fl_config_at(file)<0,"invalid feature set");
 #undef SETOPT
-    fl_client=0;
+    fl_context.process.client=0;
     fl_net_budget=5;
     fl_physics_mode=0;
     CHECK(DeleteFileW(file),"INI cleanup");
@@ -191,15 +193,32 @@ static void test_activation(void) {
     ds_plugin_registration_v1 empty={0};
     CHECK(!ds_plugin_register_v1(&empty),"partial service registry");
     lua_State owner={0}, generator={0};
-    fl_state=1; fl_owner=&owner; fl_abi=1; fl_client=0;
+    fl_context.process.state=1; fl_context.vm.owner=&owner; fl_context.vm.abi=1; fl_context.process.client=0;
+    SjMsvcBuildEntry cached={0};
+    cached.build_ptr=&owner;
+    sj_srv_anim_cache_store_build(&owner,&cached,&cached+1,0,0);
+    int retained=0;
+    CHECK(fl_space_open(&fl_space,&owner),"open world");
     fl_lua_event(0,NULL);
-    CHECK(fl_owner==&owner && fl_abi==1,"new temporary worldgen state");
+    CHECK(fl_context.vm.owner==&owner && fl_context.vm.abi==1,"new temporary worldgen state");
     fl_lua_event(2,&generator);
     fl_lua_event(1,&generator);
-    CHECK(fl_owner==&owner && fl_abi==1,"unrelated close leaves game VM intact");
+    CHECK(fl_context.vm.owner==&owner && fl_context.vm.abi==1,"unrelated close leaves game VM intact");
+    CHECK(sj_srv_anim_cache_lookup_build(&owner,&cached,&cached+1,0,&retained)==&owner &&
+          retained && fl_space.owner==&owner,"worldgen close preserves the owner");
     fl_lua_event(1,&owner);
-    CHECK(fl_owner==NULL && !fl_abi,"closing actual game VM invalidates its registration");
-    fl_state=0;
+    CHECK(!sj_srv_anim_cache_lookup_build(&owner,&cached,&cached+1,0,&retained) &&
+          !retained && !fl_space.owner && !fl_space.bytes,"world teardown releases both caches");
+    size_t freed=fl_space.released;
+    fl_lua_event(1,&owner);
+    CHECK(freed==fl_space.released && !fl_space.owner,"second close is inert");
+    CHECK(fl_space_open(&fl_space,&generator),"next world can bind");
+    fl_context.vm.owner=&generator;fl_context.vm.abi=1;
+    fl_lua_event(1,&owner);
+    CHECK(fl_space.owner==&generator && fl_context.vm.owner==&generator,"late close cannot retire the next owner");
+    fl_lua_event(1,&generator);
+    CHECK(fl_context.vm.owner==NULL && !fl_context.vm.abi,"closing actual game VM invalidates its registration");
+    fl_context.process.state=0;
     CHECK(fl_plan_all(-1)==-5 && fl_plan_all(64)==-5 && fl_plan_all(32)==-5,"invalid configurations");
     uint8_t memory[128]={0},after[64]={1};
     g_srv_base=(uintptr_t)memory;
@@ -290,7 +309,9 @@ static int file_check(const wchar_t *path,int client) {
     *slot^=1;
     CHECK(!fl_meter_signature() && !fl_count,"moved vtable target refused before staging");
     *slot^=1;
+    fl_audit_begin(client);
     int state=fl_plan_all(FL_ALL);
+    fl_audit_end(state);
     printf("DST profile " FL_BUILD_TEXT " %s preflight=%d sites=%d\n",client?"host":"server",state,fl_count);
     CHECK(state==1 && fl_count>65,"all planned sites matched");
     CHECK(g_srv_spawn_prefab_ok,"stock error reporting entry verified");
@@ -314,9 +335,9 @@ static int file_check(const wchar_t *path,int client) {
         memcpy(sites,fl_plan,sizeof(sites));
         fl_drop_plan();
         g_srv_log=NULL;
-        fl_compat=FL_COMPAT_TWEEN;
+        fl_context.process.compat=FL_COMPAT_TWEEN;
         fl_batch_allowed=1;
-        CHECK(fl_plan_all(flags)==1 && (fl_flags&FL_UNIFORM) && !fl_scene_pose &&
+        CHECK(fl_plan_all(flags)==1 && (fl_context.process.flags&FL_UNIFORM) && !fl_scene_pose &&
               fl_count==count-3 && !fl_batch_allowed && g_fastanim_tls_idx==TLS_OUT_OF_INDEXES &&
               fl_query(930)==FL_COMPAT_TWEEN,"tween first or listed keeps shader and no draw interception");
         CHECK(fl_query(933)==1,"tween uses forwarded renders");
@@ -337,18 +358,18 @@ static int file_check(const wchar_t *path,int client) {
             /* Simulate occupied allocator entries in the private test image.
                No instructions from the fixture are ever executed. */
             if (r) *alloc_entry=*free_entry=0xe9;
-            fl_compat=FL_COMPAT_WILD|(r?FL_COMPAT_TWEEN:0);
+            fl_context.process.compat=FL_COMPAT_WILD|(r?FL_COMPAT_TWEEN:0);
             r3_selected=r;
-            fl_render_fast=fl_batch_allowed=1;
+            fl_context.process.render_fast=fl_batch_allowed=1;
             CHECK(fl_plan_all(flags)==1 && fl_count==count-9 &&
-                  fl_flags==(flags&~(FL_BLOOM|FL_UNIFORM)),"WildRender yields only render groups");
-            CHECK(!fl_render_fast && !fl_scene_pose && !fl_batch_allowed && !r3_installed &&
+                  fl_context.process.flags==(flags&~(FL_BLOOM|FL_UNIFORM)),"WildRender yields only render groups");
+            CHECK(!fl_context.process.render_fast && !fl_scene_pose && !fl_batch_allowed && !r3_installed &&
                   !mx_watching && fl_query(742)==0 && fl_query(951)==0 &&
                   fl_query(933)==-1 && (!r || fl_query(950)==-2),"render opt-out cannot rearm");
             for (int j=0;j<fl_count;++j)
                 CHECK(fl_plan[j].address==sites[j].address,"unrelated prefix intact");
             CHECK(!g_srv_klei_free && !fl_create_entity(NULL,NULL) &&
-                  (fl_flags&FL_DIRECT) && (fl_flags&FL_SPATIAL),
+                  (fl_context.process.flags&FL_DIRECT) && (fl_context.process.flags&FL_SPATIAL),
                   "no private allocator, normal spatial and direct paths retained");
             if (r) {
                 CHECK(*alloc_entry==0xe9 && *free_entry==0xe9,"foreign allocator left intact");
@@ -360,16 +381,16 @@ static int file_check(const wchar_t *path,int client) {
         }
         r3_selected=0;
         r3_status(0);
-        fl_render_fast=fl_batch_allowed=1;
-        fl_compat=0;
+        fl_context.process.render_fast=fl_batch_allowed=1;
+        fl_context.process.compat=0;
         CHECK(fl_plan_all(flags)==1 && fl_count==count && fl_scene_pose==1,
               "fresh run restores previous render configuration");
-        fl_compat=FL_COMPAT_WILD;
+        fl_context.process.compat=FL_COMPAT_WILD;
         CHECK(fl_yield_render() && fl_count==count-9 && !fl_scene_pose &&
               g_fastanim_tls_idx==TLS_OUT_OF_INDEXES,"late registration discards pending render suffix");
         fl_drop_plan();
-        fl_render_fast=fl_batch_allowed=1;
-        fl_compat=0;
+        fl_context.process.render_fast=fl_batch_allowed=1;
+        fl_context.process.compat=0;
         for (int j=0;j<count;j++) {
             for (size_t off=0;off<sites[j].length;off++) {
                 uint8_t *at=sites[j].address+off;
@@ -378,16 +399,16 @@ static int file_check(const wchar_t *path,int client) {
                 size_t site=(size_t)((uint8_t *)sites[j].address-image);
                 if(j>=count-2){
                     CHECK(result==1 && fl_count==count-2 && !fl_scene_pose,"optional pose conflict preserved base path");
-                }else if(site==(FL_GAME_BUILD==765779?0xf30e0:FL_GAME_BUILD==768513?0xdcbf0:0xdcc00)){
-                    CHECK(result==1 && fl_compat==FL_COMPAT_DRAW && fl_count==count-3 &&
-                          !fl_scene_pose && (fl_flags&FL_UNIFORM),"occupied draw entry leaves shader cache");
+                }else if(site==FL_RVA_DRAW_ANIM){
+                    CHECK(result==1 && fl_context.process.compat==FL_COMPAT_DRAW && fl_count==count-3 &&
+                          !fl_scene_pose && (fl_context.process.flags&FL_UNIFORM),"occupied draw entry leaves shader cache");
                     CHECK(fl_query(933)==1,"foreign draw entry uses forwarded renders");
-                }else if(site==(FL_GAME_BUILD==765779?0x53f988:FL_GAME_BUILD==768513?0x5452e8:0x5452e8) || site==(FL_GAME_BUILD==765779?0x53f9f0:FL_GAME_BUILD==768513?0x545350:0x545350)){
-                    CHECK(result==1 && fl_compat==FL_COMPAT_SHADER && fl_count==count-5 &&
-                          !(fl_flags&FL_UNIFORM) && !fl_scene_pose,"shader pair rollback is atomic");
-                }else if(site==(FL_GAME_BUILD==765779?0x379fb0:FL_GAME_BUILD==768513?0x37dc10:0x37dc00) || site==(FL_GAME_BUILD==765779?0x4d1350:FL_GAME_BUILD==768513?0x4d5110:0x4d5120) || site==(FL_GAME_BUILD==765779?0x4ccfe0:FL_GAME_BUILD==768513?0x4d22c0:0x4d22d0) || site==(FL_GAME_BUILD==765779?0x4cff90:FL_GAME_BUILD==768513?0x4d5530:0x4d5540)){
-                    CHECK(result==1 && fl_compat==FL_COMPAT_BLOOM && fl_count==count-4 &&
-                          !(fl_flags&FL_BLOOM) && fl_scene_pose,"bloom conflict preserves R2");
+                }else if(site==FL_RVA_SHADER_VT1 || site==FL_RVA_SHADER_VT2){
+                    CHECK(result==1 && fl_context.process.compat==FL_COMPAT_SHADER && fl_count==count-5 &&
+                          !(fl_context.process.flags&FL_UNIFORM) && !fl_scene_pose,"shader pair rollback is atomic");
+                }else if(site==FL_RVA_SET_RT || site==FL_RVA_ANIM_VT || site==FL_RVA_VFX_VT || site==FL_RVA_IMAGE_VT){
+                    CHECK(result==1 && fl_context.process.compat==FL_COMPAT_BLOOM && fl_count==count-4 &&
+                          !(fl_context.process.flags&FL_BLOOM) && fl_scene_pose,"bloom conflict preserves R2");
                     CHECK(fl_query(933)==0,"bloom unavailable retains legacy signal");
                 }else{
                     CHECK(result<0,"modified base site rejected");
@@ -445,8 +466,8 @@ static int file_check(const wchar_t *path,int client) {
     fl_drop_plan();
     image[g_srv_rvas->bullet.sync_motion_states]^=1;
     CHECK(fl_plan_resilient(FL_ALL)==1 && fl_retry_count==2 &&
-          fl_disabled_mask==(128|FL_DIRECT) && (fl_flags&FL_SPATIAL) && (fl_flags&FL_NET) &&
-          !(fl_flags&FL_DIRECT) && !g_srv_direct_verified && !g_srv_phys_update_active_hooked,
+          fl_disabled_mask==(128|FL_DIRECT) && (fl_context.process.flags&FL_SPATIAL) && (fl_context.process.flags&FL_NET) &&
+          !(fl_context.process.flags&FL_DIRECT) && !g_srv_direct_verified && !g_srv_phys_update_active_hooked,
           "two independent faults only disable the affected groups");
     fl_drop_plan();
     image[g_srv_rvas->bullet.sync_motion_states]^=1;
@@ -516,8 +537,10 @@ static void test_client_memory(void) {
 
 #include "../../profiles/regression.inc"
 int wmain(int argc,wchar_t **argv) {
+    if(argc==4 && !wcscmp(argv[3],L"--audit-plan")) {fl_audit_requested=1; --argc;}
     setvbuf(stdout,NULL,_IONBF,0);
     fl_upstream_tests();
+    fl_test_p17();
     fl_guard_tests();
     test_index_130();
     test_render130();

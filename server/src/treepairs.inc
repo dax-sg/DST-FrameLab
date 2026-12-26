@@ -85,16 +85,8 @@ static void fl_tt_test(void *tree,const FlBoundsNode *a,const FlBoundsNode *b,vo
 }
 
 static int fl_prepare_tree_pairs(void) {
-#if FL_GAME_BUILD == 765779
-    const uintptr_t calls[]={0x3919f5u,0x391a09u,0x391bf3u,0x391c11u};
-    const uintptr_t routine=0x390ee0u;
-#elif FL_GAME_BUILD == 768513
-    const uintptr_t calls[]={0x396065u,0x396079u,0x396263u,0x396281u};
-    const uintptr_t routine=0x395550u;
-#else
-    const uintptr_t calls[]={0x396025u,0x396039u,0x396223u,0x396241u};
-    const uintptr_t routine=0x395510u;
-#endif
+    const uintptr_t calls[]={FL_RVA_TREE_CALL_A,FL_RVA_TREE_CALL_B,FL_RVA_TREE_CALL_C,FL_RVA_TREE_CALL_D};
+    const uintptr_t routine=FL_RVA_TREE_ROUTINE;
     /* Verified SHA and original cache table are required by fl_plan_all. */
     if(g_srv_rvas->is_client)return 0;
     uint8_t *entry=sj_srv_alloc_island_bytes(16);

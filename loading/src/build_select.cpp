@@ -1,6 +1,7 @@
 // Exact file identity precedes all private ABI access. Read at most one known
 // executable, once on the owner thread. Never select an ABI from version.txt.
 #include "build_select.hpp"
+#include "load_metrics.hpp"
 #include <windows.h>
 #include <bcrypt.h>
 #include <array>
@@ -43,6 +44,7 @@ int identify(const std::filesystem::path& path,bool client) noexcept try {
 }
 int fl_current_build() noexcept {
     static const int build=[]() noexcept {
+        fl8::Timer probe(fl8::Detect);
         try {
             wchar_t module[32768]{};
             const DWORD n=GetModuleFileNameW(nullptr,module,32768);
@@ -51,7 +53,11 @@ int fl_current_build() noexcept {
 #else
             constexpr bool client=false;
 #endif
-            if(n>0&&n<32768)return flprofile::identify(module,client);
+            if(n>0&&n<32768){
+                int id=flprofile::identify(module,client);
+                probe.done(id!=0);
+                return id;
+            }
         }catch(...){}
         return 0;
     }();
@@ -59,23 +65,23 @@ int fl_current_build() noexcept {
 }
 const char* fl_build_label() noexcept {
     switch(fl_current_build()){
-    case 765779:return "layout-765779";
-    case 768513:return "layout-768513";
-    case 768736:return "layout-768736";
+#define FL_BUILD(id) case id: return "layout-" #id;
+#include "../../profiles/variants.def"
+#undef FL_BUILD
     default:return "public-lua";
     }
 }
 #ifndef FL_PROFILE_TEST
 extern "C" {
 struct lua_State;
-int fl_open_765779(lua_State*);
-int fl_open_768513(lua_State*);
-int fl_open_768736(lua_State*);
+#define FL_BUILD(id) int fl_open_##id(lua_State*);
+#include "../../profiles/variants.def"
+#undef FL_BUILD
 __declspec(dllexport) int luaopen_framelab_dst(lua_State* L){
     switch(fl_current_build()){
-    case 765779:return fl_open_765779(L);
-    case 768513:return fl_open_768513(L);
-    case 768736:return fl_open_768736(L);
+#define FL_BUILD(id) case id: return fl_open_##id(L);
+#include "../../profiles/variants.def"
+#undef FL_BUILD
     default:return 0;
     }
 }

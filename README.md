@@ -1,61 +1,48 @@
-# FrameLab · 饥荒联机版双端优化
+# FrameLab · 饥荒联机版
 
-[English](README.en.md) · [客户端 14 项设置](client/README.md) · [服务端 4 项设置](server/README.md) · [更新日志](CHANGELOG.md) · [源码构建](BUILD.md) · [下载与核验](docs/release-1120-1100/README.md)
+[English](README.en.md) · [客户端指南](client/README.md) · [服务端指南](server/README.md) · [更新日志](CHANGELOG.md) · [下载正式版](https://github.com/dax-sg/DST-FrameLab/releases/tag/win64-768999-c1.15.0-s1.12.0)
 
-**作者　大雄(山哥)**　|　Windows x64　|　实测 DST 768736　|　[DontStarveLuaJIT2 普通版 3.7.0](https://steamcommunity.com/sharedfiles/filedetails/?id=3444078585&l=schinese)
+**客户端 1.15.0 · 服务端 1.12.0**　|　V8 P17.2 · 81704　|　作者 **大雄(山哥)**
 
-FrameLab 可以分别优化玩家电脑上的加载与画面，以及房主或专服上的世界模拟。两端独立启用。想加快自己进服和下洞，选客户端即可。同一台电脑开房并游玩时，可以同时装两端。
+FrameLab 为《饥荒联机版》Windows 64 位玩家和房主减少重复加载、动画绘制及实体查询开销。两端可独立使用，各带一个主 DLL。加速缓存只放在内存里，退出后释放。默认保留原版物理步长、子步和碰撞回调。
 
-| 用在什么地方 | 版本 | 主要功能 | 创意工坊 |
+> 本版修复了启用快速加载时，丰耘秘境等模组明明安装完整却提示找不到 Lua 模块的问题。如果你为此关闭过快速加载，升级后请自行重新开启。地面和洞穴分别设置，保存后完整重启。
+
+## 我该装哪一个？
+
+| 玩法 | 安装位置与作用 | 工坊订阅 | 手动下载 |
 | --- | --- | --- | --- |
-| 加入房间、自己游玩 | [客户端 1.12.0](client/README.md) | 纯内存进服、资源预取、快速跳转、R1 / R2 / R3、分帧收包、六页状态面板 | [订阅客户端](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180&l=schinese) |
-| 房主、地面和洞穴专服 | [服务端 1.10.0](server/README.md) | 大存档读取、物理碰撞、空间查询、生物 AI、同步和分片诊断 | [订阅服务端](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184&l=schinese) |
+| 加入别人的房间 | [客户端 1.15.0](client/README.md) 负责本机进服、资源预读、洞穴往返和渲染。房主无需安装。 | [3856217180](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180&l=schinese) | [客户端 ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/FrameLab-ClientMod-768999-v1.15.0.zip) |
+| 自己开房或管理 Windows 专服 | [服务端 1.12.0](server/README.md) 负责分片启动、读档、物理、实体查询和部分生物 AI。访客无需订阅服务端。 | [3856217184](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184&l=schinese) | [服务端 ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/FrameLab-WorldMod-768999-v1.12.0.zip) |
+| 同一台电脑同时开房和游玩 | 客户端用于本机，服务端用于世界。可分别配置，也可在两端开启自动分核。 | 订阅上面两项 | [双端 ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/FrameLab-Win64-768999-World1.12.0-Client1.15.0.zip) |
 
-[客户端运行包](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/FrameLab-ClientMod-768736-v1.12.0.zip) · [服务端运行包](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/FrameLab-WorldMod-768736-v1.10.0.zip) · [双端合包](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/FrameLab-Win64-768736-World1.10.0-Client1.12.0.zip) · [SHA-256](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/SHA256SUMS.txt)
+**验证环境**　Windows x64、DST 768999、[DontStarveLuaJIT2 普通版 3.7.1](https://steamcommunity.com/sharedfiles/filedetails/?id=3444078585&l=schinese)。前置会从模组目录加载未签名的原生 DLL，请确认来源。请勿同时使用 StarveJIT。其他游戏版本的支持取决于可用的版本配置和运行时检查。
 
-[版本说明](https://github.com/dax-sg/DST-FrameLab/releases/tag/win64-768736-c1.12.0-s1.10.0) · [本版完整源码 ZIP](https://github.com/dax-sg/DST-FrameLab/archive/refs/tags/win64-768736-c1.12.0-s1.10.0.zip)
+1. 安装并启用前置。订阅相应的 FrameLab 条目，在客户端模组或世界模组中启用。使用专服时参照[分片配置示例](server/README.md)。
+2. 手动安装可将运行包里的 `FrameLabClient/` 或 `FrameLab/` 放到游戏的 `mods/`。保留目录结构，同一端只启用一份。GitHub 的 Source code 压缩包需要先编译。
+3. 从客户端 1.14.1、服务端 1.11.2 升级可沿用原订阅和设置。先保存并备份世界，等下载完成后完全退出并重启游戏和两个分片。只退到主菜单不会重新载入 DLL。
 
-## 老用户怎么更新
+## 怎么确认已经生效？
 
-1. 保留原工坊订阅与存档。房主先备份世界。等 Steam 下载完成后完全退出并重开游戏，专服请重启 Master 和 Caves。返回主菜单不会重新加载原生 DLL。
-2. 检查普通版 DontStarveLuaJIT2 已启用。前置从模组目录加载未签名的 `FrameLabClient.dll` 或 `FrameLabWorld.dll`。每端只启用一份，避免工坊版和同名本地副本重叠。
-3. 客户端保留 1.10.0 的 12 项设置，新增 `StatusPanel` 默认开启、`R3Mask` 实验默认关闭。服务端保留 1.8.0 的 4 项设置。已有的快速跳转和 R3 偏好继续生效。
-4. 手动安装请将完整的 `FrameLabClient` 或 `FrameLab` 文件夹解压到 `mods`。保留随包脚本和许可。源码需要[编译](BUILD.md)，单独复制 `localmod` 会缺少原生模块和共享脚本。
+- **客户端**　打开主菜单或暂停菜单的 FrameLab 按钮，第一页应显示 `1.15.0 / 81704`。按钮隐藏时可在控制台输入 `c_framelab_panel()`。七页状态面板随中文或英文环境切换。
+- **服务端**　在地面、洞穴分别运行 `c_framelab_health()` 和 `c_framelab_modules()`。服务端应为 `dll=11200`，修订为 `81704`。客户端对应 `dll=11500`。本机面板不代替服务器日志。
+- **默认设置**　首次安装开启快速进服或加载、客户端资源预读和自动大存档兼容。快速跳转、R3、CPU 分核和加载分析默认关闭。两份指南列出了全部 14 项客户端和 4 项服务端设置。
 
-## 如何确认新功能在运行
+## 兼容性与边界
 
-在主菜单或暂停菜单右下角点 **FrameLab**。中文语言代码 `zh`、`zhr` 和 `zht` 使用中文，其他语言显示英文。绿色表示运行或兼容模式，黄色提示等待、重启或部分回退，红色提示启动或冲突问题。先关闭遮盖主菜单的提示页，按钮会在菜单恢复活动后刷新。
-
-| 在哪里执行 | 本地控制台命令 | 查看什么 |
-| --- | --- | --- |
-| 客户端 | `c_framelab_panel()` | 运行环境、功能与回退、兼容性、渲染与补帧、纯内存加载、存档与跳转。隐藏按钮后仍可使用 |
-| 两端 | `c_framelab_health()` | 客户端 **1.12.0 / 11200**，服务端 **1.10.0 / 11000**。对照模组信息、脚本、实际 DLL 和前置状态 |
-| 地面和洞穴分别执行 | `c_framelab_shard()` | 当前分片五组本地诊断。客户端面板不读取远程服务器状态 |
-| 两端 | `c_framelab_save()` | 最近一次读档的结果。解码完成后世界仍需初始化 |
-
-## 加载、跳转与存档
-
-- **默认开启**纯内存快速加载及客户端资源预取。进程退出后释放缓冲，不建立大容量磁盘缓存。加载速度仍受网络、服务器准备、资源创建和模组初始化影响。
-- **快速跳转默认关闭**。启用后尝试复用当前 Lua 环境，下洞和回程都会检查世界设置、地图来源、拓扑及活动资源。条件不满足时走原版切换流程。只有重建和进入通知都完成才计成功。
-- **大型存档兼容默认自动恢复**。LuaJIT 触及单函数常量上限时，尝试在内存中读取受支持的地图和实体分组，保留原存档格式。不能修复任意损坏。
-- 服务端保留物理模式 `BulletStepMode=0`、子步、碰撞回调与 AI 决策顺序。CPU 分核默认关，同机开服时可在两端选择「同机自动」。
-
-## R3、补帧和野生渲染加速
-
-| 想用的组合 | 设置与预期 |
+| 搭配 | 本版行为 |
 | --- | --- |
-| 只用 FrameLab | 默认保留适用的 R1 和远景 R2。近处动画密集时可启用 R3，重启后观察节省的绘制数 |
-| R3 + [DST动画补帧 0.1.14](https://steamcommunity.com/sharedfiles/filedetails/?id=3844633071) | 开启 R3 和补帧，关闭野生渲染加速的原生插件并重启。进入世界观察运动场景，在第 4 页确认连续采样 |
-| [野生渲染加速 1.0.0](https://steamcommunity.com/sharedfiles/filedetails/?id=3858124859) + 补帧 | 对方负责渲染。若同时请求 R3，`-2` 表示 FrameLab 已让出绘制。兼容的查询和纯内存加载仍可运行 |
+| [丰耘秘境 1.1.4.6](https://steamcommunity.com/sharedfiles/filedetails/?id=3609964985&l=schinese) | 目录找不到文件时让原加载器继续查找运行时提供的 Lua 模块。双分片复测的 10 个模块均可读取。真实脚本错误仍会上报。 |
+| [DST 动画补帧 0.1.14](https://steamcommunity.com/sharedfiles/filedetails/?id=3844633071&l=schinese) | 补帧负责插值。可同时启用 R3，后者按提交顺序合并相邻且兼容的绘制。旧合批与 R2 会按兼容规则暂停。 |
+| [野生渲染加速 1.0.0](https://steamcommunity.com/sharedfiles/filedetails/?id=3858124859&l=schinese) | 野生接管渲染时，R3 的 `-2` 表示主动让出。需要用 FrameLab 的 R3 时，停用对方原生渲染插件后完整重启。内存加载及适用的实体查询可继续工作。 |
+| 独立快速加载 | 同类加载器接管 ZIP 或跳转时，FrameLab 让出相应路径。要用内置跳转，请保留一个跳转提供方并重启。 |
 
-R3 和补帧能分别使用。R3 或补帧工作时会暂停 R2 和旧合批。遇到特殊绘制或无法确认的状态时保留游戏绘制。请避免叠加 StarveJIT、重复加载器或第二套快速跳转插件。详见 [R3 与补帧说明](R3渲染说明.md)。
+同档测试覆盖了从上一版升级、进服、下洞和回地面。作物动画资源及部分自定义着色器仍可能出现独立提示。加载时间也受目标分片、网络和模组组合影响。详见[实测记录](验证记录.md)和 [R3 说明](R3渲染说明.md)。
 
-## 验证记录与源码
+## 下载核验与源码
 
-768736 离线双分片短测完成两轮下洞和回地面，共 4 次成功，0 回退、0 物理跳步。两轮使用不同渲染组合和普通洞穴。大型存档另有离线验证。这些结果不能推算公网速度或所有模组组合的表现。
+[运行包 SHA-256](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/SHA256SUMS.txt) · [46 个文件的比对结果](docs/release-1150-1120/README.md) · [本版源码 ZIP](https://github.com/dax-sg/DST-FrameLab/archive/refs/tags/win64-768999-c1.15.0-s1.12.0.zip) · [从源码构建](BUILD.md) · [来源与许可](NOTICE.md)
 
-- [工坊与构建核对](docs/release-1120-1100/README.md) · [测试条件与限制](验证记录.md) · [前一版记录](docs/release-1100-180/README.md)
-- [客户端源码](client/src/) · [服务端源码](server/src/) · [共用加载器](loading/) · [版本配置](profiles/) · [状态诊断](loading/scripts/framelab_health.lua) · [客户端面板](client/localmod/FrameLabClient/framelab_panel.lua)
-- [技术说明](技术说明.md) · [快速加载与跳转](11项功能核对.md) · [CPU 分核](client/CPU分核.md) · [历史测试](docs/workshop-20261215/README.md) · [第三方来源与许可](NOTICE.md)
+[客户端](client/)和[服务端](server/)分别保留各自的入口、Lua 脚本和测试。[共享核心](core/)负责模块生命周期与状态隔离，[加载器](loading/)负责内存预读、解压和跳转，[版本配置](profiles/)记录适配范围。维护者可先读 [V8 架构与维护](架构与维护.md)。
 
-FrameLab 由大雄(山哥)维护。部分引擎优化改编自 StarveJIT，运行时使用 DontStarveLuaJIT2。保留上游作者与许可。项目与 Klei 及上游项目没有官方隶属关系。
+遇到问题时，请附上游戏版本、前置版本、出错的客户端或分片、复现步骤，以及首次报错附近的日志。请移除账号、令牌、服务器密码和个人路径。

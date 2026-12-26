@@ -18,7 +18,9 @@ enum {
     R3_FRAMENO, R3_P50, R3_P95, R3_MAXSLOTS, R3_MEM, R3_SAMPLER, R3_STATE, R3_LIMIT,
     R3_FAILED, R3_UNSUPPORTED, R3_BADBUFFER, R3_FORMAT, R3_SINGLE, R3_REPEATED,
     R3_SHADERFAIL, R3_ALPHACHECK, R3_BARRIERS, R3_SKIN_IN, R3_BLOOM_IN, R3_SOURCES,
-    R3_CAPTURES, R3_CPU_US, R3_GEO_HIT, R3_GEO_MISS, R3_MASKED, R3_STABLE_STATE, R3_COUNTERS
+    R3_CAPTURES, R3_CPU_US, R3_GEO_HIT, R3_GEO_MISS, R3_MASKED, R3_STABLE_STATE,
+    R3_P99, R3_PRESENT_MHZ, R3_HITCHES, R3_WORST, R3_SAMPLES, R3_RECOVERED,
+    R3_WAIT, R3_ICONIC, R3_RESUMED, R3_GAPS, R3_CHANGED, R3_COUNTERS
 };
 static uint64_t r3_counters[R3_COUNTERS];
 #define R3_ADD(k,n) fl_graphics_add(&r3_counters[(k)],(n))
@@ -32,10 +34,12 @@ static void r3_status(int v){
 }
 static int r3_read_status(void){return __atomic_load_n(&r3_state,__ATOMIC_ACQUIRE);}
 static double r3_query(int key) {
+    if(key>=910 && key<910+R3_COUNTERS-R3_P99)
+        return (double)__atomic_load_n(&r3_counters[R3_P99+key-910],__ATOMIC_RELAXED);
     switch(key){
         case 950:return r3_read_status();
         case 951:case 952:
-            if(!r3_installed||r3_read_status()<0||fl_state!=1||!fl_client||(fl_compat&FL_COMPAT_WILD))return 0;
+            if(!r3_installed||r3_read_status()<0||fl_context.process.state!=1||!fl_context.process.client||(fl_context.process.compat&FL_COMPAT_WILD))return 0;
             __atomic_store_n(&r3_sampling,1,__ATOMIC_RELEASE);
             __atomic_store_n(&r3_wanted,key==951,__ATOMIC_RELEASE);
             /* A render failure can race this simulation-thread request. */
@@ -85,7 +89,8 @@ typedef struct R3Original {
     uint16_t mat,bone,base[2],nbones;
 } R3Original;
 typedef struct R3Stream {
-    unsigned id,size;
+    unsigned id;
+    unsigned size:31,quads:1; /* logical bytes (max 4 MiB) and storage mode */
     uint64_t tick,order;
     unsigned char *bytes;
 } R3Stream;
@@ -127,13 +132,16 @@ typedef struct R3Renderer {
     R3Program known[R3_PROGS],*shader;
     R3Queue q;
     unsigned char indices[R3_VERTS*4];
-    R3Stream sources[R3_INPUTS];
     unsigned used,hand,evict_at;
     uint64_t access,clock_ms,reap_ms;
-    uint64_t last_present,frequency;
-    unsigned frame_samples[R3_FRAMES],sample_count,sample_at;
+    uint64_t last_present,frequency,interval_sum;
+    unsigned frame_samples[R3_FRAMES],ordered_samples[R3_FRAMES],sample_count,sample_at;
     struct {unsigned id,seen;int value[4];} filters[128];
+    /* Last member by design. A same-context ES2 pause clears the prefix
+       without allocating or copying the immutable stream directory. */
+    R3Stream sources[R3_INPUTS];
 } R3Renderer;
+_Static_assert(offsetof(R3Renderer,sources)+sizeof(((R3Renderer*)0)->sources)==sizeof(R3Renderer),"R3 source tail");
 static R3Renderer *r3_render;
 static DWORD r3_thread;
 static unsigned r3_pending_error;
@@ -143,9 +151,10 @@ static inline R3Renderer *r3_owner(void){
 }
 static inline R3Renderer *r3_active(void){
     R3Renderer *r=r3_owner();
-    return r&&r->enabled?r:NULL;
+    return r&&r->enabled&&r3_current()==r->context?r:NULL;
 }
 static void r3_stop(R3Renderer *r,int code) {
+    R3_SET(R3_WAIT,0);
     if(!r->failed){fl_log("R3 fallback %d",code);R3_INC(R3_FAILED);r3_status(code);}
     r->failed=code;r->enabled=0;
 }

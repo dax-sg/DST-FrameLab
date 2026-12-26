@@ -41,80 +41,42 @@ static int r3_stage(int full){
     }
     r3_swap=(__typeof__(r3_swap))(void*)GetProcAddress(egl,"eglSwapBuffers");
     r3_current=(__typeof__(r3_current))(void*)GetProcAddress(egl,"eglGetCurrentContext");
-#if FL_GAME_BUILD == 765779
-    if(!r3_current||!r3_verify_entry(0x4bb4d8,"eglSwapBuffers",(const void*)r3_swap,(void*)r3_swap_event))return 0;
-#else
-    if(!r3_current||!r3_verify_entry(0x4c04d0,"eglSwapBuffers",(const void*)r3_swap,(void*)r3_swap_event))return 0;
-#endif
+    if(!r3_current||!r3_verify_entry(FL_RVA_EGL_SWAP,"eglSwapBuffers",(const void*)r3_swap,(void*)r3_swap_event))return 0;
 #define R3_APPLY(offset,name,driver) \
     if(!r3_verify_entry(offset,"gl"#name,(const void*)(driver),(void*)r3_on_##name))return 0;
 #define R3_ENTRY(offset,name) R3_APPLY(offset,name,r3g.name)
-#if FL_GAME_BUILD == 765779
-    R3_ENTRY(0x4bb550,LinkProgram)
-    R3_ENTRY(0x4bb600,DeleteProgram)
-    R3_ENTRY(0x4bb638,BufferData)
-    R3_ENTRY(0x4bb640,DeleteBuffers)
-#else
-    R3_ENTRY(0x4c0548,LinkProgram)
-    R3_ENTRY(0x4c05f8,DeleteProgram)
-    R3_ENTRY(0x4c0630,BufferData)
-    R3_ENTRY(0x4c0638,DeleteBuffers)
-#endif
+    R3_ENTRY(FL_RVA_R3_LINKPROGRAM,LinkProgram)
+    R3_ENTRY(FL_RVA_R3_DELETEPROGRAM,DeleteProgram)
+    R3_ENTRY(FL_RVA_R3_BUFFERDATA,BufferData)
+    R3_ENTRY(FL_RVA_R3_DELETEBUFFERS,DeleteBuffers)
     if(!full)return 1;
-#if FL_GAME_BUILD == 765779
-    r3_current_call=*(__typeof__(r3_current_call)*)(g_srv_base+0x4bb4f0);
-#else
-    r3_current_call=*(__typeof__(r3_current_call)*)(g_srv_base+0x4c04e8);
-#endif
+    r3_current_call=*(__typeof__(r3_current_call)*)(g_srv_base+FL_RVA_R3_MAKECURRENT);
     if((void*)r3_current_call!=(void*)GetProcAddress(egl,"eglMakeCurrent")){
         HMODULE m=NULL;
         if(!r3_current_call||!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|
           GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,(LPCWSTR)(void*)r3_current_call,&m)||
           !m||m!=GetModuleHandleW(L"plugin_render_angle.dll"))return 0;
     }
-#if FL_GAME_BUILD == 765779
-    if(!r3_verify_entry(0x4bb4f0,"eglMakeCurrent",(const void*)r3_current_call,(void*)r3_context_event))return 0;
-    R3_ENTRY(0x4bb580,Uniform1i)
-    R3_ENTRY(0x4bb5a0,Uniform3fv)
-    R3_ENTRY(0x4bb5a8,Uniform4fv)
-    R3_ENTRY(0x4bb5c0,UniformMatrix4fv)
-    R3_ENTRY(0x4bb618,EnableVertexAttribArray)
-    R3_ENTRY(0x4bb620,VertexAttribPointer)
-    R3_ENTRY(0x4bb628,UseProgram)
-    R3_ENTRY(0x4bb648,DisableVertexAttribArray)
-    R3_ENTRY(0x4bb658,ActiveTexture)
-    R3_ENTRY(0x4bb700,DrawElements)
-    R3_ENTRY(0x4bb708,DrawArrays)
-    R3_ENTRY(0x4bb710,BindBuffer)
-    R3_ENTRY(0x4bb718,GetError)
-    R3_ENTRY(0x4bb728,BindTexture)
-#else
-    if(!r3_verify_entry(0x4c04e8,"eglMakeCurrent",(const void*)r3_current_call,(void*)r3_context_event))return 0;
-    R3_ENTRY(0x4c0578,Uniform1i)
-    R3_ENTRY(0x4c0598,Uniform3fv)
-    R3_ENTRY(0x4c05a0,Uniform4fv)
-    R3_ENTRY(0x4c05b8,UniformMatrix4fv)
-    R3_ENTRY(0x4c0610,EnableVertexAttribArray)
-    R3_ENTRY(0x4c0618,VertexAttribPointer)
-    R3_ENTRY(0x4c0620,UseProgram)
-    R3_ENTRY(0x4c0640,DisableVertexAttribArray)
-    R3_ENTRY(0x4c0650,ActiveTexture)
-    R3_ENTRY(0x4c06e0,DrawElements)
-    R3_ENTRY(0x4c06e8,DrawArrays)
-    R3_ENTRY(0x4c06f0,BindBuffer)
-    R3_ENTRY(0x4c0700,GetError)
-    R3_ENTRY(0x4c06f8,BindTexture)
-#endif
+    if(!r3_verify_entry(FL_RVA_R3_MAKECURRENT,"eglMakeCurrent",(const void*)r3_current_call,(void*)r3_context_event))return 0;
+    R3_ENTRY(FL_RVA_R3_UNIFORM1I,Uniform1i)
+    R3_ENTRY(FL_RVA_R3_UNIFORM3FV,Uniform3fv)
+    R3_ENTRY(FL_RVA_R3_UNIFORM4FV,Uniform4fv)
+    R3_ENTRY(FL_RVA_R3_UNIFORMMATRIX4FV,UniformMatrix4fv)
+    R3_ENTRY(FL_RVA_R3_ENABLEVERTEXATTRIBARRAY,EnableVertexAttribArray)
+    R3_ENTRY(FL_RVA_R3_VERTEXATTRIBPOINTER,VertexAttribPointer)
+    R3_ENTRY(FL_RVA_R3_USEPROGRAM,UseProgram)
+    R3_ENTRY(FL_RVA_R3_DISABLEVERTEXATTRIBARRAY,DisableVertexAttribArray)
+    R3_ENTRY(FL_RVA_R3_ACTIVETEXTURE,ActiveTexture)
+    R3_ENTRY(FL_RVA_R3_DRAWELEMENTS,DrawElements)
+    R3_ENTRY(FL_RVA_R3_DRAWARRAYS,DrawArrays)
+    R3_ENTRY(FL_RVA_R3_BINDBUFFER,BindBuffer)
+    R3_ENTRY(FL_RVA_R3_GETERROR,GetError)
+    R3_ENTRY(FL_RVA_R3_BINDTEXTURE,BindTexture)
 #define R3_ENDPOINT(offset,name,proto,args) \
     r3_##name=(__typeof__(r3_##name))(void*)GetProcAddress(gl,"gl"#name); \
     R3_APPLY(offset,name,r3_##name)
-#if FL_GAME_BUILD == 765779
-    R3_ENDPOINT(0x4bb6b0,DeleteTextures,0,0)
-    R3_ENDPOINT(0x4bb770,TexParameteri,0,0)
-#else
-    R3_ENDPOINT(0x4c06a8,DeleteTextures,0,0)
-    R3_ENDPOINT(0x4c0768,TexParameteri,0,0)
-#endif
+    R3_ENDPOINT(FL_RVA_R3_DELETETEXTURES,DeleteTextures,0,0)
+    R3_ENDPOINT(FL_RVA_R3_TEXPARAMETERI,TexParameteri,0,0)
     R3_BOUNDARIES(R3_ENDPOINT)
 #undef R3_ENDPOINT
 #undef R3_ENTRY
@@ -123,7 +85,7 @@ static int r3_stage(int full){
 }
 static void r3_install_graphics(void){
     int mark=fl_count;
-    if((fl_compat&FL_COMPAT_WILD)||fl_wild_resident()){
+    if((fl_context.process.compat&FL_COMPAT_WILD)||fl_wild_resident()){
         if(r3_selected)r3_status(-2);
         return;
     }

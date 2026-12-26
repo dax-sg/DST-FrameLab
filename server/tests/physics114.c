@@ -19,7 +19,7 @@ static int setup_vm(const wchar_t *path){
 static lua_State *lab_create(void){
   lua_State *L=lab_new();
   if (!L || !fl_vm_layout(L)) return NULL;
-  fl_abi=1; fl_owner=L; fl_owner_thread=GetCurrentThreadId();fl_state=1;
+  fl_context.vm.abi=1; fl_context.vm.owner=L; fl_context.vm.thread=GetCurrentThreadId();fl_context.process.state=1;
   return L;
 }
 #define luaL_newstate lab_create
@@ -223,7 +223,7 @@ static int sb_mock_jit_thunk(lua_State *L)
 static void test_stream_b_follower_abi_and_phys_opt64a(void)
 {
   SjSrvUtPhysMockFns mf;
-  uint8_t proxy[0x30], comp[0x100], tr[0x200], ent[0x200], sim[0x100], em[0x280], body[0x120];
+  uint8_t proxy[0x30], comp[0x100], tr[0x200], ent[0x200], sim[0x100], em[0x2a0], body[0x120];
   uint8_t parent_dummy[0x40];
 
   printf("[35] Testing STARVEJIT-N (Follower::SetOffset ABI) & STARVEJIT-G (Opt 64A Physics)...\n");
@@ -264,7 +264,7 @@ static void test_stream_b_follower_abi_and_phys_opt64a(void)
   *(void **)(ent + 0xf0)  = sim;
   *(void **)(sim + 0x78)  = em;
   ent[0x1c9] = 1;  /* registered */
-  em[0x268]  = 1;  /* sleep enabled */
+  em[FL_EM_SLEEP]  = 1;  /* sleep enabled */
   /* Local position is still zero after detaching. The small movement is
      measured relative to the current world position. */
   *(float *)(tr + 0x50) = 10.0f;
@@ -293,7 +293,7 @@ static void test_stream_b_follower_abi_and_phys_opt64a(void)
         "Teleport invokes SetPos + ClearHistory with exact coords");
 
   /* Non-finite coordinates MUST deopt cleanly even when em_sleep_on == 0 */
-  em[0x268] = 0;
+  em[FL_EM_SLEEP] = 0;
   {
     double nan_v = 0.0 / 0.0;
     double pinf_v = 1.0 / 0.0;
@@ -734,7 +734,7 @@ static void test_spawn_forwarding(void)
   CHECK(luaL_dostring(L,"assert(n==2)")==0,"latest global callback used once");
   g_srv_spawn_prefab_ok=0;
   sj_srv_ut_setup_phys_mocks(NULL);
-  fl_owner=NULL;
+  fl_context.vm.owner=NULL;
   lua_close(L);
 }
 int wmain(int argc,wchar_t **argv)

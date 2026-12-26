@@ -51,10 +51,26 @@ def library_paths():
 def manifest():
     records = json.loads(read(TABLE / "manifest.json"))
     lines = []
+    registered = re.findall(r"^FL_BUILD\((\d+)\)$", read(TABLE / "variants.def"),re.M)
+    policies = re.findall(r"^#define FL_CAPS_(\d+) ", read(TABLE / "capabilities.h"),re.M)
+    if list(records)!=registered or sorted(policies)!=sorted(registered):
+        raise ValueError("variant, capability and manifest indexes disagree")
+    keys = None
+    seen = set()
     for ver, entry in records.items():
         for row in entry["binaries"]:
+            if row["sha256"] in seen or not re.fullmatch("[0-9a-f]{64}",row["sha256"]):
+                raise ValueError(f"invalid or ambiguous executable identity for {ver}")
+            seen.add(row["sha256"])
             lines.append('FL_IMAGE(%s,%d,%d,"%s")' % (ver, row["role"] == "client", row["size"], row["sha256"]))
-        for header in ("engine.h", "physics.h"):
+        definitions = re.findall(r"^#define (FL_\w+) ", read(TABLE/ver/"layout.h"),re.M)
+        if not definitions or len(set(definitions))!=len(definitions) or (keys and set(definitions)!=keys):
+            raise ValueError(f"incomplete or duplicate layout fields for {ver}")
+        keys = set(definitions)
+        if not all(f'"{ver}/{part}"' in read(TABLE/index) for part,index in
+                   (("engine.h","select.h"),("physics.h","select.h"),("layout.h","select.h"),("loader.inc","loader.hpp"))):
+            raise ValueError(f"unconnected engine profile {ver}")
+        for header in ("engine.h", "physics.h", "layout.h", "loader.inc", "mesh_single_1.inc", "scenery_1.inc"):
             if not (TABLE / ver / header).is_file():
                 raise ValueError(f"missing {ver}/{header}")
     if lines != [s for s in read(TABLE / "identities.inc").splitlines() if s.startswith("FL_IMAGE(")]:
@@ -87,24 +103,33 @@ def preflight(libraries):
         return next((x / relative for x in libraries if (x / relative).is_dir()), libraries[0] / relative)
     game = find("common/Don't Starve Together")
     dedicated = find("common/Don't Starve Together Dedicated Server")
+    jit = find("workshop/content/322330/3444078585")
+    bootstrap = sha(jit / "bin64/windows/Winmm.dll")
     for folder, roles in [(game, ("client", "host")), (dedicated, ("dedicated",))]:
         if folder == dedicated and not folder.exists():
             continue
         version = read(folder / "version.txt").strip()
         scripts = sha(folder / "data/databundles/scripts.zip")
+        installed = sha(folder / "bin64/Winmm.dll")
+        if not installed:
+            warnings.append(f"{folder.name}: no local Winmm.dll. Verify the LuaJIT2 bootstrap for this install.")
+        elif bootstrap and installed != bootstrap:
+            warnings.append(f"{folder.name}: local Winmm.dll differs from the Workshop bootstrap.")
         for name in roles:
             row = inspect(records, name, folder / "bin64" / (CLIENT if name == "client" else SERVER), version, scripts)
+            row["bootstrap_sha256"] = installed
+            row["bootstrap_matches_workshop"] = bool(bootstrap and installed == bootstrap)
             rows.append(row)
             if not row["profile"]:
                 warnings.append(f"{name} executable is missing or unknown. Native features must stay off.")
             elif not row["version_matches"] or not row["scripts_known"]:
                 warnings.append(f"{name} metadata or scripts differ. Recheck the script callbacks before release.")
-    jit = find("workshop/content/322330/3444078585")
     tween = find("workshop/content/322330/3844633071")
     def dll(folder, stem):
         files = [folder / (stem + ext) for ext in (".dll", ".dll.pkg")]
         return next((sha(p) for p in files if p.is_file()), None)
-    runtime = dict(version=mod_version(jit), winmm=sha(game / "bin64/Winmm.dll"),
+    runtime = dict(version=mod_version(jit), winmm=rows[0]["bootstrap_sha256"],
+                   workshop_winmm=bootstrap,
                    injector=dll(jit, "Injector"), standard_vm=dll(jit / "deps", "lua51DS"),
                    core_vm=dll(jit / "plugins/plugin_core_vm", "plugin_core_vm"), metadata={})
     for role in ("client", "server"):
@@ -119,15 +144,17 @@ def preflight(libraries):
             if version != rows[0]["version_txt"]:
                 warnings.append(f"{name} declares {version or 'unknown'}. Check LuaJIT2 runtime logs.")
     ready = all(runtime[k] for k in ("winmm", "injector", "standard_vm", "core_vm"))
-    if runtime["version"] != "3.7.0" or not ready:
+    if runtime["version"] not in ("3.7.0", "3.7.1") or not ready:
         warnings.append("Check the installed DontStarveLuaJIT2 standard build and bootstrap.")
     peer = dict(version=mod_version(tween), dll=dll(tween, "dst_animation_tween"),
                 plugin=sha(tween / "plugin_main.lua"))
     if peer["version"] and peer["version"] != "0.1.14":
         warnings.append("Retest R3 and animation tween together with this Workshop version.")
     return dict(platform="Win64", programs=rows, luajit2=runtime, workshop_tween=peer,
-                warnings=warnings, eligible=bool(ready and all(r["profile"] for r in rows)),
-                note="File checks only. Runtime checks, interpolation and visual parity need separate evidence.")
+                warnings=warnings, eligible=bool(ready and all(r["profile"] and r["scripts_known"] and
+                                                       r["version_matches"] for r in rows)),
+                note="Eligibility checks the game files and common runtime only. Check each installation's bootstrap separately. "
+                     "Runtime status, interpolation and visual parity need in-game checks.")
 
 
 def main():

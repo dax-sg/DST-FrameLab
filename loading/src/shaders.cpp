@@ -1,3 +1,4 @@
+#include "resources.hpp"
 // In-memory cache of ANGLE shaders with optional session sharing.
 // Reuse requires exact source, flags, target, entry point and compiler identity.
 #include "stream.hpp"
@@ -22,7 +23,7 @@ namespace {
 using Blob=ID3DBlob;
 decltype(&D3DCompile) compileGame=nullptr;
 decltype(&D3DCreateBlob) makeBlob=nullptr;
-std::mutex shaderMutex;
+std::mutex shaderMutex,viewMutex;
 using Data=std::vector<unsigned char>;
 struct Record {
     Data code,warning;
@@ -71,6 +72,7 @@ bool recall(const std::string& key,Data& blob){
     if(!view)return false;
     Hash id{};
     if(!digest(key.data(),key.size(),id))return false;
+    std::unique_lock viewLock(viewMutex);
     auto n=std::min<size_t>(view->blobs,std::size(view->records));
     for(size_t i=0;i<n;++i){
         auto& record=view->records[i];
@@ -78,6 +80,7 @@ bool recall(const std::string& key,Data& blob){
         const size_t size=record.length;
         if(!size||size>sizeof(record.bytes))break;
         blob.assign(record.bytes,record.bytes+size);
+        viewLock.unlock();
         if(allowed(id,blob,false))return true;
         ++denied;break;
     }
@@ -91,6 +94,7 @@ void publish(const std::string& key,const Data& blob){
     if(!view||blob.empty()||blob.size()>sizeof(ShaderRecord::bytes))return;
     Hash id{};
     if(!digest(key.data(),key.size(),id)||!allowed(id,blob,true))return;
+    std::lock_guard viewLock(viewMutex);
     size_t n=view->blobs;
     if(n>std::size(view->records))n=0;
     size_t i=0;
@@ -125,20 +129,22 @@ Blob* materialize(const Data& value){
     return blob;
 }
 std::shared_ptr<const Record> lookup(const std::string& key,bool localOnly){
-    std::lock_guard lock(shaderMutex);
-    auto i=shaders.find(key);
-    if(i!=shaders.end())return i->second;
-    if(!localOnly&&shaders.size()<1024){
-        auto saved=std::make_shared<Record>();
-        if(recall(key,saved->code)){
-            saved->cost=sizeof(Record)+key.size()+saved->code.size();
-            if(saved->cost<=budget-bytes.load()){
-                shaders.emplace(key,saved);bytes+=saved->cost;++sharedHits;
-                return saved;
-            }
-        }
+    {
+        std::lock_guard lock(shaderMutex);
+        auto i=shaders.find(key);
+        if(i!=shaders.end())return i->second;
+        if(localOnly||shaders.size()>=1024)return {};
     }
-    return {};
+    // Session lookup, validation and host diagnostics cannot hold the
+    // compiler cache mutex. Recheck key and both budgets before publication.
+    auto saved=std::make_shared<Record>();
+    if(!recall(key,saved->code))return {};
+    saved->cost=sizeof(Record)+key.size()+saved->code.size();
+    std::lock_guard lock(shaderMutex);
+    if(auto i=shaders.find(key);i!=shaders.end())return i->second;
+    if(shaders.size()>=1024||saved->cost>budget-bytes.load())return {};
+    shaders.emplace(key,saved);bytes+=saved->cost;++sharedHits;
+    return saved;
 }
 HRESULT WINAPI compileShader(LPCVOID text,SIZE_T n,LPCSTR name,const D3D_SHADER_MACRO* defs,
     ID3DInclude* includes,LPCSTR fn,LPCSTR profile,UINT a,UINT b,Blob** code,Blob** messages){
@@ -177,11 +183,15 @@ HRESULT WINAPI compileShader(LPCVOID text,SIZE_T n,LPCSTR name,const D3D_SHADER_
         if(item->code.empty()||(messages&&*messages&&item->warning.empty())){++passed;return rc;}
         item->history=std::move(journal.history);
         item->cost=sizeof(Record)+key.size()+item->code.size()+item->warning.size()+item->history.cost;
-        std::lock_guard lock(shaderMutex);
+        std::shared_ptr<const Record> retired;
+        std::unique_lock lock(shaderMutex);
         auto i=shaders.find(key);
         const size_t previous=i==shaders.end()?0:i->second->cost;
         if(item->cost<=budget-bytes.load()+previous&&(previous||shaders.size()<1024)){
+            if(i!=shaders.end())retired=std::move(i->second);
             shaders.insert_or_assign(key,item);bytes=bytes.load()-previous+item->cost;++stores;
+            fl8::resources[fl8::Shader].replace(previous,item->cost);
+            lock.unlock();
             // Provider callbacks and diagnostics stay process-local. Only
             // pure inputs and warning-free code can use the existing store.
             if(!custom&&item->warning.empty())publish(key,item->code);

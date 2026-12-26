@@ -30,7 +30,7 @@ this library are also included:
 * `checksum`, a test program that checksums the provided data with Adler-32 or
   CRC-32, and optionally measures the speed.  It can use libdeflate or zlib.
 
-For the release notes, see the [NEWS file](NEWS.md).
+For the release notes, see the [NEWS file](https://github.com/ebiggers/libdeflate/blob/v1.23/NEWS.md).
 
 ## Table of Contents
 

@@ -2,6 +2,7 @@
 #include "lookup.hpp"
 #include <atomic>
 #include <mutex>
+#include <shared_mutex>
 
 namespace dst768513 {
 namespace long_names {
@@ -43,7 +44,7 @@ struct State {
     Root data,mods,workshop;
     Change game,content;
     bool check=false;
-    std::mutex lock;
+    std::shared_mutex lock;
     std::unordered_map<std::string,Root*> entries;
     std::atomic<unsigned long long> hits{},checks{},mismatches{},repairs{},rebuilds{},relativeHits{};
     uint64_t generation=0;
@@ -201,12 +202,19 @@ inline DWORD WINAPI game_long_name(LPCSTR input,LPSTR output,DWORD capacity)noex
         uint64_t generation=0;
         bool cached=false;
         if(eligible){
-            std::lock_guard lock(c->lock);
+            // Read hits may overlap other readers. Only rebuild/insertion
+            // requires exclusive access. Native fallback runs with no lock.
+            std::shared_lock lock(c->lock);
             auto i=c->entries.find(key);
             cached=i!=c->entries.end()&&c->clean(i->second);
-            if(!cached)c->refresh();
-            generation=c->generation;
-            if(cached&&!absolute&&long_names::resolve(raw)!=resolved)return native();
+            if(!cached){
+                lock.unlock();
+                std::lock_guard writer(c->lock);
+                c->refresh();generation=c->generation;
+            }else generation=c->generation;
+            if(cached&&!absolute&&long_names::resolve(raw)!=resolved){
+                lock.unlock();return native();
+            }
             if(cached&&!c->check){
                 std::memmove(output,raw.c_str(),length+1);
                 ++c->hits;

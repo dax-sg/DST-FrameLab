@@ -201,7 +201,7 @@ void CALLBACK advise(PTP_CALLBACK_INSTANCE instance,void* ptr){
         // get OS cache hints only. Small shader and UI inputs precede bulk I/O.
         uint64_t left=std::min(144u,s.mb)*uint64_t(1<<20);
         auto file=[&](const wchar_t* name){
-            work::Lease lane;
+            work::Lease lane(work::Kind::Hints);
             auto before=left;
             if(warm(s.dir/name,left)){++s.n;s.bytes+=before-left;}
         };

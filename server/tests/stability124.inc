@@ -44,7 +44,7 @@ static void test_stability124(void) {
 #endif
     *(void**)(ent+0xf0)=sim; *(void**)(sim+0x78)=mgr;
     *(void**)(sim+0xb8)=state; *(void**)(proxy+8)=sim;
-    ent[0x1c9]=mgr[0x268]=1;
+    ent[0x1c9]=mgr[FL_EM_SLEEP]=1;
     for (int axis=0; axis<3; ++axis) {
         float *local=(float*)(tr+0x38), *world=(float*)(tr+0x50);
         for (int t=0;t<2;++t) {
@@ -113,7 +113,7 @@ static void test_stability124(void) {
             *(uint32_t*)(ent+8)=i?UINT32_MAX:37;
             fl124_calls=0;
             sj_srv_post_update_components(mgr,&filter);
-            CHECK(fl124_calls==!i && mgr[0x268],"filtered update skips retired entries");
+            CHECK(fl124_calls==!i && mgr[FL_EM_SLEEP],"filtered update skips retired entries");
         }
     }
     g_srv_pu_ent_driven_ok=driven; g_srv_base=base; g_srv_rvas=prior;

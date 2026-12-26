@@ -1,3 +1,4 @@
+#include "resources.hpp"
 // V5 volatile store. No disk file, no persistent key, no serialized pointers.
 // Sharing requires an explicit 256-bit session secret inherited by trusted
 // clients. The mapping name contains only a one-way identifier. Never pass
@@ -137,12 +138,14 @@ struct Store {
     std::unordered_map<std::string,std::string> items;
     size_t used[3]{};
     Store(){shared.open(counters);}
+    ~Store(){fl8::drop(fl8::LocalRam,counters.bytes);}
     bool remember(Type type,const std::string& id,View bytes){
         // Shaders already have their own process-local cache.
         const size_t i=size_t(type);
         if(type==Type::shader||items.size()>=entryLimit||bytes.size()>limits[i]-used[i])return false;
         if(items.emplace(id,bytes).second){
             used[i]+=bytes.size();counters.bytes+=bytes.size();
+            fl8::add(fl8::LocalRam,bytes.size());
             return true;
         }
         return false;

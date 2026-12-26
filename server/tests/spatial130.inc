@@ -29,6 +29,11 @@ static void test_short_tags_130(void) {
                 for(unsigned t=0;t<n;t++)deny|=(a[t]==words[k]);
                 int hit=sj_srv_find_ent_match_tags_sse2(a,n,words+j,1,words+k,1,NULL,0);
                 CHECK(hit==(seen&&!deny),"single required and prohibited tag");
+                uint32_t pair[2]={words[j],words[k]};
+                CHECK(sj_srv_find_ent_match_tags_sse2(a,n,pair,2,NULL,0,NULL,0)==(seen&&deny),
+                      "P12 two required tags at guarded boundaries");
+                CHECK(sj_srv_find_ent_match_tags_sse2(a,n,NULL,0,NULL,0,pair,2)==(seen||deny),
+                      "P12 two alternatives at guarded boundaries");
             }
         }
     }
@@ -57,7 +62,10 @@ static void test_masks_130(void) {
         CHECK(sj_srv_tagset_has_tag(values+1,n,j)==contained,"tag membership vs scalar");
     }
 }
+#include "../../core/tests/spatial_p12.inc"
 static void test_index_130(void) {
+    test_members_p12();
+    test_sparse_p12();
     fl_tag_index=1;
     test_short_tags_130();
     test_masks_130();

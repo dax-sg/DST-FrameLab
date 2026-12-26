@@ -21,8 +21,6 @@ static inline int fl_needs_game_order(const SjSrvFindEntItem *items,size_t n) {
  * A collision routes one extra request through the real engine. Queries that
  * often encounter ties can therefore avoid paying for two searches every time.
  * Reassess after a short run even when the query is exactly repeated. */
-typedef struct FlOrderChoice { uint32_t key; uint8_t uses; } FlOrderChoice;
-static FlOrderChoice fl_order_choices[16];
 static inline uint32_t fl_query_shape(float x,float y,float z,float radius,
     const uint32_t *must,int nm,const uint32_t *cant,int nc,const uint32_t *oneof,int no) {
     uint32_t px,py,pz,rad;
@@ -35,11 +33,11 @@ static inline uint32_t fl_query_shape(float x,float y,float z,float radius,
     return (h^(h>>16))*2654435761u;
 }
 static inline int fl_prefer_engine(uint32_t key) {
-    FlOrderChoice *c=&fl_order_choices[key>>28];
+    FlOrderChoice *c=&fl_space.choices[key>>28];
     if(!c->uses || key!=c->key)return 0;
     --c->uses;
     return 1;
 }
 static inline void fl_note_ambiguity(uint32_t key) {
-    fl_order_choices[key>>28]=(FlOrderChoice){key,15};
+    fl_space.choices[key>>28]=(FlOrderChoice){key,0,15,0};
 }

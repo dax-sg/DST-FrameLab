@@ -1,37 +1,89 @@
-# Compile the original two C translation units with the same Clang ABI/options as FrameLab.
+# One process-local copy of each shared service, one DLL for each role.
+set(fl_root "${PROJECT_SOURCE_DIR}/..")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${fl_root}/profiles/variants.def")
+file(STRINGS "${fl_root}/profiles/variants.def" variants REGEX "^FL_BUILD\\([0-9]+\\)$")
+set(fl_builds)
+foreach(item IN LISTS variants)
+    string(REGEX MATCH "[0-9]+" build "${item}")
+    list(APPEND fl_builds "${build}")
+endforeach()
+if(NOT fl_builds)
+    message(FATAL_ERROR "No supported build")
+endif()
+# Kernels have no DST profile, role, or GC-layout dependency.
+# Compile once, link privately into each DLL.
+add_library(fl_core STATIC
+    "${fl_root}/core/runtime/modules.c" "${fl_root}/core/runtime/pipeline.c" "${fl_root}/core/runtime/cpu.c"
+    "${fl_root}/core/math/matrix.c" "${fl_root}/core/spatial/order.c" "${fl_root}/core/spatial/cache.c" "${fl_root}/core/spatial/repeat.c" "${fl_root}/core/spatial/validate.c"
+    "${fl_root}/core/physics/adjacency.c" "${fl_root}/core/physics/slab.c")
+set_target_properties(fl_core PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES)
+target_compile_definitions(fl_core PRIVATE _WIN32_WINNT=0x0A00)
+target_compile_options(fl_core PRIVATE -Wall -Wextra -ffp-contract=off)
+function(fl_component target)
+    add_library(${target} OBJECT ${ARGN})
+    target_include_directories(${target} PRIVATE include "${CMAKE_BINARY_DIR}/generated")
+    target_compile_definitions(${target} PRIVATE _WIN32_WINNT=0x0A00)
+    target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    target_link_libraries(${target} PRIVATE miniz libdeflate_static)
+endfunction()
+fl_component(fl_cache src/zip_cache.cpp src/ram_store.cpp)
+# Compile pure loading modules once, then link the objects privately into
+# each role. Runtime storage and ownership remain local to each DLL.
+fl_component(fl_catalog src/catalog.cpp src/bundle_index.cpp)
+fl_component(fl_layout src/layout_runs.cpp)
+fl_component(fl_join src/join768513.cpp)
+# Keep the dedicated-only Lua handoff out of the client binary.
+fl_component(fl_join_server src/join768513.cpp)
+target_compile_definitions(fl_join_server PRIVATE FL_JOIN_SERVER=1)
+fl_component(fl_telemetry src/profiler.cpp)
 set_source_files_properties(src/fastjump.cpp PROPERTIES
     COMPILE_DEFINITIONS "dst_plugin_init=dst_jump_init;dst_plugin_get_info=dst_jump_info")
+fl_component(fl_jump src/fastjump.cpp src/world768513.cpp)
+fl_component(fl_assets src/client768513.cpp src/anim_cache.cpp src/engine768513.cpp src/shaders.cpp)
+foreach(part fl_jump fl_assets)
+    target_compile_definitions(${part} PRIVATE FL_LOADING_CLIENT)
+    target_link_libraries(${part} PRIVATE minhook)
+endforeach()
 function(build_role role name folder)
-    set(base "${PROJECT_SOURCE_DIR}/../${role}")
-    file(GLOB_RECURSE source_deps CONFIGURE_DEPENDS "${base}/src/*" "${base}/../profiles/*")
+    set(base "${fl_root}/${role}")
     set(objects)
-    foreach(build IN ITEMS 765779 768513 768736)
+    foreach(build IN LISTS fl_builds)
+      set(pair)
       foreach(unit framelab arena)
         set(obj "${CMAKE_CURRENT_BINARY_DIR}/${role}_${build}_${unit}.o")
+        set(input "${base}/src/${unit}.c")
         add_custom_command(OUTPUT "${obj}"
             COMMAND "${FL_ZIG}" cc -O3 -std=c11 -target x86_64-windows-gnu
-            -DFL_GAME_BUILD=${build} -DFL_NAMESPACED=1 -DFL_LOCAL_MOD=1 -DFL_BUNDLED_LOADING -fno-strict-aliasing -ffp-contract=off -Wall -Wextra
-            -Werror -fno-ident -c "${base}/src/${unit}.c" -o "${obj}"
-            DEPENDS ${source_deps} VERBATIM)
-        list(APPEND objects "${obj}")
+            -DFL_GAME_BUILD=${build} -DFL_NAMESPACED=1 -DFL_LOCAL_MOD=1 -DFL_BUNDLED_LOADING -DFL_V8_LINK
+            -fno-strict-aliasing -ffp-contract=off -Wall -Wextra -Werror -fno-ident
+            -MMD -MF "${obj}.d" -MT "${obj}" -c "${input}" -o "${obj}"
+            DEPFILE "${obj}.d" DEPENDS "${input}" VERBATIM)
+        list(APPEND pair "${obj}")
       endforeach()
+      add_custom_target(fl_${role}_${build} DEPENDS ${pair})
+      list(APPEND objects ${pair})
     endforeach()
-    add_library(${name} SHARED ${objects} src/build_select.cpp src/embedded.cpp src/loadprof.cpp src/zip_cache.cpp
-        src/join768513.cpp src/catalog.cpp src/profiler.cpp src/ram_store.cpp)
+    add_library(${name} SHARED ${objects} src/build_select.cpp src/embedded.cpp src/loadprof.cpp src/resource_report.cpp)
+    if(TARGET check_lua)
+        add_dependencies(${name} check_lua)
+    endif()
     target_compile_definitions(${name} PRIVATE _WIN32_WINNT=0x0A00)
     target_include_directories(${name} PRIVATE include "${CMAKE_BINARY_DIR}/generated")
-    target_link_libraries(${name} PRIVATE miniz bcrypt psapi libdeflate_static)
+    set(join_target fl_join)
+    if(role STREQUAL "server")
+        set(join_target fl_join_server)
+        target_sources(${name} PRIVATE "${base}/src/groups.c")
+    endif()
+    target_link_libraries(${name} PRIVATE fl_core fl_cache fl_catalog fl_layout ${join_target} fl_telemetry miniz bcrypt psapi libdeflate_static)
     if(role STREQUAL "client")
-        target_sources(${name} PRIVATE src/fastjump.cpp src/world768513.cpp src/client768513.cpp
-            src/anim_cache.cpp src/engine768513.cpp src/shaders.cpp)
         target_compile_definitions(${name} PRIVATE FL_LOADING_CLIENT)
-        target_link_libraries(${name} PRIVATE minhook)
+        target_link_libraries(${name} PRIVATE fl_jump fl_assets minhook)
     endif()
     target_compile_options(${name} PRIVATE -Wall -Wextra -Wpedantic)
     set_target_properties(${name} PROPERTIES PREFIX "")
     target_link_options(${name} PRIVATE -s -static -static-libgcc -static-libstdc++ -Wl,--no-insert-timestamp)
     set(dest "mods/${folder}")
-    install(FILES scripts/framelab_world.lua scripts/framelab_health.lua DESTINATION "${dest}")
+    install(FILES scripts/framelab_world.lua scripts/framelab_health.lua scripts/framelab_startup.lua DESTINATION "${dest}")
     install(TARGETS ${name} RUNTIME DESTINATION "${dest}")
     install(DIRECTORY "${base}/localmod/${folder}/" DESTINATION "${dest}" FILES_MATCHING PATTERN "*.lua" PATTERN "*.json" PATTERN "modicon.xml" PATTERN "modicon.tex")
     install(DIRECTORY "${base}/licenses/" DESTINATION "${dest}/licenses")

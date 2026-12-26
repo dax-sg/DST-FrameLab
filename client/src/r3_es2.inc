@@ -47,17 +47,21 @@ static int r3_xyuv_candidate(intptr_t n,const void *p) {
     }
     return 1;
 }
-static void r3_es2_capture(R3Renderer *r,unsigned id,intptr_t size,const void *p,unsigned usage) {
+static void r3_es2_capture(R3Renderer *r,unsigned id,intptr_t size,const void *p,unsigned usage,unsigned target) {
     if (!id || !p || usage!=0x88e4 || size<=0 || size>4*1024*1024) return;
     R3Stream *set=r3_bucket(r,id),*slot=set;
     for (int i=0;i<4;i++) {
         if (!set[i].bytes) { slot=set+i;break; }
         if (set[i].order<slot->order) slot=set+i;
     }
-    if (!r3_room(r,slot,(unsigned)size))return;
-    unsigned char *copy=(unsigned char*)malloc((size_t)size);
+    const unsigned char *source=(const unsigned char*)p;
+    unsigned pack=target==R3_ARRAY && fl_quad_exact(source,(size_t)size);
+    unsigned stored=pack ? (unsigned)(size/96)*64u : (unsigned)size;
+    if (!r3_room(r,slot,stored))return;
+    unsigned char *copy=(unsigned char*)malloc(stored);
     if (!copy)return;
-    memcpy(copy,p,(size_t)size);
-    *slot=(R3Stream){id,(unsigned)size,r->clock_ms,++r->access,copy};
-    r->used+=(unsigned)size;R3_SET(R3_MEM,r->used);R3_INC(R3_CAPTURES);
+    if(pack)fl_quad_pack(copy,source,(size_t)size);
+    else memcpy(copy,source,stored);
+    *slot=(R3Stream){id,(unsigned)size,pack,r->clock_ms,++r->access,copy};
+    r->used+=stored;R3_SET(R3_MEM,r->used);R3_INC(R3_CAPTURES);
 }

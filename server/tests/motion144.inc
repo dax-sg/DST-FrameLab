@@ -24,7 +24,7 @@ static void move144_stock(void *tr,const float *p) {
 }
 static void move144_listen(void *ctx,const float *mat) {
     FlMotionFixture *x=ctx;
-    CHECK(x==&mv144 && (void *)mat==x->tr+0x90 && mat[3]==2.f && x->mgr[0x269],
+    CHECK(x==&mv144 && (void *)mat==x->tr+0x90 && mat[3]==2.f && x->mgr[FL_EM_DIRTY],
           "listener observes updated transform and wake flag");
     ++x->listener;
     *(void**)(x->ent+0x118)=NULL;
@@ -46,37 +46,37 @@ static void test_motion144(void) {
         }
         if(i%7==0){x[0]=x[2];x[1]=x[3];ref[0]=ref[2];ref[1]=ref[3];}
         unsigned l=sj_srv_fe_pos_bucket(ref[0],ref[1]),r=sj_srv_fe_pos_bucket(ref[2],ref[3]);
-        uint32_t pl=g_srv_fe_pos_epoch[l],pr=g_srv_fe_pos_epoch[r];
+        uint32_t pl=fl_space.pos_epoch[l],pr=fl_space.pos_epoch[r];
         unsigned both=ref[0]!=ref[2] || ref[1]!=ref[3];
         FlGridPoint q=fl_note_move(x[0],x[1],x[2],x[3],cell);
         CHECK(q.x==ref[2] && q.z==ref[3] &&
-            g_srv_fe_pos_epoch[l]==pl+1u+(l==r && both) &&
-            g_srv_fe_pos_epoch[r]==pr+both+(l==r),"grid floor and bucket epochs agree with scalar");
+            fl_space.pos_epoch[l]==pl+1u+(l==r && both) &&
+            fl_space.pos_epoch[r]==pr+both+(l==r),"grid floor and bucket epochs agree with scalar");
     }
-    uint64_t epoch=g_srv_fe_cell_epoch;
+    uint64_t epoch=fl_space.epoch;
     CHECK(fl_note_move(0,0,NAN,1,8).x==INT32_MIN && fl_note_move(0,1,1,1,0).x==INT32_MIN &&
           fl_note_move(0,0,INFINITY,0,4).x==INT32_MIN &&
-          fl_note_move(0,0,FLT_MAX,0,1).x==INT32_MIN && g_srv_fe_cell_epoch==epoch+4,
+          fl_note_move(0,0,FLT_MAX,0,1).x==INT32_MIN && fl_space.epoch==epoch+4,
           "invalid grid never converted to an integer");
     const uintptr_t base=g_srv_base;
     const SjWin64EngineRvas *orig=g_srv_rvas;
     const FlChange *saved=fl_em_site;
-    const float oldsz=g_srv_fe_last_cell_sz;
+    const float oldsz=fl_space.last_size;
     srv_em_upd_pos_fn pe=g_srv_orig_em_upd_pos;
     srv_sh_upd_pos_fn ps=g_srv_orig_sh_upd_pos;
-    SjWin64EngineRvas r={0};FlChange site={0};uint8_t stamp[10]={1,2,3};
+    SjWin64EngineRvas r={0};FlChange site={0};uint8_t stamp[FL_EM_ENTRY_SIZE]={1,2,3};
     site.address=stamp;site.length=sizeof(stamp);memcpy(site.after,stamp,sizeof(stamp));
     r.spatial.em_upd_ent_pos=(uintptr_t)stamp;
     r.bullet.tr_set_listener=(uintptr_t)move144_listen;
     g_srv_base=0;g_srv_rvas=&r;fl_em_site=&site;
     g_srv_orig_em_upd_pos=move144_em;g_srv_orig_sh_upd_pos=move144_sh;
     CHECK(fl_em_is_ours(stamp),"own dispatch recognized");
-    stamp[8]++;CHECK(!fl_em_is_ours(stamp),"superseded dispatch rejected");stamp[8]--;
-    site.length=9;CHECK(!fl_em_is_ours(stamp),"split entry rejected");site.length=10;
+    stamp[FL_EM_ENTRY_SIZE-1]++;CHECK(!fl_em_is_ours(stamp),"superseded dispatch rejected");stamp[FL_EM_ENTRY_SIZE-1]--;
+    site.length=FL_EM_ENTRY_SIZE-1;CHECK(!fl_em_is_ours(stamp),"split entry rejected");site.length=FL_EM_ENTRY_SIZE;
     FlMotionFixture *x=&mv144;memset(x,0,sizeof(*x));
     *(void **)(x->ent+0xf0)=x->sim;
     *(void **)(x->sim+0x78)=x->mgr;
-    *(void **)(x->mgr+0x208)=x->sh;
+    *(void **)(x->mgr+FL_EM_GRID)=x->sh;
     *(void **)(x->ent+0x1f0)=x->tr+0x20;
     *(void **)(x->sh+0x28)=x->head;
     *(void **)(x->head+8)=x->node;x->head[0x29]=1;
@@ -86,7 +86,7 @@ static void test_motion144(void) {
     for(int i=0;i<=15;i+=5) {
         ((float *)(x->tr+0x90))[i]=1.f; ((float *)(x->tr+0xd0))[i]=1.f;
     }
-    *(float *)(x->sh+0x38)=g_srv_fe_last_cell_sz=8.f;
+    *(float *)(x->sh+0x38)=fl_space.last_size=8.f;
     uint64_t j=fl_motion_joined,reuse=fl_motion_reused;
     uint32_t before=sj_srv_fe_get_pos_epoch(0,0);
     float p[3]={1.f,.125f,2.f};
@@ -109,10 +109,10 @@ static void test_motion144(void) {
     *(float *)(x->ent+0x200)=18.f;
     sj_srv_em_update_ent_pos_hook(x->mgr,x->ent,p,other);
     CHECK(fl_motion_reused==reuse && x->sh_calls==3 && x->xz[0]==18.f,"live cached position takes precedence");
-    x->mgr[0x268]=1;p[0]=12.f;
+    x->mgr[FL_EM_SLEEP]=1;p[0]=12.f;
     sj_srv_bt_sync_setpos_fast(x->tr,x->ent,p,move144_stock);
     CHECK(x->em_calls==1,"wake-sensitive move reaches manager");
-    x->mgr[0x268]=0;x->ent[0x1c9]=0;p[0]=11.f;
+    x->mgr[FL_EM_SLEEP]=0;x->ent[0x1c9]=0;p[0]=11.f;
     before=sj_srv_fe_get_pos_epoch(1,0);
     sj_srv_bt_sync_setpos_fast(x->tr,x->ent,p,move144_stock);
     CHECK(x->em_calls==1 && x->sh_calls==3 && sj_srv_fe_get_pos_epoch(1,0)==before+1,"inactive manager still invalidates");
@@ -134,7 +134,7 @@ static void test_motion144(void) {
     j=fl_motion_joined;p[0]=2.f;
     sj_srv_bt_sync_setpos_fast(x->tr,x->ent,p,move144_stock);
     CHECK(x->forwarded==1 && fl_motion_joined==j,"other owner receives movement");
-    *(void**)(x->ent+0x118)=x;x->mgr[0x269]=0;
+    *(void**)(x->ent+0x118)=x;x->mgr[FL_EM_DIRTY]=0;
     sj_srv_bt_sync_setpos_fast(x->tr,x->ent,p,move144_stock);
     CHECK(x->listener==1 && x->forwarded==3 && x->xz[0]==17 && x->xz[1]==-.25f &&
           fl_motion_joined==j,"nested listener position is visible to outer manager");
@@ -160,7 +160,7 @@ static void test_motion144(void) {
     sj_srv_sh_update_ent_pos_hook(x->sh,x->ent,here);
     CHECK(x->sh_calls==calls+2,"changed membership delegates to host");
     g_srv_base=base;g_srv_rvas=orig;fl_em_site=saved;
-    g_srv_orig_em_upd_pos=pe;g_srv_orig_sh_upd_pos=ps;g_srv_fe_last_cell_sz=oldsz;
+    g_srv_orig_em_upd_pos=pe;g_srv_orig_sh_upd_pos=ps;fl_space.last_size=oldsz;
     sj_srv_fe_cell_snap_invalidate();fl_reset_tags();
     printf("Motion 144: %d checks, %d failed\n",g_tests_run-n0,g_tests_failed-bad);
 }

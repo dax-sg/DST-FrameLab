@@ -43,7 +43,7 @@ static void flr_init(FlRenderFixture *f,int collision) {
     }
 }
 static void flr_reset(int fast) {
-    fl_render_fast=fast;
+    fl_context.process.render_fast=fast;
     ++fl_render_epoch;
     fl_render_boundary();
 }
@@ -53,7 +53,7 @@ static inline void flr_change(FlRenderFixture *f,uint32_t n) {
     if(n%5!=0)f->value[k][n%16]=(float)(n+3);
 }
 static void flr_apply(FlRenderFixture *f,uint32_t program,const void *shader) {
-    if(fl_render_fast && fl_material_stage(shader,program,f->stage,NULL,f->vec,f->table,NULL))return;
+    if(fl_context.process.render_fast && fl_material_stage(shader,program,f->stage,NULL,f->vec,f->table,NULL))return;
     sj_apply_uniform_list_opt(shader,program,f->stage,f->vec,f->table,NULL);
 }
 #ifndef FL_RENDER_BENCH
@@ -76,7 +76,7 @@ static void test_render_stream(void) {
     static FlRenderLog reference[FRAMES];
     gl_uniform_mat_fv_fn mat=flr_mock,*saved=g_iat_glUniformMatrix4fv;
     apply_uniform_list_fn saved_orig=g_orig_apply_uniform_list;
-    int saved_fast=fl_render_fast;
+    int saved_fast=fl_context.process.render_fast;
     g_iat_glUniformMatrix4fv=&mat;
     g_orig_apply_uniform_list=flr_other;
     int sent=0,other=0;

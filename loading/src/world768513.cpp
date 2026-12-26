@@ -3,6 +3,7 @@
 #include <cstring>
 #include "options.hpp"
 #include "build_select.hpp"
+#include "../../core/spatial/cache.h"
 #include "client768513.hpp"
 namespace dst768513 {
 template<class T> struct List {
@@ -96,7 +97,13 @@ int done(lua_State* L,bool empty=false){
 int flush(lua_State* L){
     auto op=operation(L);
     if(op==Operation::invalid||!world->entities||!game->flush)return 0;
-    if(op==Operation::apply){game->flush(world->entities);event("flush");logline("entities flushed");}
+    if(op==Operation::apply){
+        auto* const owner=world->lua;
+        game->flush(world->entities);
+        // The caller may be a coroutine. Only the simulation owns this cache.
+        fl_space_transfer(&fl_space,owner);
+        event("flush");logline("entities flushed");
+    }
     return done(L);
 }
 int collision(lua_State* L){

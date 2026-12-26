@@ -130,7 +130,7 @@ print=save
 local output=table.concat(log,"\n")
 assert(output:find("tag_and="..(last[86]-initialCounters[86]).." tag_any="..(last[87]-initialCounters[87]),1,true))
 assert(output:find("motion_joined=",1,true) and output:find("native_order=",1,true))
-assert(output:find("v=1.10.0 mod=1",1,true))
+assert(output:find("v=1.12.0 mod=1",1,true))
 assert(not output:find("candidate=",1,true), "release entry must not log a candidate tag")
 print("Counters 81..105 and report deltas OK",last[86]-initialCounters[86],last[87]-initialCounters[87])
 

@@ -6,7 +6,7 @@ local info={}
 setfenv(assert(loadfile(root.."modinfo.lua")),info)()
 local opts={}
 for _,v in ipairs(info.configuration_options) do opts[v.name]=v.default end
-test(info.version=="1.12.0" and opts.R3Batch==0 and opts.SceneryMesh==2 and opts.AnimationBatch==1,"old defaults")
+test(info.version=="1.15.0" and opts.R3Batch==0 and opts.SceneryMesh==2 and opts.AnimationBatch==1,"old defaults")
 test(opts.FastJump==0 and opts.FastJoin==1 and opts.FastMemory==256 and opts.HighViewBloom==0,"loading unchanged")
 local function run(value,order,reason)
     local folder="workshop-3856217180"
@@ -27,8 +27,16 @@ local function run(value,order,reason)
     g.ModManager={GetEnabledModNames=function()return mods end}
     g.KnownModIndex={GetModInfo=function()return {}end}
     local starts,stops,requests=0,0,0
+    local recovery=0
+    g.GetModConfigData=function(name,id,local_only)
+        if id=="workshop-3444078585" and local_only then
+            if name=="EnableRenderFps" then return true end
+            if name=="TargetRenderFPS" then return 165 end
+        end
+    end
     local counting,failure
     local function q(k)
+        if k==915 then return recovery end
         if failure and k==950 then return failure end
         if failure and k==954 then return 1 end -- stale native request
         if counting then
@@ -36,7 +44,8 @@ local function run(value,order,reason)
             if k==954 then return 1 end
             if k==961 or k==962 then return counting end
         end
-        if k==932 then return reason=="old" and 10801 or 11200 end
+        if k==1381 then return 81704 end
+        if k==932 then return reason=="old" and 10801 or 11500 end
         if k==934 then return pinned and 1 or 0 end
         if k==950 then return (ok or (changed and pinned)) and 1 or (reason=="old" or changed) and 0 or reason or 0 end
         if k==953 then return (ok or (changed and pinned)) and 1 or 0 end
@@ -92,13 +101,20 @@ local function run(value,order,reason)
         local world=g.TheWorld
         g.TheWorld={}
         g.DST_ANIMATION_TWEEN.GetStats=function()
-            return {installed=true,enabled=true,interpolated_frames=counting,tweened_elements=counting*100}
+            return {installed=true,enabled=true,interpolated_frames=counting,tweened_elements=counting*100,sprite_swap_matches=13,frame_geometry_frames=17}
         end
         counting=4
         local a=g.FrameLabTweenSample()
         test(a.complete and not a.joint_active and not g.FrameLabTweenSample(a).joint_active,"idle counters")
         counting=5
+        test(g.FrameLabRenderStats().fps_target==165,"host FPS is read-only")
         test(g.FrameLabTweenSample(a).joint_active,"joint activity")
+        local loop=g.FrameLabTweenSample()
+        test(loop.sprite_swap_matches==13 and loop.frame_geometry_frames==17,"optional counters")
+        test(g.FrameLabTweenSample(loop).activity=="idle","idle animation")
+        recovery=recovery+1
+        test(g.FrameLabTweenSample(a).activity=="warming","context loss resets interval")
+        recovery=0
         g.TheWorld={}
         test(not g.FrameLabTweenSample(a).joint_active,"world boundary")
         local b=g.FrameLabTweenSample()
@@ -146,6 +162,28 @@ local function run(value,order,reason)
         test(not g.FrameLabRenderControl(true) and starts==3,"no reactivation")
         next_world.remove()
         test(stops==2 and not g.FrameLabRenderControl(true),"stop on removal")
+        failure=nil
+        for _,fault in ipairs({"throw","refuse","removed"}) do
+            local stale,remove
+            local w={ismastersim=false}
+            g.TheWorld=w
+            function w:ListenForEvent(_,cb)
+                stale=cb
+                if fault=="throw" then error("late registration") end
+                if fault=="refuse" then return false end
+                cb()
+            end
+            local before=starts
+            test(pcall(inits[1]) and starts==before,"no submission with a rejected listener")
+            function w:ListenForEvent(_,cb) remove=cb end
+            inits[2]()
+            test(starts==before+1 and remove,"new owner can retry")
+            local count=stops
+            stale()
+            test(stops==count,"retired listener cannot stop retry")
+            remove()
+            test(stops==count+1,"accepted listener can stop retry")
+        end
     else
         test(not g.FrameLabRenderControl(true) and starts==0,"unsupported mode stays off")
     end

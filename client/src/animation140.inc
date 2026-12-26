@@ -66,7 +66,7 @@ static unsigned fl_asset_choice(const wchar_t *client_exe, int (*verify)(const w
     return mask;
 }
 static int fl_verified_animation_files(void) {
-    if(!fl_client || !fl_batch_allowed || fl_state!=1 || fl_abi!=1)return 0;
+    if(!fl_context.process.client || !fl_batch_allowed || fl_context.process.state!=1 || fl_context.vm.abi!=1)return 0;
     if(fl_anim_valid<0){
         wchar_t path[2048];
         DWORD len=GetModuleFileNameW(NULL,path,2048);

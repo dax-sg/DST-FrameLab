@@ -1,4 +1,4 @@
-FrameLab 1.10.0 · Windows x64 · DST 768736 · LuaJIT2 3.7.0 普通版
+FrameLab 1.12.0 · Windows x64 · DST 768999 · LuaJIT2 3.7.1 普通版
 
 请在地面和洞穴分片分别运行 c_framelab_health() 或 c_framelab_shard() 查看本地诊断。
 无需客户端组件和额外网络请求。启动失败时检查前置是否已安装并启用，再重启当前分片。
@@ -35,7 +35,7 @@ CPU 分核默认关闭。在客户端和房主版的模组设置中同时选择�
 先启用DontStarveLuaJIT2 普通版（3444078585）。
 启动时按当前进程的补丁特征码、方法表和 VM 接口判断兼容性。无需替换游戏文件。
 若更新后必要特征码或内存布局发生变化，整组补丁不会提交。请保留 [FrameLab] 日志和游戏版本号。
-启动日志中应见 v=1.10.0 mod=1、client=0、state=1 和大于 0 的 sites。profile 表示当前选用的地址表。本次实测为 profile=768736，实际游戏版本见主菜单。
+启动日志中应见 v=1.12.0 mod=1、client=0、state=1 和大于 0 的 sites。profile 表示当前选用的地址表。本次实测为 profile=768999，实际游戏版本见主菜单。
 
 订阅服务端 3856217184，房主在世界模组列表启用。专服按分片启用前置和本模组，更新后完整重启地面和洞穴分片。
 本地版与同端工坊服务端（3856217184）只启用一个。不要与 StarveJIT 或旧加载器同时使用。无需 BAT 或更换 bin64 文件。
@@ -54,17 +54,19 @@ BrainQueue=0
 以上为排查示例。保留需要关闭的项目即可。最后两项分别关闭目标过滤和生物队列加速，默认均为 1。
 控制台 FindEntity 与 BrainQueue 表示脚本路径是否装载。food_rejects、spider_rejects 统计快速排除的槽位，
 batches 统计进入原生队列的更新批数，lua_fallback 表示整批回到 Lua。order_hints 只影响排序方式的选择。
-1.10.0 平摊短时卡顿。持续过载时让游戏按原版时间步处理，每次最多额外偿还一个时间步，仍遵守原版单次上限。
+1.12.0 平摊短时卡顿。持续过载时让游戏按原版时间步处理，每次最多额外偿还一个时间步，仍遵守原版单次上限。
 两次 c_framelab() 之间，deferred_ms 为当前待补时间，lost_ms 为额外丢时，stock_capped_ms 为原版上限外的时间，reset_ms 为暂停或重置时清除的积压。不能保证任意负载下保持 30 TPS。
 改加载选项后请重启相应分片。FrameLabCompatibility().restart_options 显示待重启的配置。
 Short spikes are smoothed. Sustained load uses the original fixed-step loop, with at most one extra tick of debt repaid per call within the stock cap. Restart each affected shard after changing loader settings.
 遇到更新或不兼容时退出游戏和专服，停用模组并移出目录。
 
-FrameLab for DontStarveLuaJIT2, Windows x64, tested on game build 768736
+FrameLab for DontStarveLuaJIT2, Windows x64, tested on game build 768999
 This is an independent compatibility port. No affiliation with Klei, fesily,
 the LuaJIT project or the StarveJIT project is implied.
 
 StarveJIT engine optimizations, tables and portions of the engine tests
+The build 768999 Windows profile uses StarveJIT v1.2.12 as a reference.
+https://github.com/f1sherb0y/StarveJIT/releases/tag/v1.2.12
 Copyright (c) 2026 f1sherb0y (StarveJIT contributors)
 https://github.com/f1sherb0y/StarveJIT/tree/6f3672ba80689bf317a1b156c2c976e070f6906d
 MIT, see licenses/StarveJIT.txt. The original Win64 modules have been modified.
@@ -82,7 +84,7 @@ LuaJIT 2.1 by Mike Pall and contributors, fesily's DS header revision
 1b2613636ed0a90677e73ccc5b860414e0a38294. See licenses/LuaJIT.txt.
 Only the headers needed to build the readers are included. No VM is distributed.
 
-FrameLab 1.10.0 uses the LuaJIT2 entry of the enabled server mod.
+FrameLab 1.12.0 uses the LuaJIT2 entry of the enabled server mod.
 The Lua entry files and package layout are original integration code.
 The shipped package starts only in the server process. FrameLab adds a
 conservative spatial tag filter and server-side trace cache settings via
@@ -100,7 +102,7 @@ FollowSymbol arguments and verification, SetHaunted float, entity, platform
 and physics wake guards. FrameLab uses its own LuaJIT2 state checks and
 keeps SetParent on the guarded proxy. No StarveJIT VM or crash reporter.
 
-FrameLab 1.10.0 uses an independently adapted, order-preserving variant
+FrameLab 1.12.0 uses an independently adapted, order-preserving variant
 of Bullet's btDbvt tree-pair traversal. The reference traversal is from
 https://github.com/bulletphysics/bullet3/blob/3.25/src/BulletCollision/BroadphaseCollision/btDbvt.h
 Copyright (c) 2003-2007 Erwin Coumans, https://bulletphysics.org
@@ -131,6 +133,6 @@ Copyright (c) 2026 f1sherb0y (StarveJIT contributors). MIT, see licenses/StarveJ
 https://github.com/f1sherb0y/StarveJIT/tree/v1.2.7
 
 FrameLab V7 本地候选  /  Local candidate
-Win64 profiles 765779, 768513, 768736. Unrecognized executable files keep public loading only.
+Win64 profiles 765779, 768513, 768736, 768999. Unrecognized executable files keep public loading only.
 Engine profile data adapted from StarveJIT v1.2.8 (3d8fc3a1, MIT), with FrameLab-specific validation.
 Copyright (c) 2026 f1sherb0y (StarveJIT contributors). See licenses/StarveJIT.txt.

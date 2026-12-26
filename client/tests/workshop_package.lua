@@ -7,7 +7,7 @@ for _,client in ipairs({true,false}) do
     local id = client and "3856217180" or "3856217184"
     local mod = client and "framelab.windows.client" or "framelab.windows.world"
     local dll = client and "FrameLabClient.dll" or "FrameLabWorld.dll"
-    local version = client and "1.12.0" or "1.10.0"
+    local version = client and "1.15.0" or "1.12.0"
     local function read(file)
         assert(not file:find("[/\\]"))
         local f = assert(io.open(base..file,"rb"))
@@ -79,14 +79,14 @@ for _,client in ipairs({true,false}) do
         local result,err=host.run_lua_face(descriptor,owner,api)
         assert(result=="ran",tostring(err))
         local expected=entry..(mode=="off" and "," or ",prewarm,").."framelab_runtime.lua,loader,engine"
-        assert(table.concat(events,",")==expected and args and #args==6)
+        assert(table.concat(events,",")==expected and args and #args==(client and 6 or 7))
         assert(args[1]==(mode=="off" and 0 or 1) and args[6]==0)
         if client then
             local changed=mode=="override"
             assert(args[2]==(changed and 1 or 0) and args[3]==(changed and 0 or 1))
             assert(args[4]==(changed and 4 or 2) and args[5]==(changed and 128 or 256))
         else
-            assert(args[2]+args[3]+args[4]+args[5]==0)
+            assert(args[2]+args[3]+args[4]+args[5]==0 and args[7]==1)
         end
         count=count+1
     end

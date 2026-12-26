@@ -53,11 +53,11 @@ __declspec(dllexport) int ai_init(HMODULE vm,lua_State *L) {
     fl_rosters=fl_roster_candidates=fl_roster_active=fl_roster_fallback=0;
     fl_ai_food=fl_ai_threat=fl_ai_skipped_food=fl_ai_skipped_threat=0;
     fl_ai_guard=fl_ai_end=fl_ai_tail=fl_ai_visible=0;
-    fl_owner=L; fl_owner_thread=GetCurrentThreadId();fl_abi=1;fl_state=1;
+    fl_context.vm.owner=L; fl_context.vm.thread=GetCurrentThreadId();fl_context.vm.abi=1;fl_context.process.state=1;
     LARGE_INTEGER hz;
     if(!QueryPerformanceFrequency(&hz) || hz.QuadPart<=0)return 0;
     fl_ms_per_count=1000./(double)hz.QuadPart;
-    fl_flags=FL_LUNA|FL_DIRECT;fl_status_enabled=1;fl_client=0;g_srv_direct_verified=1;
+    fl_context.process.flags=FL_LUNA|FL_DIRECT;fl_status_enabled=1;fl_context.process.client=0;g_srv_direct_verified=1;
     g_srv_rvas=&fixture;
     g_srv_base=(uintptr_t)reg-32u;
     const unsigned id=SJ_WIN64_LUNA_ENTITY;

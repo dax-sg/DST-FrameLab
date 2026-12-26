@@ -17,11 +17,11 @@ def bind(module,name,result,*args):
     fn.argtypes=args
     return fn
 
-def build(zig,source,dest,is_new):
+def build(zig,source,dest,is_new,peer=False):
     out=dest.with_suffix(".dll")
     subprocess.run([zig,"cc","-shared","-O3","-std=c11","-fno-strict-aliasing","-ffp-contract=off",
                     "-fno-ident","-s","-Wall","-Wextra","-Werror","-I",str(source/"src"),
-                    *(["-DLAB144=1"] if is_new else []),str(Path(__file__).with_name("bench144.c")),
+                    *(["-DLAB144=1"] if is_new or peer else []),str(source/"tests/bench144.c" if peer else Path(__file__).with_name("bench144.c")),
                     "-o",str(out)],check=True)
     lib=ct.CDLL(str(out))
     bind(lib,"prepare",None,U,U)
@@ -142,7 +142,7 @@ def measure(options):
         current=bind(kernel,"GetCurrentThread",P)()
         if not bind(kernel,"SetThreadAffinityMask",ct.c_size_t,P,ct.c_size_t)(current,1<<options.cpu):
             raise OSError("Unable to set benchmark thread affinity")
-    mods=[build(str(options.zig),options.base.resolve(),out/"ref",False),
+    mods=[build(str(options.zig),options.base.resolve(),out/"ref",False,options.peer),
           build(str(options.zig),Path(__file__).resolve().parents[1],out/"new",True)]
     vm=ct.CDLL(str(options.vm.resolve()))
     L=bind(vm,"luaL_newstate",P)()
@@ -160,7 +160,7 @@ def measure(options):
             if not m.attach_lab(vm._handle,L,("bench%d"%i).encode()):raise RuntimeError("VM mismatch")
         bind(vm,"luaL_openlibs",None,P)(L)
         run("jit.off();"+LUA)
-        results={"repeats":options.rounds,"cpu":options.cpu,"seed":options.seed,"warmups":2,
+        results={"peer":options.peer,"repeats":options.rounds,"cpu":options.cpu,"seed":options.seed,"warmups":2,
                  "runtime":hashlib.sha256(options.vm.read_bytes()).hexdigest(),
                  "base_source":source_digest(options.base),
                  "new_source":source_digest(Path(__file__).resolve().parents[1]),"cases":{}}
@@ -215,6 +215,7 @@ if __name__=="__main__":
     ap.add_argument("--cpu",type=int,default=-1)
     ap.add_argument("--rounds",type=int,default=11)
     ap.add_argument("--seed",type=lambda s:int(s,0),default=0x9be7713)
+    ap.add_argument("--peer",action="store_true",help="V8 to V8, use both revisions of the same fixture with LAB144 enabled")
     ap.add_argument("--only",default="")
     args=ap.parse_args()
     if args.rounds<1 or args.cpu<-1 or args.cpu>=64:ap.error("bad rounds/cpu")

@@ -74,10 +74,16 @@ struct Budget {
     size_t pages=0,names=0,bytes=0;
     bool full()const{return pages>=maxPages||names>=maxNames||bytes>=maxBytes;}
 };
+struct TextHash {
+    using is_transparent=void;
+    size_t operator()(std::string_view s)const noexcept{return std::hash<std::string_view>{}(s);}
+};
+template<class Value>
+using TextMap=std::unordered_map<std::string,Value,TextHash,std::equal_to<>>;
 struct Page {
     bool complete=false,unicode=false;
     size_t bytes=0;
-    std::unordered_map<std::string,bool> children;
+    TextMap<bool> children;
     void read(const fs::path& dir,Budget& budget,bool mod,bool root=false,bool workshop=false){
         if(budget.full())return;
         ++budget.pages;
@@ -116,7 +122,7 @@ struct Page {
 struct Tree {
     fs::path base;
     Change notice;
-    std::unordered_map<std::string,Page> pages;
+    TextMap<Page> pages;
     bool ready=false;
     bool mod=false,workshop=false;
     uint64_t lastUse=0;
@@ -137,30 +143,36 @@ struct Tree {
     }
     // Only loose files can supply a positive hit. Only mod lookups can
     // supply a negative hit. A missing data file may live in a bundle.
-    bool match(const std::string& relative,Budget& budget){
+    // In snapshot-only mode never touch the file system or populate pages.
+    // The caller must check all relevant watches together before using a hit.
+    bool match(std::string_view relative,Budget& budget,bool snapshotOnly=false){
         if(!ready)return false;
-        if(!notice.clean()){
+        if(!snapshotOnly&&!notice.clean()){
             clear(budget);
             // The first lookup after a change is always handled by the game.
             // Watch the new directory before taking any new snapshots.
             ready=notice.watch(base,true);
             return false;
         }
-        std::string parent;
+        std::string_view parent;
         for(size_t pos=0,depth=0;depth<32;++depth){
             auto page=pages.find(parent);
             if(page==pages.end()){
-                if(budget.full())return false;
+                if(snapshotOnly||budget.full())return false;
                 const auto path=parent.empty()?base:physical(base,parent);
                 Page candidate;
                 candidate.read(path,budget,mod,parent.empty()&&mod,workshop);
-                page=pages.try_emplace(parent,std::move(candidate)).first;
+                page=pages.try_emplace(std::string(parent),std::move(candidate)).first;
             }
             if(!page->second.complete)return false;
             size_t slash=relative.find('/',pos);
             auto part=relative.substr(pos,slash-pos);
             auto& entries=page->second.children;
-            auto item=entries.find(mod?lower(part):part);
+            auto item=entries.find(part);
+            // Most mod paths are already lower-case. Fall back to the exact
+            // Windows-safe folding policy without allocating for those keys.
+            if(mod&&item==entries.end()&&std::any_of(part.begin(),part.end(),[](char c){return c>='A'&&c<='Z';}))
+                item=entries.find(lower(std::string(part)));
             if(item==entries.end()){
                 // Keep V2's conservative treatment of existing local asset
                 // directories. Only unpacked workshop mods and Lua scripts
@@ -168,7 +180,8 @@ struct Tree {
                 if(!mod||(slash==relative.npos&&!workshop&&!relative.starts_with("scripts/")))return false;
                 // ASCII folding alone is insufficient for Windows Unicode
                 // case aliases. Verify ambiguous misses with the filesystem.
-                if(page->second.unicode||!ascii(relative))return absent_file(physical(base,relative));
+                if(page->second.unicode||!ascii(relative))
+                    return !snapshotOnly&&absent_file(physical(base,relative));
                 return true;
             }
             if(slash==relative.npos)return !mod&&!item->second;
@@ -185,7 +198,7 @@ using LocalRoot=path_index::Tree;
 struct Lookup {
     static constexpr size_t maxRoots=512;
     fs::path mods,workshop;
-    std::unordered_map<std::string,std::unique_ptr<LocalRoot>> roots;
+    path_index::TextMap<std::unique_ptr<LocalRoot>> roots;
     path_index::Tree loose;
     // Data-only junctions are common in split installs and in offline labs.
     // A linked directory can prove only that an exact resource is present.
@@ -194,10 +207,10 @@ struct Lookup {
     size_t linkedHits=0;
     path_index::Budget budget;
     Change gameNotice,modNotice,workshopNotice,workshopParent,legacyNotice;
-    std::unordered_set<std::string> legacy;
+    std::unordered_set<std::string,path_index::TextHash,std::equal_to<>> legacy;
     bool enabled=false,checkLong=false,noLong=false,legacyWatched=false;
     size_t negative=0,positive=0,workshopNegative=0,longChecks=0,longMismatch=0;
-    uint64_t sequence=0,evictions=0,rebuilds=0;
+    uint64_t sequence=0,evictions=0,rebuilds=0,snapPositive=0,snapNegative=0;
     void (*pathIssue)(const wchar_t*,const wchar_t*,DWORD)=nullptr;
 
     bool init_workshop(const fs::path& data){
@@ -272,7 +285,7 @@ struct Lookup {
     }
     // Verify indexed physical results when requested. Keep Win32 error
     // codes and aliases intact by falling back to the original Klei call.
-    bool checked(const path_index::Tree& tree,const std::string& key){
+    bool checked(const path_index::Tree& tree,std::string_view key){
         if(!clean(tree))return false;
         if(!checkLong)return !noLong||tree.base.native().size()+1+key.size()<248;
         const auto file=win_path(path_index::physical(tree.base,key));
@@ -291,19 +304,27 @@ struct Lookup {
         if(pathIssue)pathIssue(file.c_str(),count&&count<result.size()?result.data():L"",error);
         return false;
     }
-    bool linked_present(const std::string& key){
+    bool linked_present(std::string_view key){
         using namespace path_index;
         auto slash=key.find('/');
         if(slash==key.npos||key.starts_with("scripts/")||!ascii(key)||!loose.notice.clean())return false;
-        auto root=key.substr(0,slash);
-        auto it=linked.find(root);
-        if(it==linked.end()){
-            auto [pos,_]=linked.try_emplace(root);
-            if(!setting("DSTFAST_LINKED_ASSETS",1))return false;
+        std::string root(key.substr(0,slash));
+        LocalRoot* linkedRoot=nullptr;
+        if(auto found=linked.find(root);found!=linked.end()){
+            linkedRoot=found->second.get();
+        }else{
+            // Do not accumulate null entries for arbitrary misses or let
+            // a transient handle/notification failure suppress retries.
+            if(linked.size()>=maxRoots||!setting("DSTFAST_LINKED_ASSETS",1))return false;
             const auto folder=loose.base/root;
             const auto attrs=GetFileAttributesW(win_path(folder).c_str());
             if(attrs==INVALID_FILE_ATTRIBUTES||!(attrs&FILE_ATTRIBUTE_DIRECTORY)||
-               !(attrs&FILE_ATTRIBUTE_REPARSE_POINT)||(attrs&FILE_ATTRIBUTE_OFFLINE))return false;
+               (attrs&FILE_ATTRIBUTE_OFFLINE))return false;
+            if(!(attrs&FILE_ATTRIBUTE_REPARSE_POINT)){
+                // The data tree notification invalidates ordinary directories.
+                if(loose.notice.clean())linked.try_emplace(root,nullptr);
+                return false;
+            }
             // Only local volume junctions with the identical data/<kind>
             // suffix. No file links, UNC names or links inside the target.
             WIN32_FIND_DATAW info{};
@@ -326,11 +347,10 @@ struct Lookup {
             for(auto d=dest;d.has_relative_path();d=d.parent_path())if(!ordinary_dir(d))return false;
             auto tree=std::make_unique<LocalRoot>();tree->init(dest,false,false);
             if(!tree->ready||!loose.notice.clean())return false;
-            pos->second=std::move(tree);
-            it=pos;
+            linkedRoot=linked.try_emplace(root,std::move(tree)).first->second.get();
         }
-        auto& tree=it->second;
-        if(!tree||!tree->match(key.substr(slash+1),budget)||!tree->notice.clean())return false;
+        if(!linkedRoot||!linkedRoot->match(key.substr(slash+1),budget)||
+           !linkedRoot->notice.clean())return false;
         // Check the original spelling too. A renamed junction cannot turn an
         // old positive into a false answer even just before notification.
         auto file=win_path(physical(loose.base,key));
@@ -340,8 +360,12 @@ struct Lookup {
         ++linkedHits;
         return true;
     }
-    bool present_key(const std::string& key){
-        if(!path_index::resource(key)||!refresh(false))return false;
+    bool present_key(std::string_view key){
+        if(!enabled||!path_index::resource(key))return false;
+        if(!checkLong&&!noLong&&path_index::ascii(key)&&loose.match(key,budget,true)&&clean(loose)){
+            ++snapPositive;++positive;return true;
+        }
+        if(!refresh(false))return false;
         if(loose.notice.dirty()){
             for(auto& [_,tree]:linked)if(tree)tree->clear(budget);
             linked.clear();
@@ -354,35 +378,54 @@ struct Lookup {
         }else if(!path_index::unambiguous(loose.base,key)||!checked(loose,key))return false;
         ++positive;return true;
     }
-    bool present(const std::string& raw){return present_key(data_key(raw));}
+    bool present(std::string_view raw){
+        std::string storage;
+        return present_key(path_index::asset_key(raw,storage));
+    }
     bool missing(std::string_view name,std::string_view manifest,std::string_view relative={}){
-        if(!refresh(true)||modNotice.h==INVALID_HANDLE_VALUE)return false;
-        auto key=path_index::normalize(name,true);
+        if(!enabled||modNotice.h==INVALID_HANDLE_VALUE)return false;
+        std::string storage;
+        auto key=path_index::mod_key(name,storage);
         auto slash=key.find('/');
         if(slash==key.npos||!slash)return false;
-        auto folder=key.substr(0,slash);
+        // The Lua argument (or storage above) remains live for this call.
+        // Store an owning copy only on a new root. No borrowed key escapes.
+        const auto folder=key.substr(0,slash);
         if(std::any_of(folder.begin(),folder.end(),[](unsigned char c){
                return c<128&&!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||
                               c=='_'||c=='-'||c==' '||c=='.');
            })||
            (!manifest.empty()&&manifest!=folder))return false;
-        auto file=key.substr(slash+1);
+        const auto file=std::string_view(key).substr(slash+1);
         if(!path_index::resource(file)||(!relative.empty()&&relative!=file&&data_key(relative)!=file))return false;
-        const bool ugc=folder.size()>=9&&!_strnicmp(folder.c_str(),"workshop-",9);
-        auto id=ugc?folder.substr(9):std::string{};
+        const bool ugc=folder.size()>=9&&!_strnicmp(folder.data(),"workshop-",9);
+        auto id=ugc?folder.substr(9):std::string_view{};
         if(ugc&&(!folder.starts_with("workshop-")||!path_index::valid_id(id)||workshop.empty()||
                  legacy.contains(id)))return false;
         auto i=roots.find(folder);
+        // Same validation as the slow path. Never cache a final answer or a
+        // user path; an existing snapshot only cuts duplicate kernel waits.
+        if(i!=roots.end()&&!checkLong&&!noLong&&path_index::ascii(key)){
+            auto& root=*i->second;
+            if(root.match(file,budget,true)&&clean(root)){
+                root.lastUse=++sequence;++snapNegative;
+                if(ugc)++workshopNegative;else ++negative;
+                return true;
+            }
+        }
+        // A rebuild invalidates i. refresh always returns false in that case.
+        if(!refresh(true))return false;
         if(i==roots.end()){
             make_room();
             if(budget.full()||!modNotice.clean()||!gameNotice.clean()||
                (ugc&&(!workshopNotice.clean()||!workshopParent.clean()||
                (legacyWatched&&!legacyNotice.clean()))))return false;
             auto root=std::make_unique<LocalRoot>();
+            std::string keyCopy(folder);
             if(!ugc)root->init(path_index::physical(mods,folder),true,false);
-            else if(path_index::absent_file(mods/folder)&&path_index::absent_file(mods/(folder+".zip"))&&
-                    path_index::absent_file(mods/(folder+".bin")))root->init(workshop/id,true,true);
-            i=roots.emplace(folder,std::move(root)).first;
+            else if(path_index::absent_file(mods/keyCopy)&&path_index::absent_file(mods/(keyCopy+".zip"))&&
+                    path_index::absent_file(mods/(keyCopy+".bin")))root->init(workshop/id,true,true);
+            i=roots.emplace(std::move(keyCopy),std::move(root)).first;
         }
         auto& root=*i->second;
         root.lastUse=++sequence;

@@ -43,10 +43,26 @@ inline fs::path physical(const fs::path& base,std::string_view key){
 // passed to the original Klei loader. Ignore aliases that could resolve to
 // device names, 8.3 names, alternate streams or non-local namespaces.
 inline bool component(std::string_view s){
-    if(s.empty()||s.size()>3*255||s.back()=='.'||s.back()==' '||
-       s.find("..")!=s.npos||s.find_first_of("<>:\"|?*~")!=s.npos)return false;
-    for(unsigned char c:s)if(c<32||c==127)return false;
-    if(!ascii(s)){
+    if(s.empty()||s.size()>3*255||s.back()=='.'||s.back()==' ')return false;
+    // A script search checks the same component for every mod root.
+    // Fuse the character scans, preserving the Unicode and device checks.
+    static constexpr auto flags=[]{
+        std::array<unsigned char,256> table{};
+        for(unsigned i=0;i<32;++i)table[i]=1;
+        table[127]=1;
+        for(unsigned char c:std::string_view("<>:\"|?*~"))table[c]=1;
+        for(unsigned i=128;i<256;++i)table[i]=2;
+        return table;
+    }();
+    unsigned mask=0;
+    unsigned char previous=0;
+    for(unsigned char c:s) {
+        mask|=flags[c];
+        if(c=='.' && previous=='.')return false;
+        previous=c;
+    }
+    if(mask&1)return false;
+    if(mask&2){
         auto text=wide(s);
         if(text.empty()||text.size()>255)return false;
         // Win32 also treats superscript digits as DOS device suffixes.
@@ -90,6 +106,31 @@ inline std::string normalize(std::string_view raw,bool mod){
         }
         rest.remove_prefix(slash+1);
     }
+}
+// Borrow only the exact result of normalize(). The view never outlives
+// its source or caller-owned scratch. No filesystem answer is retained.
+template<bool Mod>
+inline std::string_view borrow_key(std::string_view raw,std::string& storage){
+    if(raw.size()<=4095&&(!Mod||raw.starts_with("../mods/"))&&raw.find('\\')==raw.npos){
+        const auto tail=Mod?raw.substr(8):raw;
+        auto part=tail;
+        for(;;){
+            auto slash=part.find('/');
+            auto segment=part.substr(0,slash);
+            if(segment==".")break;
+            if(!component(segment))return {};
+            if(slash==part.npos)return tail;
+            part.remove_prefix(slash+1);
+        }
+    }
+    storage=normalize(raw,Mod);
+    return storage;
+}
+inline std::string_view mod_key(std::string_view raw,std::string& storage){
+    return borrow_key<true>(raw,storage);
+}
+inline std::string_view asset_key(std::string_view raw,std::string& storage){
+    return borrow_key<false>(raw,storage);
 }
 inline bool valid_id(std::string_view id){
     if(id.empty()||id[0]=='0')return false;

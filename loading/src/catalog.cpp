@@ -1,5 +1,8 @@
+#include "resources.hpp"
+#include "memory_budget.hpp"
 #include "work_budget.hpp"
 #include "catalog.hpp"
+#include "catalog_plan.hpp"
 #include "lookup.hpp"
 #include "native_paths.hpp"
 #include "ram_store.hpp"
@@ -19,7 +22,7 @@ using namespace path_index;
 using Byte=unsigned char;
 constexpr size_t MiB=1ull<<20;
 constexpr size_t maxRead=16*MiB, maxCandidates=16384, maxNames=2*MiB;
-constexpr size_t maxLearn=2048,maxProfiles=12;
+constexpr size_t maxProfiles=12;
 struct Stamp {
     uint64_t id{},written{},changed{},size{};
     DWORD volume{};
@@ -81,28 +84,21 @@ struct Saved {
 };
 struct Anim {
     Member m;
+    // Only the optional observation is mutable. Byte storage never changes.
+    mutable std::atomic<bool> noted{false};
     std::string key;
-    std::vector<Byte> compressed,decoded;
-};
-struct Plan {
-    std::mutex mu;
-    std::string scope;
-    std::vector<std::string> order;
-    std::unordered_set<std::string> seen;
-    size_t nameBytes=0;
-    void learn(const std::string& k){
-        std::lock_guard guard(mu);
-        if(order.size()>=maxLearn||nameBytes+k.size()>256*1024||!seen.insert(k).second)return;
-        nameBytes+=k.size();
-        order.push_back(k);
-    }
+    // One immutable allocation. Publish only after extraction and the full
+    // input copy have succeeded. CRC and packed bytes remain independent gates.
+    std::unique_ptr<Byte[]> data;
 };
 struct Generation {
     std::atomic<bool> stop{false},busy{false},stale{false};
     std::mutex mu;
-    std::map<std::string,std::unique_ptr<Root>> roots;
+    std::atomic<uint64_t> animationHits{0};
+    std::map<std::string,std::unique_ptr<Root>,std::less<>> roots;
     Change mods,workshops,archives,game,legacy,workshopParent;
     bool hasUGC=false,hasArchive=false,hasLegacy=false;
+    std::atomic<bool> mediaReady{false};
     std::unordered_map<std::string,Saved> scripts;
     std::unordered_multimap<unsigned,std::shared_ptr<const Anim>> animation;
     std::vector<std::string> replay;
@@ -114,14 +110,21 @@ struct Generation {
     size_t position=0;
     bool assets=false,scanned=false,learn=true;
     Snapshot stat{};
-    bool alive()const{return !stop.load(std::memory_order_relaxed);}
+    ~Generation(){
+        fl8::drop(fl8::CatalogText,scriptBytes);
+        fl8::drop(fl8::CatalogMedia,mediaBytes);
+    }
+    bool alive()const noexcept{return !stop.load(std::memory_order_acquire);}
+    void cancel() noexcept{
+        if(!stop.exchange(true))work::wake_cancelled();
+    }
     bool stable(const Root& r)const{
         return alive()&&!stale&&game.clean()&&mods.clean()&&(!r.ugc||
                (workshops.clean()&&workshopParent.clean()&&(!hasLegacy||legacy.clean())))&&
                (r.archive.empty()?r.changes.clean():archives.clean())&&r.validSeal();
     }
     Root* root(const std::string& k)const{
-        auto i=roots.find(k.substr(0,k.find('/')));
+        auto i=roots.find(View(k).substr(0,k.find('/')));
         return i==roots.end()?nullptr:i->second.get();
     }
     fs::path locate(const std::string& k,const Root& r)const{
@@ -141,11 +144,16 @@ struct Generation {
     }
 };
 struct Manager {
-    std::mutex mu;
+    // Only lifecycle writers serialize directory scans. Readers take a short
+    // snapshot under mu and cannot wait on Win32 watches, I/O or destruction.
+    std::mutex lifecycle,mu;
     fs::path data;
     bool assetConsumer=false;
+    bool bound=false; // guarded by lifecycle, not inferred from a nullable logger
+    std::atomic<unsigned> callbacks{0}; // includes queued and retired generations
     Log logger=nullptr;
-    uint64_t epoch=0,invalidations=0;
+    uint64_t epoch=0;
+    std::atomic<uint64_t> invalidations{0},profiles{0};
     std::deque<std::shared_ptr<Plan>> plans;
     // A finished catalog can be parked between VMs, never exposed to the
     // next one until Klei registers the same role and complete roster.
@@ -153,9 +161,22 @@ struct Manager {
 };
 // The manager is held until process shutdown. Avoid a join under DllMain.
 Manager& manager(){static auto* m=new Manager;return *m;}
-std::shared_ptr<Generation> current(){
+std::shared_ptr<Generation> current(bool optional=false){
     auto& m=manager();
-    std::lock_guard guard(m.mu);return m.active;
+    std::unique_lock guard(m.mu,std::defer_lock);
+    if(optional){if(!guard.try_lock())return {};}
+    else guard.lock();
+    return m.active;
+}
+// Writer holds lifecycle. Remove visibility first; release the old generation
+// only after the publication lock is gone. Existing consumers keep a strong ref.
+std::shared_ptr<Generation> unpublish(Manager& m){
+    std::lock_guard guard(m.mu);
+    return std::move(m.active);
+}
+void publishGeneration(Manager& m,std::shared_ptr<Generation> g){
+    std::lock_guard guard(m.mu);
+    m.active=std::move(g);
 }
 std::shared_ptr<Plan> profileFor(Manager& m,const std::string& key){
     auto& plans=m.plans;
@@ -165,6 +186,7 @@ std::shared_ptr<Plan> profileFor(Manager& m,const std::string& key){
     }
     auto plan=std::make_shared<Plan>();plan->scope=key;
     plans.push_front(plan);if(plans.size()>maxProfiles)plans.pop_back();
+    m.profiles=plans.size();
     return plan;
 }
 bool validFolder(View f){
@@ -210,6 +232,7 @@ bool publish(Generation& g,const std::string& k,const Saved& saved){
     if(g.scriptBytes+saved.text->size()>g.scriptLimit||g.scripts.size()>=8192||!g.alive())return false;
     if(!g.scripts.emplace(k,saved).second)return false;
     g.scriptBytes+=saved.text->size();
+    fl8::add(fl8::CatalogText,saved.text->size());
     ++g.stat.sources;
     if(saved.archive)++g.stat.packed;
     return true;
@@ -280,15 +303,18 @@ void preZip(Generation& g,const std::string& k,const fs::path& file,bool pack){
         auto a=std::make_shared<Anim>();
         a->m={st.m_crc32,uint32_t(packed),uint32_t(n),uint32_t(off)};
         a->key=k;
-        a->decoded.resize(n);work+=n;
-        if(!mz_zip_reader_extract_to_mem(&zip.z,st.m_file_index,a->decoded.data(),n,0)){
+        a->data=std::make_unique_for_overwrite<Byte[]>(n+packed);work+=n;
+        if(!mz_zip_reader_extract_to_mem(&zip.z,st.m_file_index,a->data.get()+packed,n,0)){
             g.count(&Snapshot::failed);continue;
         }
-        a->compressed.assign(bytes.begin()+off,bytes.begin()+off+packed);
+        if(!g.alive()||g.stale)break;
+        std::memcpy(a->data.get(),bytes.data()+off,packed);
         std::lock_guard guard(g.mu);
         if(!g.alive()||g.animation.size()>=4096)break;
         g.animation.emplace(a->m.crc,a);
+        g.mediaReady.store(true,std::memory_order_release);
         g.mediaBytes+=n+packed;++g.stat.animationJobs;
+        fl8::add(fl8::CatalogMedia,n+packed);
     }
 }
 void hintTexture(Generation& g,const fs::path& file){
@@ -342,7 +368,9 @@ void enumerate(Generation& g,const std::string& folder,Root& r,Jobs& jobs){
     }
 }
 void prepare(Generation& g,const std::string& k){
-    work::Lease lane;
+    if(!g.alive()||g.stale||(!sourceFile(k)&&k.find('/')!=k.npos&&!g.assets))return;
+    work::Lease lane(work::Kind::Catalog,[&]() noexcept{return g.alive()&&!g.stale;});
+    if(!lane||!g.alive()||g.stale)return;
     auto r=g.root(k);
     if(!r||!g.stable(*r))return;
     bool pack=!r->archive.empty();
@@ -370,7 +398,7 @@ void fill(Generation& g){
             while(i<jobs.names.size()&&g.alive()){
                 if((i&63)==0){
                     MEMORYSTATUSEX m{};m.dwLength=sizeof m;
-                    if(!GlobalMemoryStatusEx(&m)||m.ullAvailPhys<768*MiB){g.stop=true;break;}
+                    if(!GlobalMemoryStatusEx(&m)||m.ullAvailPhys<768*MiB){g.cancel();break;}
                 }
                 prepare(g,jobs.names[i++]);
             }
@@ -409,27 +437,40 @@ void CALLBACK worker(PTP_CALLBACK_INSTANCE instance,void* context){
     std::unique_ptr<std::shared_ptr<Generation>> ptr(static_cast<std::shared_ptr<Generation>*>(context));
     auto& g=**ptr;
     CallbackMayRunLong(instance);
-    try{fill(g);}catch(...){g.count(&Snapshot::failed);g.busy=false;}
+    try{
+        if(g.alive())fill(g);else g.busy=false;
+    }catch(...){g.count(&Snapshot::failed);g.busy=false;}
+    ptr.reset(); // drop this generation before signalling quiescence
+    manager().callbacks.fetch_sub(1,std::memory_order_release);
 }
 void start(const std::shared_ptr<Generation>& g){
-    if(g->busy.exchange(true))return;
+    if(!g->alive()||g->stale||g->busy.exchange(true))return;
+    auto& callbacks=manager().callbacks;
+    callbacks.fetch_add(1,std::memory_order_acq_rel);
     try{
         auto arg=std::make_unique<std::shared_ptr<Generation>>(g);
         // All native callbacks, including worker code, must outlive a closing VM.
         HMODULE self{};
         if(GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN|GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
-              reinterpret_cast<LPCWSTR>(&worker),&self)&&TrySubmitThreadpoolCallback(worker,arg.get(),nullptr)){
-            arg.release();return;
+              reinterpret_cast<LPCWSTR>(&worker),&self)&&g->alive()){
+            // Ownership must transfer BEFORE a callback can run and destroy it.
+            auto* data=arg.release();
+            if(TrySubmitThreadpoolCallback(worker,data,nullptr))return;
+            arg.reset(data);
         }
     }catch(...){}
     g->busy=false;g->count(&Snapshot::failed);
+    callbacks.fetch_sub(1,std::memory_order_release);
 }
 void touch(const std::shared_ptr<Generation>& g,const std::string& k,bool request){
+    if(!g->alive()||g->stale)return;
+    if(g->learn)g->plan->learn(k);
+    if(!request||!g->assets||!asset(k))return;
     bool launch=false;
     {
         std::lock_guard guard(g->mu);
-        if(g->learn)g->plan->learn(k);
-        if(request&&g->assets&&asset(k)&&g->queued.size()<maxLearn&&g->queued.insert(k).second){
+        if(!g->alive()||g->stale)return;
+        if(g->queued.size()<maxLearn&&g->queued.insert(k).second){
             g->request.push_back(k);
             launch=!g->busy;
         }
@@ -439,25 +480,46 @@ void touch(const std::shared_ptr<Generation>& g,const std::string& k,bool reques
 } // namespace
 
 unsigned dynamic_mb(unsigned total){
-    if(!setting("DSTFAST_DYNAMIC",1))return 0;
-    return std::min(96u,total/4);
+    return ram_budget::dynamicMB(total,setting("DSTFAST_DYNAMIC",1));
+}
+static bool parkable(const std::shared_ptr<Generation>& old){
+    // Rebinding changes the epoch, so no callback may still see this instance.
+    if(!old||old.use_count()!=1||old->busy||!old->alive()||old->stale||
+       old->roots.empty()||!setting("DSTFAST_REBIND",1))return false;
+    std::lock_guard guard(old->mu);
+    return old->scanned&&!old->stat.refused;
+}
+void suspend_vm() noexcept{
+    auto& m=manager();
+    std::shared_ptr<Generation> old;
+    std::lock_guard owner(m.lifecycle);
+    m.bound=false;
+    old=unpublish(m);
+    {std::lock_guard lock(m.mu);m.logger=nullptr;}
+    if(!old)return;
+    if(!m.parked&&parkable(old))m.parked=std::move(old);
+    else old->cancel();
 }
 void bind(const fs::path& data,Log log,bool assets){
     auto& m=manager();
-    std::lock_guard guard(m.mu);
-    if(m.parked)m.parked->stop=true;
-    m.parked.reset();
-    if(m.active){
-        auto& g=*m.active;
-        if(m.data==data&&m.assetConsumer==assets&&!g.busy&&g.alive()&&!g.stale&&
-           g.scanned&&!g.roots.empty()&&!g.stat.refused&&setting("DSTFAST_REBIND",1))
-            m.parked=std::move(m.active);
-        else{g.stop=true;m.active.reset();}
+    std::shared_ptr<Generation> previous,old;
+    std::lock_guard owner(m.lifecycle);
+    // close_state can arrive long before the next begin_cache. If it
+    // already parked an idle catalog, preserve it only for this same root.
+    if(m.active||m.data!=data||m.assetConsumer!=assets){
+        previous=std::move(m.parked);
+        if(previous)previous->cancel();
     }
-    if(m.data!=data)m.plans.clear();
-    m.data=data;m.logger=log;m.assetConsumer=assets;
+    old=unpublish(m);
+    if(old){
+        if(m.data==data&&m.assetConsumer==assets&&parkable(old))m.parked=std::move(old);
+        else old->cancel();
+    }
+    if(m.data!=data){m.plans.clear();m.profiles=0;}
+    m.data=data;m.assetConsumer=assets;m.bound=true;
+    {std::lock_guard lock(m.mu);m.logger=log;}
 }
-bool select(View role,View roster)try{
+static bool selectRoster(View role,View roster,const Generation* expected)try{
     if(role.empty()||role.size()>48||roster.size()>128*1024||!setting("DSTFAST_CATALOG",1))return false;
     std::map<std::string,std::string> folders;
     auto rest=roster;
@@ -474,8 +536,15 @@ bool select(View role,View roster)try{
     std::string normalized;
     for(auto& [folder,tag]:folders)normalized+=folder+"\t"+tag+"\n";
     auto& m=manager();auto g=std::make_shared<Generation>();
+    std::shared_ptr<Generation> old;
     {
-        std::lock_guard guard(m.mu);
+        std::unique_lock owner(m.lifecycle,std::defer_lock);
+        // Invalidation of an older roster must never replace a newer VM.
+        if(expected){
+            if(!owner.try_lock()||m.active.get()!=expected)return false;
+        }else owner.lock();
+        // A delayed roster request must not resurrect a suspended VM.
+        if(!m.bound)return false;
         if(m.parked){
             auto prior=std::move(m.parked);
             MEMORYSTATUSEX avail{};avail.dwLength=sizeof avail;
@@ -494,17 +563,18 @@ bool select(View role,View roster)try{
                 prior->stat.epoch=++m.epoch;
                 ++prior->stat.rebinds;
                 prior->stat.retainedSources+=prior->scripts.size();
-                m.active=std::move(prior);
+                publishGeneration(m,std::move(prior));
                 return true;
             }
-            prior->stop=true;
+            prior->cancel();
         }
         if(m.active&&m.active->alive()&&!m.active->stale&&m.active->roster==normalized&&m.active->role==role){
             bool clean=true;
             for(auto& [_,r]:m.active->roots)if(!m.active->stable(*r)){clean=false;break;}
             if(clean)return true;
         }
-        if(m.active){m.active->stop=true;m.active.reset();}
+        old=unpublish(m);
+        if(old)old->cancel();
         auto mods=m.data.parent_path()/L"mods";
         if(!safeBase(m.data)||!safeBase(mods)||!g->game.watch(m.data.parent_path())||!g->mods.watch(mods))return false;
         auto ws=workshop_dir(m.data);
@@ -536,19 +606,21 @@ bool select(View role,View roster)try{
         if(g->learn){std::lock_guard lock(g->plan->mu);g->replay=g->plan->order;}
         MEMORYSTATUSEX mem{};mem.dwLength=sizeof mem;
         const auto free=GlobalMemoryStatusEx(&mem)?mem.ullAvailPhys/MiB:0;
-        g->scriptLimit=(free<1024?0:free<3072?4:free<6144?12:32)*MiB;
-        const auto limit=std::min(free<2304?0u:free<4096?64u:free<8192?128u:free<12288?256u:512u,
-                  setting("DSTFAST_RAM_MB",setting("LOADPROF_PRE_BUDGET_MB",256,512),512));
-        g->mediaLimit=m.assetConsumer&&role!="shard"&&setting("DSTFAST_ASSETS",1)&&setting("LOADPROF_PREDECOMP",1)?
-                     dynamic_mb(limit)*MiB:0;
+        const auto plan=ram_budget::split(free,
+            setting("DSTFAST_RAM_MB",setting("LOADPROF_PRE_BUDGET_MB",256,512),512),
+            m.assetConsumer&&role!="shard"&&setting("DSTFAST_ASSETS",1)&&setting("LOADPROF_PREDECOMP",1),
+            setting("DSTFAST_DYNAMIC",1));
+        g->scriptLimit=plan.scripts*MiB;
+        g->mediaLimit=plan.catalog*MiB;
         g->assets=g->mediaLimit>0;
         g->limit=g->scriptLimit+g->mediaLimit;
-        m.active=g;
+        publishGeneration(m,g);
     }
     if(!g->roots.empty()&&g->limit)start(g);
     report("roster");
     return true;
-}catch(...){retire();return false;}
+}catch(...){return false;}
+bool select(View role,View roster){return selectRoster(role,roster,nullptr);}
 
 std::string qualify(View path,View manifest,View relative){
     auto k=keyFrom(path);
@@ -563,8 +635,9 @@ std::string qualify(View path,View manifest,View relative){
     if(!g->stable(*r)){
         if(!g->stop.exchange(true)){
             auto& m=manager();
-            {std::lock_guard guard(m.mu);++m.invalidations;}
-            select(g->role,g->roster);
+            work::wake_cancelled();
+            ++m.invalidations;
+            selectRoster(g->role,g->roster,g.get());
         }
         return {};
     }
@@ -576,6 +649,7 @@ std::string qualify(View path,View manifest,View relative){
     }else if(!regular(p))return {};
     // This is an identity for a request the game may approve. It is never
     // proof of permission to open a file from a mod or its manifest.
+    if(!g->alive()||g->stale)return {};
     return std::to_string(g->stat.epoch)+":"+k;
 }
 void observe(View path){
@@ -583,8 +657,10 @@ void observe(View path){
     auto* r=g->root(k);if(r&&g->stable(*r))touch(g,k,true);
 }
 Source source(View path,bool allowDirect){
-    auto g=current();auto k=keyFrom(path);
-    if(!g||!sourceFile(k))return {};
+    auto g=current();
+    if(!g||!g->alive()||g->stale)return {};
+    auto k=keyFrom(path);
+    if(!sourceFile(k))return {};
     auto* r=g->root(k);if(!r||!g->stable(*r))return {};
     auto file=g->locate(k,*r);if(file.empty())return {};
     Saved item;
@@ -596,7 +672,7 @@ Source source(View path,bool allowDirect){
     if(item.text){
         Stamp check;
         if(!inspect(file,check)||!(item.stamp==check)||!g->stable(*r)){
-            g->count(&Snapshot::changed);g->stale=true;return {};
+            g->count(&Snapshot::changed);g->stale=true;work::wake_cancelled();return {};
         }
         g->count(&Snapshot::sourceHits);
     }else{
@@ -604,12 +680,13 @@ Source source(View path,bool allowDirect){
         g->count(&Snapshot::lateReads);
     }
     touch(g,k,false);
+    if(!g->alive()||g->stale)return {};
     return {item.text,std::to_string(g->stat.epoch)+":"+item.digest,item.digest,item.archive};
 }
 bool consume(const Member& m,const Byte* bytes,Byte* dest) noexcept try{
     if(!bytes||!dest)return false;
-    auto g=current();
-    if(!g||!g->assets||!g->alive())return false;
+    auto g=current(true);
+    if(!g||!g->mediaReady.load(std::memory_order_acquire)||!g->alive()||g->stale)return false;
     std::shared_ptr<const Anim> hit;
     {
         std::unique_lock lock(g->mu,std::try_to_lock);
@@ -617,24 +694,32 @@ bool consume(const Member& m,const Byte* bytes,Byte* dest) noexcept try{
         auto [i,end]=g->animation.equal_range(m.crc);
         for(;i!=end;++i){
             const auto& a=*i->second;
-            if(a.m==m&&a.compressed.size()==m.packed&&a.decoded.size()==m.bytes&&
-               !std::memcmp(a.compressed.data(),bytes,m.packed)){
-                hit=i->second;break;
+            if(a.m==m){
+                // Ambiguity is rare. Defer to the normal decoder rather than
+                // comparing potentially large inputs under the catalog lock.
+                if(hit)return false;
+                hit=i->second;
             }
         }
     }
-    if(!hit)return false;
-    std::memcpy(dest,hit->decoded.data(),m.bytes);
-    touch(g,hit->key,false);g->count(&Snapshot::animationHits);
+    if(!hit||!g->alive()||g->stale||std::memcmp(hit->data.get(),bytes,m.packed))return false;
+    std::memcpy(dest,hit->data.get()+m.packed,m.bytes);
+    g->animationHits.fetch_add(1,std::memory_order_relaxed);
+    if(g->learn)g->plan->noteHit(hit->key,hit->noted);
     return true;
 }catch(...){return false;}
 void retire() noexcept{
-    auto& m=manager();std::lock_guard lock(m.mu);
-    if(m.active)m.active->stop=true;
-    if(m.parked)m.parked->stop=true;
-    m.active.reset();m.parked.reset();
+    auto& m=manager();
+    std::shared_ptr<Generation> active,parked;
+    std::lock_guard owner(m.lifecycle);
+    active=unpublish(m);parked=std::move(m.parked);
+    if(active)active->cancel();
+    if(parked)parked->cancel();
 }
-bool idle() noexcept{auto g=current();return !g||!g->busy;}
+bool idle() noexcept{
+    auto g=current();
+    return (!g||!g->busy)&&!manager().callbacks.load(std::memory_order_acquire);
+}
 void mark(char tag){
     auto g=current();if(!g)return;
     switch(tag){
@@ -659,11 +744,11 @@ std::string next(){
 Snapshot stats(){
     auto g=current();if(!g)return {};
     auto& m=manager();
-    std::lock_guard outer(m.mu);
     std::lock_guard guard(g->mu);
     std::lock_guard plan(g->plan->mu);
     auto s=g->stat;s.busy=g->busy;s.budget=g->limit;
-    s.learned=g->plan->order.size();s.unique=m.plans.size();
+    s.animationHits=g->animationHits.load(std::memory_order_relaxed);
+    s.learned=g->plan->order.size();s.unique=m.profiles.load();
     s.invalidated=m.invalidations;s.bytes=g->scriptBytes+g->mediaBytes;
     return s;
 }

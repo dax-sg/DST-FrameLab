@@ -1,5 +1,5 @@
 -- DST FAST PLUGIN：跳转世界时不重建 Lua 虚拟机，只换世界。
--- 由 fastjump.dll 在 main.lua 跑完、Start 之前加载，参数由当前 VM 所属的原生宿主提供。
+-- 由 FrameLabClient.dll 在 main.lua 完成后加载，使用本 VM 的宿主参数。
 local FlushEntities, ClearRoads, ClearCollisionMeshes, ClearLuaError, DEBUG, AddressStatus = ...
 
 if TheNet:IsDedicated() then
@@ -15,7 +15,7 @@ end
 --------------------------------------------------------------------------
 local function get_upvalue(fn, name)
     local i = 1
-    while fn ~= nil do
+    while type(fn) == "function" do
         local n, v = debug.getupvalue(fn, i)
         if n == nil then
             return nil, nil
@@ -49,6 +49,13 @@ local snapshot = nil
 
 local function collect_function_fields()
     local funcs = {}
+    local registry=debug.getregistry and debug.getregistry()
+    local temporary=type(registry)=="table" and rawget(registry,"FrameLabStartupTransientV8")
+    if type(temporary)~="table" then temporary=nil end
+    local function baseline(v)
+        local old=temporary and rawget(temporary,v)
+        return type(old)=="function" and old or v
+    end
     local seen = {}
     local count = 0
     local visit
@@ -68,11 +75,13 @@ local function collect_function_fields()
             return
         end
         seen[t] = true
-        local fields = {}
+        -- Most data-only tables contain no methods. Allocate lazily.
+        local fields
         for k, v in next, t do
             local tv = type(v)
             if tv == "function" then
-                fields[k] = v
+                if not fields then fields={} end
+                fields[k] = baseline(v)
                 count = count + 1
             elseif depth > 0 then
                 if tv == "table" then
@@ -82,7 +91,7 @@ local function collect_function_fields()
                 end
             end
         end
-        if next(fields) ~= nil then
+        if fields then
             funcs[t] = fields
         end
         visit_metatable(t, depth)
@@ -93,7 +102,7 @@ local function collect_function_fields()
         if not SNAPSHOT_SKIP_GLOBALS[k] then
             local tv = type(v)
             if tv == "function" then
-                global_fields[k] = v
+                global_fields[k] = baseline(v)
                 count = count + 1
             elseif tv == "table" then
                 visit(v, 2)
@@ -208,13 +217,19 @@ end
 -- TheInput 的事件处理器：世界和 HUD 注册的回调都闭包着旧实体，换世界时恢复到世界加载前的状态。
 local INPUT_PROCESSORS = { "onkey", "onkeyup", "onkeydown", "onmousebutton", "position", "oncontrol", "ontextinput", "ongesture" }
 
-local function copy_input_handlers()
+local function copy_input_handlers(owners)
+    local input=rawget(_G,"TheInput")
+    if type(input)~="table" then return end
     local copy = {}
     for _, name in ipairs(INPUT_PROCESSORS) do
-        local processor = TheInput[name]
+        local processor = rawget(input,name)
         if processor ~= nil then
+            local src=type(processor)=="table" and rawget(processor,"events")
+            if type(src)~="table" then return end
+            if owners then owners[name]=processor end
             local events = {}
-            for event, handlers in pairs(processor.events) do
+            for event, handlers in next,src do
+                if type(handlers)~="table" then return end
                 local set = {}
                 for handler, v in pairs(handlers) do
                     set[handler] = v
@@ -227,7 +242,21 @@ local function copy_input_handlers()
     return copy
 end
 
+-- Some input mods replace a processor during GamePostInit. Never transplant
+-- old closures into a replacement. Incompatible layouts require a fresh VM.
+local function owns_input()
+    local input=rawget(_G,"TheInput")
+    if type(input)~="table" or not snapshot or not snapshot.input then return false end
+    for _,name in ipairs(INPUT_PROCESSORS) do
+        local processor=rawget(input,name)
+        if not rawequal(processor,snapshot.input_owners[name])
+           or (processor~=nil and type(rawget(processor,"events"))~="table") then return false end
+    end
+    return true
+end
+
 local function restore_input_handlers(copy)
+    if not owns_input() then error("input owner changed",0) end
     for name, events in pairs(copy) do
         local fresh = {}
         for event, handlers in pairs(events) do
@@ -298,48 +327,79 @@ for _, op in ipairs({ "__add", "__sub", "__mul", "__div", "__mod", "__pow" }) do
     dead_widget_mt[op] = function() return 0 end
 end
 
-local function collect_widgets(widget, out)
-    out[#out + 1] = widget
-    local children = rawget(widget, "children")
-    if type(children) == "table" then
-        for _, child in next, children do
-            collect_widgets(child, out)
-        end
-    end
-    return out
-end
-
-local function hollow_widgets(widgets)
-    local hollowed = 0
-    for _, widget in ipairs(widgets) do
-        local inst = rawget(widget, "inst")
-        if inst == nil or inst.entity == nil or not inst.entity:IsValid() then
-            for key in next, widget do
-                rawset(widget, key, nil)
+-- Widget:Kill clears inst.widget before removing the entity. Only retire
+-- objects owned by this HUD at capture time, never arbitrary mod tables.
+local function collect_widgets(root)
+    local widgets,owners={root},{[root]=false}
+    local i=1
+    while i<=#widgets do
+        local widget=widgets[i]
+        i=i+1
+        local inst=rawget(widget,"inst")
+        if type(inst)=="table" and rawequal(rawget(inst,"widget"),widget) then owners[widget]=inst end
+        local children=rawget(widget,"children")
+        if type(children)=="table" then
+            for _,child in next,children do
+                if type(child)=="table" and owners[child]==nil then
+                    owners[child]=false
+                    widgets[#widgets+1]=child
+                end
             end
-            rawset(widget, "inst", inst)
-            setmetatable(widget, dead_widget_mt)
-            hollowed = hollowed + 1
         end
     end
-    log("hollowed old HUD widgets", hollowed, "of", #widgets)
+    return widgets,owners
 end
 
-local hud_hooked = false
-local function hook_player_hud()
-    if hud_hooked then
-        return
+local function hollow_widget(widget,inst)
+    if not rawequal(rawget(widget,"inst"),inst) or rawget(inst,"widget")~=nil then return end
+    local entity=rawget(inst,"entity")
+    if not entity or entity:IsValid()~=false then return end
+    -- Even IsValid can be a mod callback. Check ownership once more before
+    -- touching fields. A protected metatable must leave the object intact.
+    if not rawequal(rawget(widget,"inst"),inst) or rawget(inst,"widget")~=nil
+        or not rawequal(rawget(inst,"entity"),entity) then return end
+    setmetatable(widget,dead_widget_mt)
+    for key in next,widget do
+        if key~="inst" then rawset(widget,key,nil) end
     end
-    hud_hooked = true
-    local PlayerHud = require("screens/playerhud")
-    local orig_destroy = PlayerHud.OnDestroy
-    PlayerHud.OnDestroy = function(self, ...)
-        local widgets = collect_widgets(self, {})
-        orig_destroy(self, ...)
-        -- 放到下一帧：这一帧里 FrontEnd 和调用方可能还要用这个界面。
-        staticScheduler:ExecuteInTime(0, function()
-            hollow_widgets(widgets)
-        end)
+    return true
+end
+
+local function retire_later(widgets,owners,...)
+    local armed=false
+    local function retire()
+        if not armed then return end
+        armed=false
+        local batch,refs=widgets,owners
+        widgets,owners=nil,nil
+        local hollowed=0
+        for _,widget in ipairs(batch) do
+            local inst=refs[widget]
+            if inst then
+                local ok,done=pcall(hollow_widget,widget,inst)
+                if ok and done then hollowed=hollowed+1 end
+            end
+        end
+        log("hollowed old HUD widgets",hollowed,"of",#batch)
+    end
+    -- FrontEnd still references the HUD this frame. Declined and inline
+    -- tasks must not clear it while OnDestroy is returning.
+    local ok,task=pcall(function() return staticScheduler:ExecuteInTime(0,retire) end)
+    if ok and task then armed=true else widgets,owners=nil,nil end
+    return ...
+end
+
+local hud_hooked=false
+local function hook_player_hud()
+    if hud_hooked then return end
+    local PlayerHud=require("screens/playerhud")
+    local orig_destroy=type(PlayerHud)=="table" and rawget(PlayerHud,"OnDestroy")
+    if type(orig_destroy)~="function" then return end
+    hud_hooked=true
+    PlayerHud.OnDestroy=function(self,...)
+        if type(self)~="table" then return orig_destroy(self,...) end
+        local widgets,owners=collect_widgets(self)
+        return retire_later(widgets,owners,orig_destroy(self,...))
     end
 end
 
@@ -349,12 +409,13 @@ local function take_snapshot()
     hook_player_hud()
     local t0 = os.clock()
     local funcs, count = collect_function_fields()
-    local tuning_copies = {}
+    local tuning_copies,input_owners = {},{}
     snapshot = {
         funcs = funcs,
         tuning = copy_data_table(TUNING, {}, foreign_tables(), tuning_copies),
         tuning_copies = tuning_copies,
-        input = copy_input_handlers(),
+        input = copy_input_handlers(input_owners),
+        input_owners = input_owners,
         mod_config = read_server_mod_config(),
     }
     hook_vm_sim_postinits()
@@ -402,7 +463,7 @@ local Scheduler = getmetatable(scheduler)
 local orig_ExecutePeriodic = Scheduler.ExecutePeriodic
 Scheduler.ExecutePeriodic = function(self, period, fn, limit, initialdelay, id, ...)
     local task = orig_ExecutePeriodic(self, period, fn, limit, initialdelay, id, ...)
-    if tracking_world_tasks and id == nil then
+    if task and tracking_world_tasks and id == nil then
         world_tasks[task] = true
     end
     return task
@@ -437,13 +498,20 @@ end
 local function rerun_world_init(init_fn, ...)
     local manager, failed = ModManager, false
     local previous = rawget(manager, "RemoveBadMod")
-    rawset(manager, "RemoveBadMod", function(_, modname)
+    local original, active = manager.RemoveBadMod, true
+    local function guard(...)
+        if not active then return original(...) end
+        local _, modname = ...
         failed = true
         ClearLuaError()
         log("mod error during world re-init", modname)
-    end)
+    end
+    rawset(manager, "RemoveBadMod", guard)
     local ok, err = pcall(run_world_init, init_fn, ...)
-    rawset(manager, "RemoveBadMod", previous)
+    active = false
+    if rawget(manager, "RemoveBadMod") == guard then
+        rawset(manager, "RemoveBadMod", previous)
+    end
     if not ok then error(err, 0) end
     return not failed and not rawget(_G, "global_error_widget")
 end
@@ -514,9 +582,9 @@ hook_vm_sim_postinits = function()
 end
 
 local function kept_input_events(processor)
-    if snapshot ~= nil then
+    if snapshot and snapshot.input then
         for _, name in ipairs(INPUT_PROCESSORS) do
-            if TheInput[name] == processor then
+            if rawequal(snapshot.input_owners[name],processor) then
                 return snapshot.input[name]
             end
         end
@@ -530,7 +598,7 @@ end
 
 local orig_SetPostEnv = ModManager.SetPostEnv
 ModManager.SetPostEnv = function(...)
-    local before = copy_input_handlers()
+    local before = owns_input() and copy_input_handlers()
     local patched_before = snapshot ~= nil and functions_patched_since_snapshot() or nil
     local vm_fields = preserved_fields and extra_fields()
     local was_tracking = tracking_world_tasks
@@ -542,8 +610,13 @@ ModManager.SetPostEnv = function(...)
     if snapshot == nil then
         return
     end
+    local after = owns_input() and copy_input_handlers()
+    if not before or not after then
+        snapshot.input,snapshot.input_owners=nil,nil
+        return
+    end
     local kept = 0
-    for name, events in pairs(copy_input_handlers()) do
+    for name, events in pairs(after) do
         for event, handlers in pairs(events) do
             for handler in pairs(handlers) do
                 if before[name][event] == nil or before[name][event][handler] == nil then
@@ -574,7 +647,7 @@ end
 local orig_AddEventHandler = EventProcessor.AddEventHandler
 EventProcessor.AddEventHandler = function(self, event, fn)
     local handler = orig_AddEventHandler(self, event, fn)
-    if replaced_handlers > 0 and replaced_tick == GetStaticTick() then
+    if handler~=nil and replaced_handlers > 0 and replaced_tick == GetStaticTick() then
         local events = kept_input_events(self)
         if events ~= nil then
             replaced_handlers = replaced_handlers - 1
@@ -592,7 +665,7 @@ local function capture_gamelogic(on_files_loaded)
     local do_init_game, index = get_upvalue(do_load_world_file, "DoInitGame")
     internals.UpgradeSaveFile = get_upvalue(do_load_world_file, "UpgradeSaveFile")
     internals.DoInitGame = do_init_game
-    if do_init_game == nil or internals.UpgradeSaveFile == nil then
+    if type(do_init_game) ~= "function" or type(internals.UpgradeSaveFile) ~= "function" then
         log("failed to capture gamelogic internals, falling back to vanilla")
         internals.DoInitGame = nil
         return
@@ -607,38 +680,49 @@ end
 -- 蘑菇慕斯的 T 键控制台每次建界面都重算物品列表：全部 prefab 乘以十几个列表的线性查找，
 -- 21 个 mod 时约 14 秒，占恢复玩家的绝大部分。结果在同一个 VM 里不变，只算一次。
 local function cache_tmip_item_lists(item_list_control)
-    local orig_init = item_list_control.Init
-    local lists = nil
-    item_list_control.Init = function(self)
-        if lists == nil then
-            orig_init(self)
-            lists = self.list
-        else
-            self.list = lists
-        end
+    local orig_init=type(item_list_control)=="table" and rawget(item_list_control,"Init")
+    if type(orig_init)~="function" then return false end
+    local lists
+    local function remember(self,...)
+        local list=rawget(self,"list")
+        if select("#",...)==0 and type(list)=="table" then lists=list end
+        return ...
     end
+    item_list_control.Init=function(self,...)
+        if type(self)~="table" or select("#",...)~=0 then return orig_init(self,...) end
+        if lists==nil then return remember(self,orig_init(self)) end
+        self.list=lists
+    end
+    return true
 end
 
 local orig_require = require
 local shardindex_hooked = false
 local tmip_hooked = false
-rawset(_G, "require", function(name, ...)
-    local result = orig_require(name, ...)
+local function inspect_module(name,...)
     if name == "TMIP/itemlistcontrol" and not tmip_hooked then
-        tmip_hooked = true
-        cache_tmip_item_lists(result)
+        tmip_hooked = cache_tmip_item_lists(...)
     end
     if name == "shardindex" and not shardindex_hooked then
-        shardindex_hooked = true
-        local orig_load = ShardIndex.Load
-        ShardIndex.Load = function(self, callback, ...)
-            if callback ~= nil and internals.DoInitGame == nil then
-                capture_gamelogic(callback)
+        local shard=rawget(_G,"ShardIndex")
+        local orig_load=type(shard)=="table" and rawget(shard,"Load")
+        if type(orig_load)=="function" then
+            shardindex_hooked=true
+            shard.Load=function(self,callback,...)
+                if type(callback)=="function" and internals.DoInitGame==nil then
+                    capture_gamelogic(callback)
+                end
+                return orig_load(self,callback,...)
             end
-            return orig_load(self, callback, ...)
         end
     end
-    return result
+    return ...
+end
+rawset(_G, "require", function(name,...)
+    if (name=="TMIP/itemlistcontrol" and not tmip_hooked) or (name=="shardindex" and not shardindex_hooked) then
+        return inspect_module(name,orig_require(name,...))
+    end
+    return orig_require(name,...)
 end)
 
 --------------------------------------------------------------------------
@@ -713,10 +797,20 @@ local function push_event_guarded(self, event, data, immediate)
 end
 
 local function with_guarded_events(fn)
-    local orig = EntityScript.PushEvent_Internal
-    EntityScript.PushEvent_Internal = push_event_guarded
+    local owner, active = EntityScript, true
+    local previous, orig = rawget(owner, "PushEvent_Internal"), owner.PushEvent_Internal
+    local function guard(...)
+        if not active then return orig(...) end
+        return push_event_guarded(...)
+    end
+    rawset(owner, "PushEvent_Internal", guard)
     local ok, err = pcall(fn)
-    EntityScript.PushEvent_Internal = orig
+    -- A mod may have wrapped our temporary handler. Leave its wrapper
+    -- installed and turn the captured guard into a transparent forwarder.
+    active = false
+    if rawget(owner, "PushEvent_Internal") == guard then
+        rawset(owner, "PushEvent_Internal", previous)
+    end
     if not ok then
         error(err, 0)
     end
@@ -808,31 +902,46 @@ local function remove_native_placeholders(world_guid)
     return removed
 end
 
+local migration, finish_request
+-- Any host callback may end migration synchronously. Never finish removing
+-- a replacement scene, or finish a second request from an old call stack.
+local function owns_scene(request, world)
+    if migration ~= request then return false end
+    if TheWorld == world then return true end
+    finish_request(request, "world_changed")
+    return false
+end
+
 local function teardown_entities()
+    local request, world = migration, TheWorld
     save_rpc_functions()
     guarded("DeactivateWorld", DeactivateWorld)
-
+    if not owns_scene(request, world) then return end
     if ThePlayer ~= nil then
         remove_entity(ThePlayer)
+        if not owns_scene(request, world) then return end
     end
     clear_screens()
+    if not owns_scene(request, world) then return end
 
     -- 世界加载之后创建的实体才属于这个世界。更早的（前端音效等）属于 VM，要留着；UI 控件也留着。
-    local world = TheWorld
     local keep = { [world] = true }
     if world.minimap then keep[world.minimap] = true end
     if TheFocalPoint then keep[TheFocalPoint] = true end
-    local to_remove = {}
+    local to_remove,used = {},0
     for guid, ent in pairs(Ents) do
         if type(guid) == "number" and guid > world.GUID and is_entity_script(ent) and not keep[ent] and ent.widget == nil then
-            table.insert(to_remove, { guid = guid, ent = ent })
+            to_remove[used+1],to_remove[used+2]=guid,ent
+            used=used+2
         end
     end
-    for _, entry in ipairs(to_remove) do
-        local ent = entry.ent
+    for i=1,used,2 do
+        local guid,ent=to_remove[i],to_remove[i+1]
+        to_remove[i],to_remove[i+1]=nil,nil
         -- 父实体或其他实体的回调可能已经删了它，先查注册表，避免再访问失效的 Lua 对象。
-        if Ents[entry.guid] == ent and ent:IsValid() then
+        if Ents[guid] == ent and ent:IsValid() then
             remove_entity(ent)
+            if not owns_scene(request, world) then return end
         end
     end
     -- 世界期间创建、没挂到界面上的控件（比如 mod 缓存的列表项）原版随 VM 销毁，这里手动清掉。
@@ -844,16 +953,21 @@ local function teardown_entities()
     end
     for _, entry in ipairs(orphan_widgets) do
         local ent, widget = entry.ent, entry.widget
-        if Ents[entry.guid] == ent and ent:IsValid() and not guarded("orphan widget", widget.Kill, widget)
-            and Ents[entry.guid] == ent and ent:IsValid() then
-            remove_entity(ent)
+        if Ents[entry.guid] == ent and ent:IsValid() then
+            local ok = guarded("orphan widget", widget.Kill, widget)
+            if not owns_scene(request, world) then return end
+            if not ok and Ents[entry.guid] == ent and ent:IsValid() then
+                remove_entity(ent)
+                if not owns_scene(request, world) then return end
+            end
         end
     end
     -- 正常实体的回调可能仍引用这些原生对象，等 Lua 清理全部结束再退役。
     -- 占位表也必须去掉：新世界的 PopulateWorld 会遍历 Ents 并访问 components。
     local native_removed = remove_native_placeholders(world.GUID)
+    if not owns_scene(request, world) then return end
     TheSim:StopAllSounds()
-    log("removed entities", #to_remove, "orphan widgets", #orphan_widgets, "native placeholders", native_removed, "left", GetTableSize(Ents))
+    log("removed entities", used/2, "orphan widgets", #orphan_widgets, "native placeholders", native_removed, "left", GetTableSize(Ents))
 end
 
 -- 换世界并完整 GC 后的 Lua 内存：基线是第一次的值，用来判断 mod 泄漏是否超过上限。
@@ -872,18 +986,27 @@ local function native_ready()
     end
     return true
 end
-local function teardown_world()
-    if TheWorld ~= nil then
-        remove_entity(TheWorld)
+local function teardown_world(request)
+    local world = TheWorld
+    if world ~= nil then
+        remove_entity(world)
+        -- Vanilla OnRemoveEntity normally clears TheWorld. A disconnect
+        -- or a new world is different: stop before the native cleanup.
+        if migration ~= request then return end
+        if TheWorld ~= nil and not owns_scene(request, world) then return end
         -- 世界的 OnRemoveEntity 负责清这个全局。mod 包了它又出错时清不掉，新世界就建不起来。
         TheWorld = nil
     end
     if not native_done(FlushEntities()) then error("entity flush failed", 0) end
+    if not owns_scene(request, nil) then return end
     if not native_done(ClearCollisionMeshes()) then error("collision cleanup failed", 0) end
+    if not owns_scene(request, nil) then return end
     if not native_done(ClearRoads()) then error("road cleanup failed", 0) end
+    if not owns_scene(request, nil) then return end
     Roads = nil
     -- 积雪显示是 C 层全局开关，地上下雪时跳到洞穴不能带过去；新世界的 worldstate 会按需重新打开。
     TheSim:HandleAllSnowSymbols(false)
+    if not owns_scene(request, nil) then return end
     -- 原版每个 VM 只有一个相机实例，mod 包的函数（比如 Sweet House 的 Apply）捕获的就是它。换实例后
     -- C 层相机一直写旧实例的坐标，画面停在世界原点。所以留着实例，只把朝向、缩放和偏移恢复默认。
     TheCamera.target = nil
@@ -901,7 +1024,12 @@ local function teardown_world()
     -- 粒子发射器都属于世界，个别已销毁的实体会因为休眠状态切换留在管理器里。
     EmitterManager.awakeEmitters = { limitedLifetimes = {}, infiniteLifetimes = {} }
     EmitterManager.sleepingEmitters = { limitedLifetimes = {}, infiniteLifetimes = {} }
-    -- 旧世界的 Lua 对象一次回收掉。此时屏幕是黑的，放在这里不影响体验。
+    return metaclass_released
+end
+
+-- 仍只请求一次回收。先离开旧世界事件保护，取消全局任务并还原输入引用。
+-- 宿主可延迟实际回收，下面的数值仅代表当前 Lua 堆，不能代替进程私有内存。
+local function collect_retired_world(metaclass_released)
     local t0 = os.clock()
     collectgarbage("collect")
     local lua_kb = collectgarbage("count")
@@ -922,13 +1050,16 @@ end
 --------------------------------------------------------------------------
 -- 跳转流程
 --------------------------------------------------------------------------
-local migration
 local callbacks = {}
 local reuse_disabled = false
 local function unregister(id)
     for i, row in ipairs(callbacks) do
         if row.id == id then
-            table.remove(callbacks, i)
+            local next_list={}
+            for j,value in ipairs(callbacks) do
+                if j~=i then next_list[#next_list+1]=value end
+            end
+            callbacks=next_list
             return true
         end
     end
@@ -942,20 +1073,27 @@ local function register(id, hooks)
         if fn ~= nil and type(fn) ~= "function" then return false end
         row[name] = fn
     end
-    unregister(id)
-    callbacks[#callbacks + 1] = row
+    local next_list={}
+    for _,value in ipairs(callbacks) do
+        if value.id~=id then next_list[#next_list+1]=value end
+    end
+    next_list[#next_list+1]=row
+    callbacks=next_list
     return true
 end
 local function notify(name, ...)
     -- A mod may replace or drop its registration inside a callback.
-    local list = {}
-    for i, row in ipairs(callbacks) do list[i] = row end
+    local list, request, world = callbacks, migration, TheWorld
     local accepted = true
     for _, row in ipairs(list) do
         local fn = row[name]
         if fn then
             local ok, result = pcall(fn, ...)
-            if not ok then log("callback failed", row.id, name, result) end
+            if not ok then pcall(log, "callback failed", row.id, name, result) end
+            -- OnNetworkDisconnect or a superseding map can finish a
+            -- request inside any observer. Do not visit stale world hooks.
+            if request ~= migration then return false end
+            if request and name ~= "Fallback" and not owns_scene(request, world) then return false end
             if not ok or ((name == "CanReuse" or name == "AfterEnter") and result == false) then
                 accepted = false
                 if name == "CanReuse" then return false end
@@ -966,13 +1104,50 @@ local function notify(name, ...)
 end
 local metrics = { attempts=0, successful=0, fallbacks=0, cave_success=0, forest_success=0, last="none", last_fallback="none", reasons={},
     map_reads=0, map_recoveries=0, map_errors=0, map_result="none", map_bytes=0, map_ms=0 }
+-- Fixed, request-local interval boundaries. Time is supplied by FrameLab's
+-- QPC endpoint when present. No per-frame work and no new periodic tasks.
+local function stamp(request,name)
+    if migration~=request then return end
+    if not request.times then
+        if name~="begin" then return end
+        local clock=rawget(_G,"FrameLabModuleMetric")
+        if type(clock)~="function" then return end
+        request.timer=clock
+        request.times={}
+    end
+    if not request.timer then return end
+    local ok,value=pcall(request.timer,1385)
+    if not ok or type(value)~="number" or not (value>=0 and value<math.huge)
+        or (request.previous and value<request.previous) then
+        request.timer,request.times=nil,nil
+        return
+    end
+    if request.previous then request.times[name]=value-request.previous end
+    request.previous=value
+end
+local function publish_times(request,destination)
+    if not request.times or not destination then return end
+    local v=request.times
+    -- Last complete record only. Never retain a player, session or address.
+    v.target=destination
+    metrics.timings=v
+    log(string.format("P6 target=%s prepare=%.3f retire=%.3f drain=%.3f connect=%.3f queue=%.3f read=%.3f validate=%.3f assets=%.3f release=%.3f reset=%.3f init=%.3f enter=%.3f",
+        destination,v.prepare or 0,v.retire or 0,v.drain or 0,v.connect or 0,v.queue or 0,v.read or 0,
+        v.validate or 0,v.assets or 0,v.release or 0,v.reset or 0,v.init or 0,v.enter or 0))
+end
 -- A callback may arrive after another map has superseded it. Only publish
 -- the matching transaction, never keep the old world, the file name or its text.
 local function reader_status()
     local fn=rawget(_G,"FrameLabSaveStatus")
     if type(fn)=="function" then
         local ok,status=pcall(fn)
-        if ok and type(status)=="table" then return status end
+        if ok and type(status)=="table" then
+            -- A foreign or older provider must not strand a map in validation.
+            local reads=rawget(status,"reads")
+            if type(reads)=="number" and reads>=0 and reads%1==0 then
+                return reads,rawget(status,"last")
+            end
+        end
     end
 end
 local function track_map(request,failed)
@@ -983,14 +1158,13 @@ local function track_map(request,failed)
     metrics.map_result=failed and "read_failed" or "untracked"
     metrics.map_bytes=0
     if failed then metrics.map_errors=metrics.map_errors+1 end
-    local current=reader_status()
-    if current and request.serial and current.reads==request.serial+1 and
-            type(current.last)=="table" and current.last.jump==true then
-        local last=current.last
-        metrics.map_result=last.result
-        metrics.map_bytes=last.bytes
-        if not failed and last.result=="recovered" then metrics.map_recoveries=metrics.map_recoveries+1 end
-    end
+    if not request.serial then return end
+    local reads,last=reader_status()
+    if migration~=request or reads~=request.serial+1 or type(last)~="table" or rawget(last,"jump")~=true then return end
+    local result,bytes=rawget(last,"result"),rawget(last,"bytes")
+    if type(result)~="string" or type(bytes)~="number" or not (bytes>=0 and bytes%1==0) then return end
+    metrics.map_result,metrics.map_bytes=result,bytes
+    if not failed and result=="recovered" then metrics.map_recoveries=metrics.map_recoveries+1 end
 end
 local function bypassed(why)
     metrics.fallbacks=metrics.fallbacks+1
@@ -1001,7 +1175,9 @@ end
 local function report_jump()
     local reasons={}
     for name,count in pairs(metrics.reasons) do reasons[name]=count end
-    return {attempts=metrics.attempts, successful=metrics.successful, fallbacks=metrics.fallbacks,
+    local times={}
+    if metrics.timings then for k,v in pairs(metrics.timings) do times[k]=v end end
+    return {last_timings=times,attempts=metrics.attempts, successful=metrics.successful, fallbacks=metrics.fallbacks,
         map_reads=metrics.map_reads, map_recoveries=metrics.map_recoveries, map_errors=metrics.map_errors,
         map_result=metrics.map_result, map_bytes=metrics.map_bytes, map_ms=metrics.map_ms,
         cave_success=metrics.cave_success, forest_success=metrics.forest_success, last_fallback=metrics.last_fallback,
@@ -1019,12 +1195,48 @@ local function cancel_read(request)
     request.read_timer = nil
     if task then pcall(function() task:Cancel() end) end
 end
-local function finish_request(request, reason, destination)
+-- Vanilla ExecuteInTime returns a task. Some wrappers can instead decline,
+-- run inline, or retain a callback after cancellation. Give each stage a
+-- one-shot token so none of those cases can strand or repeat a migration.
+local function cancel_step(request)
+    local step = request.step
+    request.step = nil
+    if step and step.task then pcall(function() step.task:Cancel() end) end
+end
+local function next_step(request, fn)
+    local step = {}
+    request.step = step
+    local ok, task = pcall(function()
+        return staticScheduler:ExecuteInTime(0, function()
+            if migration ~= request or request.step ~= step then return end
+            request.step = nil
+            step.started = true
+            return fn(request)
+        end)
+    end)
+    if step.started then
+        if not ok then error(task, 0) end
+        return true
+    end
+    if migration ~= request or request.step ~= step then
+        if ok and task then pcall(function() task:Cancel() end) end
+        return true
+    end
+    if not ok or not task then
+        request.step = nil
+        return false
+    end
+    step.task = task
+    return true
+end
+finish_request = function(request, reason, destination)
     if migration ~= request or request.phase == "finished" then return end
+    local world = TheWorld
     request.phase = "finished"
+    cancel_step(request)
     cancel_read(request)
-    request.world, request.password = nil, nil
-    if request.joined then ChatHistory.join_server = nil end
+    request.world, request.password, request.ip, request.netid, request.map = nil, nil, nil, nil, nil
+    if request.joined and ChatHistory and TheWorld == world then ChatHistory.join_server = nil end
     if reason then
         bypassed(reason)
         log("leaving fast path", reason)
@@ -1035,35 +1247,47 @@ local function finish_request(request, reason, destination)
         elseif destination=="forest" then metrics.forest_success=metrics.forest_success+1 end
         metrics.successful=metrics.successful+1
         metrics.last="success"
+        stamp(request,"enter")
+        if request.times then pcall(publish_times,request,destination) end
     end
     migration = nil
+    -- Cancellation and observers can synchronously end the connection.
+    -- The caller may hand off only if the same scene still owns the request.
+    return not request.disconnected and TheWorld == world
 end
 local orig_MigrateToServer = MigrateToServer
 local function fail_connect(request, reason)
     if migration ~= request then return end
-    finish_request(request, reason)
+    if not finish_request(request, reason) then return end
     return OnNetworkDisconnect("ID_DST_USER_CONNECTION_FAILED", true)
 end
 local disconnect = rawget(_G, "OnNetworkDisconnect")
 if type(disconnect) == "function" then
     rawset(_G, "OnNetworkDisconnect", function(...)
-        if migration then finish_request(migration, "disconnect") end
+        if migration then
+            migration.disconnected = true
+            finish_request(migration, "disconnect")
+        end
         return disconnect(...)
     end)
 end
 
 local function finish_switch(request)
     if migration ~= request or request.phase ~= "draining" then return end
+    if not owns_scene(request, request.world) then return end
     request.phase = "joining"
     local ok, connected = pcall(function()
         if not native_done(FlushEntities()) then
             reuse_disabled = true
             return false
         end
+        if not owns_scene(request, request.world) then return false end
         request.joined = true
         ChatHistory:JoinServer()
+        if not owns_scene(request, request.world) then return false end
         ShowLoading()
-        if migration ~= request then return false end
+        if not owns_scene(request, request.world) then return false end
+        stamp(request,"drain")
         request.phase = "connecting"
         local password = request.password
         request.password = nil
@@ -1075,22 +1299,26 @@ end
 local function do_switch(request)
     if migration ~= request or request.phase ~= "scheduled" then return end
     if TheWorld ~= request.world then return finish_request(request, "world_changed") end
+    stamp(request,"prepare")
     request.phase = "leaving"
     teardown_errors = 0
     local ok, err = pcall(with_guarded_events, teardown_entities)
+    if migration ~= request then
+        saved_rpc = nil
+        return
+    end
     restore_rpc_functions()
-    if migration ~= request then return end
     if not ok then
         log("entity teardown failed", err)
         return fail_connect(request, "teardown_failed")
     end
-    request.world = nil
+    -- Keep the source identity across both scheduling and network I/O.
+    -- It is dropped before old-world GC or on any terminal path.
     inGamePlay = false
     -- Wait for retired scene objects to drain before the explicit final flush.
+    stamp(request,"retire")
     request.phase = "draining"
-    if not pcall(function()
-        staticScheduler:ExecuteInTime(0, function() finish_switch(request) end)
-    end) then return fail_connect(request, "schedule_failed") end
+    if not next_step(request, finish_switch) then return fail_connect(request, "schedule_failed") end
 end
 
 -- The stock wrapper contains only GetPersistentString + its file callback.
@@ -1128,12 +1356,13 @@ rawset(_G, "MigrateToServer", function(ip, port, password, netid)
     end
     local request = { phase="checking", world=TheWorld, ip=ip, port=port, password=password, netid=netid }
     migration = request
+    stamp(request,"begin")
     local function fallback(reason)
         if migration ~= request then return end
-        finish_request(request, reason)
+        if not owns_scene(request, request.world) or not finish_request(request, reason) then return end
         return orig_MigrateToServer(ip, port, password, netid)
     end
-    if rawget(_G, "FASTJUMP_FORCE_VANILLA") or reuse_disabled or snapshot.mod_config == nil
+    if rawget(_G, "FASTJUMP_FORCE_VANILLA") or reuse_disabled or snapshot.mod_config == nil or not owns_input()
         -- On the network client the live entity is "world" on both shards.
         -- The destination is checked separately against the saved map prefab.
         or (TheWorld.prefab~="world" and not REUSABLE_WORLDS[TheWorld.prefab])
@@ -1156,11 +1385,10 @@ rawset(_G, "MigrateToServer", function(ip, port, password, netid)
     if not notify("BeforeLeave", TheWorld) then return fallback("cleanup_failed") end
     if migration ~= request then return end
     if ThePlayer ~= nil and not pcall(SerializeUserSession, ThePlayer) then return fallback("save_failed") end
+    if migration ~= request then return end
     log("MigrateToServer in place", ip, port)
     request.phase = "scheduled"
-    if not pcall(function()
-        staticScheduler:ExecuteInTime(0, function() do_switch(request) end)
-    end) then return fallback("schedule_failed") end
+    if not next_step(request, do_switch) then return fallback("schedule_failed") end
 end)
 
 -- 调试用：从全局表和注册表遍历 Lua 堆，统计对象数量，并找出还被引用的已销毁实体及其引用路径。
@@ -1480,20 +1708,29 @@ local function asset_plan(map)
     for k in pairs(wanted) do if not last[k] then return nil, "event_change" end end
     return {old=old, target=map.prefab, event=event, extra=extra}
 end
-local function commit_assets(plan)
+local function commit_assets(plan, request)
     if plan.old ~= plan.target then
         if TheSim:UnloadPrefabs({plan.old}) == false then error("world asset unload failed", 0) end
     end
+    -- UnloadPrefabs can dispatch callbacks. Check again before publishing
+    -- the new asset set or touching a replacement world's settings.
+    if not owns_scene(request, nil) then return false end
     Settings.current_asset_set, Settings.last_asset_set = "BACKEND", "BACKEND"
     Settings.current_world_asset, Settings.last_world_asset = plan.target, plan.target
     Settings.current_world_specialevent, Settings.last_world_specialevent = plan.event, plan.event
     Settings.current_world_extraevents, Settings.last_world_extraevents = plan.extra, plan.extra
     log("world assets", plan.old, "->", plan.target)
+    return true
 end
 local READ_TIMEOUT = 30
 
 local function load_map_in_place(map_name, request)
     if migration ~= request or request.phase ~= "queued" then return end
+    local function source_live()
+        return owns_scene(request, request.world)
+    end
+    if not source_live() then return end
+    stamp(request,"queue")
     request.phase = "reading"
     log("loading map in place", map_name)
     local function fallback(reason)
@@ -1503,7 +1740,8 @@ local function load_map_in_place(map_name, request)
         if request.phase == "restoring" then
             reuse_disabled, inGamePlay = true, true
         end
-        finish_request(request, reason)
+        if request.phase ~= "restoring" and not source_live() then return end
+        if not finish_request(request, reason) then return end
         return orig_LoadMapFile(map_name)
     end
     local function apply(savedata)
@@ -1520,53 +1758,73 @@ local function load_map_in_place(map_name, request)
                 "over memory", over_memory, tostring(incompatible))
             return "incompatible_target"
         end
+        if not source_live() then return end
         if not notify("CanReuse", TheWorld, "target", target) then return "target_veto" end
         if migration ~= request then return end
         if type(savedata.meta) ~= "table" or (savedata.meta.saveversion ~= nil
             and type(savedata.meta.saveversion) ~= "number") then return "invalid_meta" end
         internals.UpgradeSaveFile(savedata)
+        if not source_live() then return end
         if not init_shape(savedata, target) then return "invalid_map" end
         local plan, why = asset_plan(savedata.map)
         if not plan then return why end
+        if not owns_input() then return "incompatible_target" end
         if not stable_tuning() then return "tuning_changed" end
         if not native_ready() then
             reuse_disabled = true
             return "native_preflight"
         end
+        if not source_live() then return end
         if reload_stateful_modules() then return "module_reload_failed" end
-        if migration ~= request then return end
+        if not source_live() then return end
         -- Keep the old map until the new resources are loaded. If teardown
         -- fails, drop just our extra load and keep the old asset bookkeeping.
+        stamp(request,"validate")
         local switched = plan.target ~= plan.old
         if switched and TheSim:LoadPrefabs({plan.target}) == false then return "asset_load_failed" end
-        if migration ~= request then
+        if not source_live() then
             if switched then pcall(TheSim.UnloadPrefabs, TheSim, {plan.target}) end
             return
         end
+        stamp(request,"assets")
         request.phase = "restoring"
+        local released, committed
         local retired, failure = pcall(function()
-            with_guarded_events(teardown_world)
-            commit_assets(plan)
+            with_guarded_events(function() released = teardown_world(request) end)
+            if not owns_scene(request, nil) then return end
+            request.world = nil
+            committed = commit_assets(plan, request)
         end)
-        if not retired then
+        if not committed then
             if switched then pcall(TheSim.UnloadPrefabs, TheSim, {plan.target}) end
-            log("world cleanup failed", failure)
-            return "cleanup_failed"
+            if not retired then
+                log("world cleanup failed", failure)
+                return "cleanup_failed"
+            end
+            return
         end
+        if not owns_scene(request, nil) then return end
         if teardown_errors > MAX_LOGGED_TEARDOWN_ERRORS then
             log("ignored errors while removing the old world, total", teardown_errors)
         end
+        stamp(request,"release")
         local cancelled = cancel_world_tasks()
+        if not owns_scene(request, nil) then return end
         local changed = restore_snapshot()
         replaced_handlers, replaced_tick = 0, nil
+        collect_retired_world(released)
+        if not owns_scene(request, nil) then return end
         log("cancelled world tasks", cancelled)
         skip_one_time_init()
+        stamp(request,"reset")
+        if not owns_scene(request, nil) then return end
         local ok, complete = pcall(rerun_world_init, internals.DoInitGame, savedata, Profile)
         reapply_guarded_patches(changed)
         if not ok then error(complete, 0) end
         if not complete then return "mod_init_failed" end
         if migration ~= request then return end
         if not TheWorld then return "world_missing" end
+        stamp(request,"init")
         if not notify("AfterEnter", TheWorld) then return "after_enter_failed" end
         if migration ~= request then return end
         finish_request(request, nil, target)
@@ -1575,9 +1833,14 @@ local function load_map_in_place(map_name, request)
     end
     local function loaded(savedata)
         if migration ~= request or request.phase ~= "reading" then return end
-        cancel_read(request)
-        track_map(request,false)
+        -- Claim completion before Cancel. A wrapped scheduler may call
+        -- the timeout or disconnect synchronously while cancelling.
         request.phase = "validating"
+        cancel_read(request)
+        if not source_live() then return end
+        stamp(request,"read")
+        track_map(request,false)
+        if not source_live() then return end
         local ok, reason = pcall(apply, savedata)
         if not ok then
             log("fast load error", reason)
@@ -1585,25 +1848,31 @@ local function load_map_in_place(map_name, request)
         end
         if reason then return fallback(reason) end
     end
-    local before=reader_status()
-    request.serial=before and before.reads
+    request.serial=reader_status()
+    if not source_live() then return end
     request.read_start=os.clock()
     local function failed(reason)
         if migration ~= request or request.phase ~= "reading" then return end
+        if not source_live() then return end
         track_map(request, true)
         return fallback(reason)
     end
     local function dispatch()
         local onload = stock_reader()
         if not onload then return failed("reader_unsupported") end
-        request.read_timer = staticScheduler:ExecuteInTime(READ_TIMEOUT, function()
+        local timer = staticScheduler:ExecuteInTime(READ_TIMEOUT, function()
             request.read_timer = nil
             failed("read_timeout")
         end)
-        if migration ~= request then return end
-        if not request.read_timer then return failed("timer_unavailable") end
+        if not source_live() or request.phase ~= "reading" then
+            if timer then pcall(function() timer:Cancel() end) end
+            return
+        end
+        if not timer then return failed("timer_unavailable") end
+        request.read_timer = timer
         TheSim:GetPersistentString(map_name, function(success, text)
             if migration ~= request or request.phase ~= "reading" then return end
+            if not source_live() then return end
             local ok, err = pcall(onload, map_name, loaded, success, text)
             if not ok then
                 -- Errors in vanilla after handoff belong to vanilla.
@@ -1622,17 +1891,20 @@ end
 rawset(_G, "LoadMapFile", function(map_name)
     local request = migration
     if not request then return orig_LoadMapFile(map_name) end
+    if request.phase == "restoring" or request.phase == "finished" then return end
+    if not owns_scene(request, request.world) then return end
     if request.phase == "connecting" then
+        stamp(request,"connect")
         request.phase, request.map = "queued", map_name
-        if pcall(function()
-            staticScheduler:ExecuteInTime(0, function() load_map_in_place(map_name, request) end)
-        end) then return end
-    elseif request.phase == "restoring" or request.phase == "finished" or request.map == map_name then
+        if next_step(request, function(r) load_map_in_place(map_name,r) end) then return end
+        if not finish_request(request, "schedule_failed") then return end
+        return orig_LoadMapFile(map_name)
+    elseif request.map == map_name then
         return
     end
     -- A different map supersedes the pending load. Stale callbacks will see
     -- a different request identity and cannot destroy the new world.
-    finish_request(request, "load_superseded")
+    if not finish_request(request, "load_superseded") then return end
     return orig_LoadMapFile(map_name)
 end)
 

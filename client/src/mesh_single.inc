@@ -15,13 +15,7 @@ static MxOps mo;
 static int mx_can_single;
 static int mx_init_single(void){
     if(!g_opt_exe_base)return 0;
-#if FL_GAME_BUILD == 765779
-#include "../../profiles/765779/mesh_single_1.inc"
-#elif FL_GAME_BUILD == 768513
-#include "../../profiles/768513/mesh_single_1.inc"
-#else
-#include "../../profiles/768736/mesh_single_1.inc"
-#endif
+#include FL_MESH_CHECK
     return 1;
 }
 static int mx_single(const MxBatch *batch,void *renderer,uintptr_t a3,uintptr_t a8,uintptr_t a9,

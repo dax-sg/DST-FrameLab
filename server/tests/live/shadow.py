@@ -1,5 +1,5 @@
 def install(tweak):
-    tweak("engine.inc",'#include "tag_index.inc"',r'''
+    tweak("../../core/spatial/index.inc",'#include "../../server/src/tag_index.inc"',r'''
 FL_GLOBAL uint64_t verified_vectors,verified_entities,verified_reg,verification_failures;
 static int fl_original_registered(void *obj,lua_State *L);
 static void fl_check_absence(const SjMsvcSpatialCell *c,const uint32_t *must,uint32_t n,
@@ -22,16 +22,16 @@ static void fl_check_absence(const SjMsvcSpatialCell *c,const uint32_t *must,uin
         if(ok)++verification_failures;
     }
 }
-#include "tag_index.inc"''')
-    tweak("engine.inc",'            fl_filter_excluded+=cnt_sz;', '            fl_check_absence(cell,must,n_must,oneof,n_oneof);\n            fl_filter_excluded+=cnt_sz;')
-    tweak("engine.inc",'                  fl_try_registered_empty(obj,L)) return 1;',r'''                  fl_try_registered_empty(obj,L)) {
+#include "../../server/src/tag_index.inc"''')
+    tweak("../../core/spatial/index.inc",'            fl_filter_excluded+=cnt_sz;', '            fl_check_absence(cell,must,n_must,oneof,n_oneof);\n            fl_filter_excluded+=cnt_sz;')
+    tweak("../../core/vm/dispatch.inc",'                  fl_try_registered_empty(obj,L)) return 1;',r'''                  fl_try_registered_empty(obj,L)) {
                 /* Hand the five original arguments to the untouched game implementation.
                  * Use its table as the actual return. No original engine call is elided. */
                 memmove(L->base,L->base+1,sizeof(TValue)*5);
                 L->top=L->base+5;
                 return fl_original_registered(obj,L);
               }''')
-    tweak("engine.inc",'static SjMsvcPtrVec g_srv_fereg_vec = { NULL, NULL, NULL, NULL };',r'''static int fl_original_registered(void *obj,lua_State *L) {
+    tweak("../../core/vm/proxy.inc",'static SjMsvcPtrVec g_srv_fereg_vec = { NULL, NULL, NULL, NULL };',r'''static int fl_original_registered(void *obj,lua_State *L) {
     int rc=g_srv_orig_find_ents_reg(obj,L);
     ++verified_reg;
     if(rc!=1 || L->top<=L->base || !tvistab(L->top-1)) ++verification_failures;
@@ -43,5 +43,7 @@ static void fl_check_absence(const SjMsvcSpatialCell *c,const uint32_t *must,uin
     return rc;
 }
 static SjMsvcPtrVec g_srv_fereg_vec = { NULL, NULL, NULL, NULL };''')
-    tweak("query.inc",'case 59: {',r'''case 59: {
-            fl_log("VALIDATION registered=%llu vectors=%llu entities=%llu failures=%llu",verified_reg,verified_vectors,verified_entities,verification_failures);''')
+    tweak("../../core/native/query.inc",'case 59: {',r'''case 59: {
+#if !FL_ROLE_CLIENT
+            fl_log("VALIDATION registered=%llu vectors=%llu entities=%llu failures=%llu",verified_reg,verified_vectors,verified_entities,verification_failures);
+#endif''')

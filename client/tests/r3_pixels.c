@@ -7,7 +7,7 @@
 #define W 96
 #define H 72
 static HMODULE gl,egl;
-static void *display,*surface,*context;
+static void *display,*surface,*context,*additional;
 static void (*colour)(float,float,float,float);
 static void (*gen_tex)(int,unsigned*);
 static unsigned (*terminate)(void*);
@@ -45,6 +45,7 @@ static void setup(int vulkan){
     OK(choose(display,opts,&config,1,&n)&&n==1);
     surface=surf(display,config,pb);context=ctx(display,config,NULL,api);
     OK(surface&&context&&r3_current_call(display,surface,surface,context));
+    additional=ctx(display,config,NULL,api);OK(additional);
     printf("API %s / %s\n",r3g.GetString(0x1f02),r3g.GetString(0x1f01));fflush(stdout);
     LOAD(gl,colour,"glClearColor");LOAD(gl,gen_tex,"glGenTextures");
     LOAD(gl,r3_DeleteTextures,"glDeleteTextures");LOAD(gl,r3_TexParameteri,"glTexParameteri");
@@ -238,9 +239,33 @@ int main(int argc,char **argv){
     OK(!r3_render->enabled&&!r3_render->used&&!r3_render->vao&&!r3_render->vbo&&r3_read_status()==1);
     r3_wanted=1;r3_present();if(es2)upload_geometry();paint(0,actual);verify(0);OK(r3_read_status()==3);
     puts("R3 stencil/depth/blend guards, buffer replacement and world reset OK");
+    /* Real EGL detach and real alternate context. Exercise the normal hook,
+       a missed MakeCurrent, the disabled state, and fail-closed recovery. */
+    OK(r3_context_event(display,NULL,NULL,NULL));
+    r3_present();OK(!r3_active()&&!r3_render->used);
+    OK(r3_current_call(display,surface,surface,additional));
+    r3_present();r3_present();OK(!r3_active()&&r3_query(916)==1);
+    r3_present();OK(r3_active()&&r3_query(915)==1);
+    OK(r3_current_call(display,surface,surface,context));
+    OK(!r3_active()&&!r3_buffer_owner());
+    r3_present();OK(!r3_active()&&!r3_render->used);
+    r3_wanted=0;r3_present();r3_present();OK(!r3_active());
+    r3_wanted=1;r3_present();r3_present();
+    OK(r3_active()&&r3_query(915)==2&&r3_query(916)==0);
+    OK(free_ctx(display,additional));
+    if(es2)upload_geometry();
+    paint(0,actual);verify(0);
+    r3_life.poll=0;
+    r3_visibility(&r3_life,r3_render,1);OK(!r3_active()&&r3_query(917)==1);
+    r3_present();r3_present();OK(!r3_active());
+    r3_present();OK(r3_active()&&r3_query(918)==1&&r3_query(915)==2);
+    paint(0,actual);verify(0);
+    puts("P16 EGL two recoveries, manual pause, visibility state and pixels OK");
     /* Before-submit failure must leave precisely the reference image. */
     real_error=r3g.GetError;r3g.GetError=fault;paint(1,actual);r3g.GetError=real_error;
     verify(1);OK(r3_read_status()==-7&&r3_counters[R3_FAILED]==1&&r3_counters[R3_REPLAYS]);
+    r3_present();r3_present();r3_present();
+    OK(r3_read_status()==-7&&!r3_active()&&r3_query(915)==2);
     r3_cleanup(r3_render,1);free(r3_render);r3_render=NULL;r3_thread=0;
     r3g.UseProgram(0);
     for(int i=0;i<4;i++)r3g.DeleteProgram(programs[i]);

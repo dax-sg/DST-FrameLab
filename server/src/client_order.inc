@@ -36,14 +36,13 @@ static inline int fl_needs_game_order(const SjSrvFindEntItem *items,size_t n) {
 
 /* Share only a short-lived choice of algorithm between nearby requests.
  * If several similar queries found ambiguous distances, try ordering fresh
- * results in the game first. Never memoize a point, a match, or a rank.
+ * results in the game first. This hint never authorizes order replay.
  * A collision here can only select the existing native search. Unlike a
  * tag summary, this hint is not consulted to exclude a single entity. */
-typedef struct FlOrderChoice { uint32_t key; uint8_t repeats,uses; uint16_t reserve; } FlOrderChoice;
-static FlOrderChoice fl_order_choices[512];
 static uint64_t fl_order_hints;
 static inline void fl_forget_orders(void) {
-    memset(fl_order_choices,0,sizeof(fl_order_choices));
+    fl_space.repeat.ready=0;
+    memset(fl_space.choices,0,sizeof(fl_space.choices));
 }
 static inline uint32_t fl_query_shape(float x,float y,float z,float radius,
     const uint32_t *must,int nm,const uint32_t *cant,int nc,const uint32_t *oneof,int no) {
@@ -67,7 +66,7 @@ static inline uint16_t fl_order_capacity(size_t n) {
     return (uint16_t)(n+n/8u);
 }
 static inline int fl_prefer_engine(uint32_t key,size_t *reserve) {
-    FlOrderChoice *c=&fl_order_choices[key>>23];
+    FlOrderChoice *c=&fl_space.choices[key>>23];
     if(!c->uses || key!=c->key)return 0;
     --c->uses;
     ++fl_order_hints;
@@ -75,12 +74,17 @@ static inline int fl_prefer_engine(uint32_t key,size_t *reserve) {
     return 1;
 }
 static inline void fl_note_ambiguity(uint32_t key,size_t n) {
-    FlOrderChoice *c=&fl_order_choices[key>>23];
+    FlOrderChoice *c=&fl_space.choices[key>>23];
     unsigned seen=(c->key==key)?c->repeats:0u;
     if(seen<4u) ++seen;
-    *c=(FlOrderChoice){key,(uint8_t)seen,(uint8_t)((1u<<seen)-2u),fl_order_capacity(n)};
+    /* One extra preference for the second *live* observation. After a
+     * dense tie, use an odd budget (1/3/7/15). Rechecking a full pair
+     * then starts at its first query, not between the two observations.
+     * This changes routing only, never eligibility to reuse an order. */
+    const unsigned paired=n>=FL_REPLAY_MIN && n<=FL_REPLAY_MAX;
+    *c=(FlOrderChoice){key,(uint8_t)seen,(uint8_t)((1u<<seen)-2u+paired),fl_order_capacity(n)};
 }
 static inline void fl_note_clear_order(uint32_t key) {
-    FlOrderChoice *c=&fl_order_choices[key>>23];
+    FlOrderChoice *c=&fl_space.choices[key>>23];
     if(c->key==key)c->repeats=0;
 }

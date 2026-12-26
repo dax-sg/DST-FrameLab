@@ -37,6 +37,8 @@ for _,client in ipairs({true,false}) do
             return "H:\\Steam Library\\custom_ugc\\content\\322330\\"
         end
         if mode=="missingroot" then ctx.injector=nil end
+        if mode=="badhost" then ctx.injector=true end
+        if mode=="strictroot" then ctx.injector=setmetatable({},{__index=function()error("host not ready")end}) end
         local preload,loadargs
         g.package={loadlib=function(path,symbol)
             opened[#opened+1]=path
@@ -67,7 +69,7 @@ for _,client in ipairs({true,false}) do
         check(#opened==0,"No local fallback for Workshop IDs")
         ctx.import("plugin_main.lua")
         if mode=="id" or mode=="role" or mode=="worldgen" or mode=="nojit" or mode=="nowin" or mode=="already"
-            or mode=="path" or mode=="missingroot" or mode=="throwroot" then
+            or mode=="path" or mode=="missingroot" or mode=="badhost" or mode=="strictroot" or mode=="throwroot" then
             check(#opened==0 and not loadargs,"unexpected native entry: "..mode)
             return
         end
@@ -83,7 +85,7 @@ for _,client in ipairs({true,false}) do
         local defaults=mode=="defaults"
         local assets=mode=="scripts" and 0 or 1
         local workers,mb=defaults and 2 or 4,defaults and 256 or 128
-        local args=client and {enabled and 1 or 0,0,assets,workers,mb,0} or {enabled and 1 or 0,0,0,0,0,0}
+        local args=client and {enabled and 1 or 0,0,assets,workers,mb,0} or {enabled and 1 or 0,0,0,0,0,0,1}
         check(table.concat(loadargs,",")==table.concat(args,","),"main configuration")
         if preload then
             local warm=client and {workers,assets,mb} or {2}
@@ -94,7 +96,7 @@ for _,client in ipairs({true,false}) do
         check(logged==ok,"false prewarm confirmation")
     end
     for _,mode in ipairs({"active","off","scripts","defaults","absent","throwresolve","throwpre","refuse",
-        "role","worldgen","nojit","nowin","already","missingroot","throwroot"}) do trial(mode) end
+        "role","worldgen","nojit","nowin","already","missingroot","badhost","strictroot","throwroot"}) do trial(mode) end
     for _,bad in ipairs({"workshop-0","workshop-01","workshop-bad","workshop-1234-x","workshop-1/../2",
                           "Workshop-aaa","workshop-123456789012345678901"}) do trial("id",bad) end
     for _,bad in ipairs({"","../mods","C:/data/../mods","D:relative","C:/./x","//server/share","C:/x:bad",

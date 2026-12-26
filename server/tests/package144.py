@@ -31,6 +31,8 @@ def read_package(stage, archive=None):
                for name in ("modinfo.lua", "modmain.lua", "plugin_main.lua", "framelab_runtime.lua", "modicon.xml", "modicon.tex", "plugin.json")}
     sources["NOTICE.txt"] = ROOT / "localmod" / "NOTICE.txt"
     sources["framelab_health.lua"] = ROOT.parent / "loading/scripts/framelab_health.lua"
+    sources["framelab_startup.lua"] = ROOT.parent / "loading/scripts/framelab_startup.lua"
+    sources["framelab_population.lua"] = ROOT/"localmod/FrameLab/framelab_population.lua"
     sources["framelab_world.lua"] = ROOT.parent / "loading/scripts/framelab_world.lua"
     sources.update({"licenses/"+file.name:file for file in (ROOT / "licenses").glob("*.txt")})
     sources["licenses/miniz.txt"] = ROOT.parent / "loading/third_party/miniz/LICENSE"
@@ -64,7 +66,7 @@ def verify(args):
     close = bind(vm, "lua_close", None, P)
     payload = read_package(args.stage, args.archive)
     entry = payload[NAME+"framelab_runtime.lua"]
-    if entry.count(b"v=1.10.0 mod=1") != 2 or b"candidate=" in entry:
+    if entry.count(b"v=1.12.0 mod=1") != 2 or b"candidate=" in entry:
         raise RuntimeError("Expected both release diagnostics")
     cfg = json.loads(payload[NAME+"plugin.json"])
     if cfg["id"] != "framelab.windows.world" or cfg["lua"]["entry"] != "plugin_main.lua":
@@ -85,7 +87,7 @@ def verify(args):
                 raise RuntimeError(name + ": " + error(L, -1, None).decode("utf8", errors="replace"))
 
         run(payload[NAME+"modinfo.lua"], "modinfo.lua")
-        run(b"""assert(version=="1.10.0" and server_only_mod and not client_only_mod)
+        run(b"""assert(version=="1.12.0" and server_only_mod and not client_only_mod)
 assert(not all_clients_require_mod and dst_compatible)
 GLOBAL=_G
 local f,err=package.loadlib("./FrameLabWorld.dll","luaopen_framelab_dst")
@@ -110,7 +112,7 @@ assert(not FrameLabSnapshot and not c_framelab)
     finally:
         close(L)
         os.chdir(here)
-    print("PASS FrameLab 1.10.0", len(payload), "staged members, modinfo, native entry, client and worldgen opt-out")
+    print("PASS FrameLab 1.12.0", len(payload), "staged members, modinfo, native entry, client and worldgen opt-out")
     print("Runtime DLL SHA-256", hashlib.sha256(dll).hexdigest())
 
 

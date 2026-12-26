@@ -8,7 +8,7 @@
 #include <string.h>
 #include <stdbool.h>
 #include <stddef.h>
-#include "../src/cpu_split.inc"
+#include "../../core/native/cpu_split.inc"
 
 static int checks, plans;
 #define CHECK(e) do { ++checks; if (!(e)) { fprintf(stderr,"FAIL line %d: %s\n",__LINE__,#e); exit(1); } } while (0)

@@ -26,7 +26,7 @@ emit(fmt("r3_selected=%s r3_installed=%s R3=%d R2=%d mesh=%d legacy=%d ob=%d ren
     a.batch_mode,a.high_view_bloom,a[68],a[52],a[54]))
 emit("ram="..G.tostring(a.loading))
 local before=tween.GetStats()
-local owner=k.native and k.native_build==11200 and k.game_build==768736 and k.wildrender_dll
+local owner=k.native and k.native_build==11500 and k.game_build==768736 and k.wildrender_dll
     and k.render_deferred and k.wildrender and k.animation_tween and k.animation_tween_api
     and a.r3.selected and not a.r3.installed and a.r3.status==-2 and not mode(true)
     and a.mesh_requested==0 and a.mesh_option==0 and a.batch_mode==0 and a.high_view_bloom==0

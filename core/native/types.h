@@ -1,0 +1,205 @@
+/* Derived from f1sherb0y/StarveJIT, v1.1.3, commit 6adf215, MIT.
+ * Copyright (c) 2026 f1sherb0y (StarveJIT contributors).
+ * Changes by FrameLab: adapted for the fesily plugin ABI, shared startup plan,
+ * VM-specific guards, fallback paths, instrumentation. See licenses/StarveJIT.txt.
+ */
+#ifndef STARVEJIT_WIN64_SRV_UNIT_TEST
+#include "../spatial/cache.h"
+
+/* Win64 LLP64 zlib 1.2.3 z_stream (uLong = 4B -> 88 bytes = 0x58).
+   Verified in inflateInit2_ @ 0x26f502: `cmp r9d, 0x58`. */
+typedef struct SjZStreamWin64 {
+  const uint8_t *next_in;   /* +0x00 */
+  uint32_t       avail_in;  /* +0x08 */
+  uint32_t       total_in;  /* +0x0c */
+  uint8_t       *next_out;  /* +0x10 */
+  uint32_t       avail_out; /* +0x18 */
+  uint32_t       total_out; /* +0x1c */
+  char          *msg;       /* +0x20 */
+  void          *state;     /* +0x28 */
+  void          *zalloc;    /* +0x30 */
+  void          *zfree;     /* +0x38 */
+  void          *opaque;    /* +0x40 */
+  int32_t        data_type; /* +0x48 */
+  uint32_t       adler;     /* +0x4c */
+  uint32_t       reserved;  /* +0x50 */
+  uint32_t       pad54;     /* +0x54 */
+} SjZStreamWin64;
+
+#include "../physics/adjacency.h"
+
+/* Opt 17: Bullet Step Pipeline Fast structs */
+#define SJ_SRV_BT_DAMP_CACHE_SIZE 8u
+
+typedef struct SjSrvBtDampCacheSlot {
+  uint32_t damp_bits;
+  uint32_t dt_bits;
+  float    factor;
+  uint32_t valid;
+} SjSrvBtDampCacheSlot;
+
+typedef struct SjSrvBtDampCache {
+  SjSrvBtDampCacheSlot slots[SJ_SRV_BT_DAMP_CACHE_SIZE];
+} SjSrvBtDampCache;
+
+typedef struct SjSrvBtUfElem {
+  int32_t m_id;
+  int32_t m_sz;
+} SjSrvBtUfElem;
+
+typedef struct SjWinZipEntry {
+  uint32_t hash;
+  uint32_t local_hdr_off;
+  uint32_t comp_size;
+  uint32_t uncomp_size;
+  uint16_t method;
+  uint16_t flags;
+  uint16_t name_len;
+  uint32_t name_off;
+} SjWinZipEntry;
+
+typedef struct SjWinZipIndex {
+  const uint8_t *base;
+  size_t         size;
+  size_t         data_end;
+  SjWinZipEntry *slots;
+  uint32_t       cap;
+  uint32_t       mask;
+  uint32_t       count;
+} SjWinZipIndex;
+
+/* MSVC cAnimManager sorted vector entry layouts (verified @ 0x13f0a0, 0x13f260) */
+typedef struct SjMsvcBuildEntry {
+  uint32_t hash;      /* +0x00 */
+  uint32_t pad04;     /* +0x04 */
+  void    *debug_str; /* +0x08 */
+  void    *build_ptr; /* +0x10 */
+} SjMsvcBuildEntry;
+
+typedef struct SjMsvcAnimEntry {
+  uint32_t hash;                 /* +0x00 */
+  uint32_t pad04;                /* +0x04 */
+  void    *debug_str;            /* +0x08 */
+  uint8_t  bank_anim_data[0x40]; /* +0x10..+0x4f */
+} SjMsvcAnimEntry;
+
+typedef struct SjMsvcBankEntry {
+  uint32_t         hash;        /* +0x00 */
+  uint32_t         pad04;       /* +0x04 */
+  void            *debug_str;   /* +0x08 */
+  void            *alloc_proxy; /* +0x10 */
+  SjMsvcAnimEntry *anim_beg;    /* +0x18 */
+  SjMsvcAnimEntry *anim_end;    /* +0x20 */
+  SjMsvcAnimEntry *anim_cap;    /* +0x28 */
+} SjMsvcBankEntry;
+
+/* Opt 7 v2 & Opt 8 v5: SpatialHash 64-slot cell cache & FindEntities radix item */
+#define SJ_SRV_SH_CELL_HT64_SIZE 64u
+
+typedef struct SjSrvShCellHt64Slot {
+  const void              *sh;
+  const SjMsvcSpatialCell *beg;
+  const SjMsvcSpatialCell *end;
+  const SjMsvcSpatialCell *cell;
+  int32_t                  cx;
+  int32_t                  cz;
+} SjSrvShCellHt64Slot;
+
+typedef struct SjSrvShCellHt64 {
+  SjSrvShCellHt64Slot slots[SJ_SRV_SH_CELL_HT64_SIZE];
+} SjSrvShCellHt64;
+
+#include "../spatial/order.h"
+#endif /* !STARVEJIT_WIN64_SRV_UNIT_TEST */
+
+/* Klei HashedString (16 bytes on Win64 MSVC) */
+typedef struct SjMsvcHashedString {
+  uint32_t    hash;      /* +0x00 */
+  uint32_t    pad04;     /* +0x04 */
+  const char *debug_str; /* +0x08 */
+} SjMsvcHashedString;
+
+typedef struct SjSrvBtPair {
+  void *p0;
+  void *p1;
+  void *algorithm;
+  void *internal_info1;
+} SjSrvBtPair;
+
+typedef struct SjSrvBtHashedCache {
+  void       **vtable;     /* +0x00 */
+  int32_t      pad08;      /* +0x08 */
+  int32_t      m_size;     /* +0x0c */
+  int32_t      m_capacity; /* +0x10 */
+  int32_t      pad14;      /* +0x14 */
+  SjSrvBtPair *m_data;     /* +0x18 */
+} SjSrvBtHashedCache;
+
+/* MSVC Luna<T>::RegType (24 bytes; verified in Entity::Register @ 0x11a980) */
+typedef int (*sj_luna_mfunc_fn)(void *obj, lua_State *L);
+typedef struct SjLunaReg {
+  const char       *name;  /* +0x00 */
+  sj_luna_mfunc_fn  mfunc; /* +0x08 */
+  lua_CFunction     sfunc; /* +0x10 */
+} SjLunaReg;
+
+
+/* Compile-time ABI layout proofs */
+_Static_assert(sizeof(SjMsvcPtrVec) == 32, "MSVC Klei std::vector must be 32B");
+_Static_assert(sizeof(SjMsvcSpatialCell) == 40, "MSVC SpatialCell must be 40B");
+_Static_assert(sizeof(SjZStreamWin64) == 0x58, "Win64 LLP64 z_stream must be 0x58B");
+_Static_assert(offsetof(SjZStreamWin64, state) == 0x28, "z_stream::state must be +0x28");
+_Static_assert(sizeof(SjSrvBtPair) == 32, "Bullet btBroadphasePair must be 32B");
+_Static_assert(sizeof(SjLunaReg) == 24, "MSVC Luna::RegType must be 24B");
+_Static_assert(sizeof(SjMsvcTagSet) == 0x50, "MSVC cTagSet must be 0x50B");
+_Static_assert(sizeof(SjMsvcBuildEntry) == 0x18, "MSVC BuildEntry must be 24B");
+_Static_assert(sizeof(SjMsvcAnimEntry) == 0x50, "MSVC AnimEntry must be 80B");
+_Static_assert(sizeof(SjMsvcBankEntry) == 0x30, "MSVC BankEntry must be 48B");
+_Static_assert(offsetof(SjMsvcBankEntry, anim_beg) == 0x18, "BankEntry::anim_beg +0x18");
+_Static_assert(offsetof(SjMsvcBankEntry, anim_end) == 0x20, "BankEntry::anim_end +0x20");
+_Static_assert(sizeof(SjMsvcHashedString) == 16, "MSVC HashedString must be 16B");
+
+/* =========================================================================
+** Dual-Profile RVA Table & Shared State / Safe Win64 Patching Infrastructure
+** ========================================================================= */
+
+
+#define SRV_TAG_HASH_PLATFORM_WALK    0x383225a1u
+
+FL_GLOBAL const SjWin64EngineRvas *g_srv_rvas FL_INIT(&g_sj_win64_rvas_srv_active);
+FL_GLOBAL uintptr_t                g_srv_base FL_INIT(0);
+FL_GLOBAL sj_dst_opt_srv_log_fn    g_srv_log FL_INIT(NULL);
+static sj_dst_opt_sim_gc_cb_fn  g_srv_sim_gc_client_cb = NULL;
+static int                      g_srv_client_vis_opt_enabled = 0;
+static int                      g_srv_rm3_vismask_opt_enabled = 0;
+static int                      g_srv_opt2_host_dirty = 0;
+static int                      g_srv_opt6_getent_hooked = 0;
+static int                      g_srv_opt31_deref_hooked = 0;
+
+static inline int sj_srv_is_pure_client(void)
+{
+  const uint8_t *nm;
+  if (!g_srv_rvas || !g_srv_rvas->is_client || !g_srv_base)
+    return 0;
+  nm = *(const uint8_t *const *)(g_srv_base + g_srv_rvas->g_netmgr);
+  return (nm != NULL && nm[0x309] == 0u);
+}
+
+/* Matches cNetworkReplicaManager::RemoveReplicaFromAllMaps: three 64-slot
+   OrderedList arrays at self+0x8a8, +0x12a8, +0x1ca8, stride 0x28, size +0x08. */
+static inline int sj_srv_opt2_rm_has_any_entries(const void *self)
+{
+  const uint8_t *base;
+  uint32_t i;
+  if (!self)
+    return 0;
+  base = (const uint8_t *)self + 0x8a8;
+  for (i = 0; i < 64u; i++, base += 0x28) {
+    if (*(const uint32_t *)(base + 0x08) != 0u ||
+        *(const uint32_t *)(base + 0xa00 + 0x08) != 0u ||
+        *(const uint32_t *)(base + 0x1400 + 0x08) != 0u) {
+      return 1;
+    }
+  }
+  return 0;
+}

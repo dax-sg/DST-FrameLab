@@ -17,7 +17,7 @@ static int setup_vm(const wchar_t *path){
 static lua_State *lab_create(void){
   lua_State *L=lab_new();
   if (!L || !fl_vm_layout(L)) return NULL;
-  fl_abi=1; fl_owner=L; fl_owner_thread=GetCurrentThreadId();fl_state=1;
+  fl_context.vm.abi=1; fl_context.vm.owner=L; fl_context.vm.thread=GetCurrentThreadId();fl_context.process.state=1;
   return L;
 }
 
@@ -49,7 +49,7 @@ int wmain(int argc,wchar_t **argv){
         lua_setfield(L,LUA_GLOBALSINDEX,"try_status");
         if(!evaluate(L,j?"jit.off()":"jit.on()") || !evaluate(L,src))return 5;
         lab_close(L);
-        fl_owner=NULL;
+        fl_context.vm.owner=NULL;
     }
     printf("Behavior status passed, calls=%llu hits=%llu nodes=%llu writes=%llu\n",
             fl_tree_calls,fl_tree_hits,fl_tree_nodes,fl_tree_writes);

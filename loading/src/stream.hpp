@@ -2,6 +2,7 @@
 #include "dstfast.hpp"
 #include <filesystem>
 #include <string>
+#include <string_view>
 namespace dst768513 {
 struct Member {
     uint32_t crc, packed, bytes, offset;
@@ -9,7 +10,7 @@ struct Member {
 };
 void start_resources(const std::filesystem::path&,Log);
 void stream_report(const char*) noexcept;
-bool known_animation(const std::string&);
+bool known_animation(std::string_view);
 bool decode_member(const Member&,const unsigned char*,unsigned char*) noexcept;
 void prime_stream(const std::filesystem::path&,unsigned) noexcept;
 void cancel_prime() noexcept;

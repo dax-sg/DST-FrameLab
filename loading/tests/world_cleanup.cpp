@@ -26,8 +26,13 @@ int main(){
         state={arg,nullptr};int n=fn(&state);
         return expected?(n==1&&state.result&&!std::strcmp(state.result,expected)):(!n&&!state.result);
     };
+    EXPECT(fl_space_open(&fl_space,&state));
+    fl_space_reserve(&fl_space,fl_space.snaps,64);
     EXPECT(run(flush,"check","ok")&&run(flush,"typo",nullptr)&&!flushed);
+    EXPECT(fl_space.bytes && fl_space.generation==1);
     EXPECT(run(flush,nullptr,"ok")&&flushed==1);
+    EXPECT(!fl_space.bytes && fl_space.generation==2 && fl_space.owner==&state);
+    EXPECT(fl_space_close(&fl_space,&state));
     EXPECT(run(collision,"check","empty")&&run(roads,nullptr,"empty"));
     Mesh* meshes[]={reinterpret_cast<Mesh*>(&collisions)};
     collisions.meshes={meshes,meshes+1,meshes};

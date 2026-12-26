@@ -101,8 +101,42 @@ void scratch(){
     constexpr size_t MiB=1u<<20;
     CHECK(p.available(MiB)==0&&p.available(8ull<<30)==48*MiB);
     p.trim(48*MiB,drop);
+    {
+        size_t left=5100,right=6000;
+        auto first=p.acquire(left,create);
+        auto other=p.acquire(right,create);
+        CHECK(first&&other&&first!=other&&left==8192&&right==8192);
+        give(first,left);
+        size_t fresh=4700;
+        auto again=p.acquire(fresh,create);
+        CHECK(again==first&&fresh==8192&&p.smallHits==1);
+        // Pending game vectors keep ownership when loading ends.
+        p.trim(0,drop);
+        p.trim(48*MiB,drop); // the next VM opened before the old buffers returned
+        give(other,right);give(again,fresh);
+        CHECK(!p.bytes()&&!p.retained&&all.empty());
+        size_t amount=6200;
+        auto during=p.acquire(amount,[&](size_t n){
+            auto* b=create(n);
+            p.trim(0,drop);p.trim(48*MiB,drop);
+            return b;
+        });
+        CHECK(during&&!p.retained);
+        give(during,amount);
+        CHECK(!p.bytes()&&!p.retained&&all.empty());
+    }
+    // A changed game vector may no longer report its recorded capacity.
+    // Reject the handoff and forget our slot before the original free.
+    for(size_t reported : {0u,5100u,65536u,33554432u}){
+        size_t actual=5100;
+        auto* owned=p.acquire(actual,create);
+        CHECK(owned&&actual==8192&&p.retained==1);
+        CHECK(!p.release(owned,reported));
+        CHECK(!p.bytes()&&!p.retained);
+        drop(owned,actual);
+    }
     size_t n=70000;auto a=p.acquire(n,create);CHECK(n==131072);give(a,n);
-    size_t m=70000;auto b=p.acquire(m,create);CHECK(a==b&&p.hits==1);
+    size_t m=70000;auto b=p.acquire(m,create);CHECK(a==b&&p.hits==2&&p.smallHits==1);
     p.trim(0,drop);CHECK(p.bytes()==m);
     give(b,m);CHECK(!p.bytes()&&!p.retained);
     p.trim(48*MiB,drop);

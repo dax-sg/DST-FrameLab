@@ -19,3 +19,10 @@ FrameLab 是面向 DontStarveLuaJIT2 的独立适配项目，与 Klei、LuaJIT�
 
 运行包打包脚本会将所在工程的 `localmod/NOTICE.txt` 和相应的第三方许可文本一并写入模组目录。独立分发源码或运行包时，请同时保留对应的说明与许可文件。
 
+## 768999 · 来源补充与文字勘误 / Credits and corrections
+
+768999 的 Windows 版本配置另参考了 [StarveJIT v1.2.12](https://github.com/f1sherb0y/StarveJIT/releases/tag/v1.2.12)。已发布的客户端 `NOTICE.txt` 有一处沿用“六页详情”的旧文案。客户端 1.15.0 的状态面板实际有七页，第七页为帧间隔与恢复统计。为便于与工坊版本核对，运行包保留该文件的原始内容。
+
+The Windows profile for build 768999 also references [StarveJIT v1.2.12](https://github.com/f1sherb0y/StarveJIT/releases/tag/v1.2.12). One line in the shipped Chinese client notice mentions six pages. Client 1.15.0 has seven, including frame timing and recovery. The runtime notice is preserved byte for byte for comparison with the Workshop download.
+
+Third-party components retain their individual licenses and credits. This repository does not specify a single additional license for FrameLab's own code. Retain the notices and license files when redistributing applicable components.

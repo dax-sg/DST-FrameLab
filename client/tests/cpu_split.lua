@@ -65,7 +65,7 @@ local function sim(mode,version)
     end
     local env={G=g,owner=owner,ctx={is_client=client},q=query,print=function(line) logs[#logs+1]=line end,
         AddSimPostInit=function(cb) s.posts=s.posts+1 s.start=cb end}
-    s.state=setfenv(assert(loadstring(block.."\nreturn function() return cpu_state end")),env)()
+    s.state,s.stop,s.resume=setfenv(assert(loadstring(block.."\nreturn function() return cpu_state end, stop_cpu, resume_cpu")),env)()
     return s
 end
 for _,mode in ipairs({0,2,-1,"1","missing","error",false,true}) do
@@ -142,5 +142,69 @@ for code=-7,-1 do
     e.code=code
     e.step()
     check(e.cancelled and e.leaves==1 and e.state()~="active","native refusal")
+end
+-- Late callbacks from an abandoned migration must not poll on behalf
+-- of the replacement task, even if a rollback reuses the same world.
+local rollback=sim(1)
+rollback.start()
+local late=rollback.step
+local row=rollback.stop(rollback.world)
+rollback.resume(row)
+late()
+check(rollback.polls==0,"stale CPU timer survived rollback")
+rollback.step()
+check(rollback.polls==1,"rollback timer not active")
+for _,mode in ipairs({"decline","fail","inline"}) do
+    local t=sim(1)
+    local callback,cancelled=nil,0
+    t.world.DoStaticPeriodicTask=function(_,_,cb)
+        callback=cb
+        if mode=="fail" then error("scheduler exception") end
+        if mode=="inline" then
+            t.code=-1
+            cb()
+            return {Cancel=function()cancelled=cancelled+1 end}
+        end
+    end
+    check(pcall(t.start),"scheduler must not abort world init")
+    local polls=t.polls
+    callback()
+    check(t.polls==polls,"late timer after "..mode)
+    if mode=="inline" then
+        check(cancelled==1 and t.leaves==1,"released inline task handle")
+    else
+        check(t.state()=="unavailable" and t.leaves==1,"unavailable scheduler")
+    end
+end
+-- Even a registrar that fails after insertion must not leave an active
+-- listener or start a poll. Retry on the same live world remains valid.
+for _,fault in ipairs({"throw","refuse","removed","reenter"}) do
+    local t=sim(1)
+    local w,stale=t.world,{}
+    local listen=w.ListenForEvent
+    function w:RemoveEventCallback(event,fn)
+        if t.events[event]==fn then t.events[event]=nil end
+    end
+    function w:ListenForEvent(event,fn)
+        listen(self,event,fn)
+        stale[event]=fn
+        if fault=="reenter" and event=="onremove" then
+            t.start()
+        elseif event==(client and "playerdeactivated" or "ms_playerleft") then
+            if fault=="throw" then error("foreign listener") end
+            if fault=="refuse" then return false end
+            if fault=="removed" then stale.onremove() end
+        end
+    end
+    check(pcall(t.start),"listener registration failure")
+    if fault~="reenter" then
+        check(t.state()=="unavailable" and not next(t.events) and t.timers==0,"retired setup")
+        w.ListenForEvent=listen
+        t.start()
+        for _,fn in pairs(stale) do fn(w,t.p) end
+    end
+    check(t.timers==1 and t.polls==0 and not t.cancelled,"stale or duplicate listeners")
+    t.step()
+    check(t.polls==1 and t.state()=="waiting","retry after listener failure")
 end
 print("cpu_split "..arg[1].." checks="..count.." ok")

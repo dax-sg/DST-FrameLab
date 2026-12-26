@@ -1,90 +1,90 @@
-# FrameLab Server 1.10.0 for hosts and dedicated servers
+# FrameLab Server 1.12.0 | Surface, caves and busy worlds
 
-[简体中文](README.md) · [Project](../README.en.md) · [Client guide](../client/README.en.md) · [Changelog](../CHANGELOG.en.md) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184&l=english) · [Runtime ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768736-c1.12.0-s1.10.0/FrameLab-WorldMod-768736-v1.10.0.zip)
+[简体中文](README.md) · [Project](../README.en.md) · [Changelog](../CHANGELOG.en.md) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217184&l=english) · [Runtime ZIP](https://github.com/dax-sg/DST-FrameLab/releases/download/win64-768999-c1.15.0-s1.12.0/FrameLab-WorldMod-768999-v1.12.0.zip)
 
-**Author**  大雄(山哥)  |  Windows x64  |  Tested on Don't Starve Together 768736
+Author 大雄(山哥) | Windows x64 | Tested with DST 768999 and standard DontStarveLuaJIT2 3.7.1
 
-Reduce repeated work in loading, collisions, spatial queries, creature AI and network replication. Players joining your world do not need this mod.
+For hosts and dedicated servers. Reduce repeated work during startup, save restoration, collision checks, nearby entity searches, creature AI and network replication. Guests can join without this mod. For rendering, faster joins and cave travel on your own PC, see [FrameLab Client](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180&l=english).
 
-**Required**  Install and enable the regular edition of [DontStarveLuaJIT2](https://steamcommunity.com/sharedfiles/filedetails/?id=3444078585) on the host or dedicated server. Follow its setup instructions and keep server LuaJIT enabled. Tested with 3.7.0. The host loads the unsigned `FrameLabWorld.dll` from the mod directory.
+## Install or update
 
-## Upgrading from 1.8.0
+- Install and enable the standard edition of [DontStarveLuaJIT2](https://steamcommunity.com/sharedfiles/filedetails/?id=3444078585&l=english) on the machine running the server. Check that server LuaJIT is enabled. A dedicated installation has its own program directory. The prerequisite loads the unsigned `FrameLabWorld.dll` from the mod folder. Use a source you trust.
+- Hosts can enable FrameLab in the world's server mods. On a two-shard server, enable both the prerequisite and FrameLab on Master and Caves. Surface-only servers can use this mod without shard coordination.
+- Updating from 1.11.2 keeps the subscription, save format and all four settings. Save and back up the world first. Let Steam finish downloading, then fully restart both shards. For manual installs, update the complete folder including all scripts.
+- Run `c_framelab_health()` separately on Master and Caves. Look for server 1.12.0 and DLL build 11200. Run `c_framelab_modules()` for V8 revision 81704. If a shard shows an old build, check its download folder, duplicate copies and launch path.
 
-- Keep your subscription, four existing settings and save format. Back up the world before updating. Let downloads finish, save settings and restart both the surface and cave processes.
-- This release supports build 768736 and adds diagnostics on each shard. FrameLab checks the executable and role before installing native features. When a game update changes a required function, affected features can fall back individually.
-- Added checks for entity creation and removal, stale light and rotation reads, collider size changes and large map reads.
-- Use [FrameLab Client](https://steamcommunity.com/sharedfiles/filedetails/?id=3856217180) for local joining, cave transfers, rendering and the six-page graphical panel. Each edition works independently. Servers provide five groups of local console diagnostics and do not require a client component.
+## Changes in 1.12.0
 
-## Check the surface and caves separately
+- **Harvest Mysterious Realm** Fixed missing Lua modules such as `hmrmain/hmr_stacksize_upgrade` during prefab registration. If a file is absent from the directory, the original loader still gets a chance to supply the module. Real errors remain visible.
+- **Restore Fast loading** If you used `FastJoin=0` as a workaround, updates preserve that choice. To resume acceleration, turn Fast loading on for both shards and restart them. Keep the existing save. No replacement scripts are needed.
+- **Test scope** With [Harvest Mysterious Realm 1.1.4.6](https://steamcommunity.com/sharedfiles/filedetails/?id=3609964985&l=english), the in-game host created and reloaded a two-shard world. All ten modules loaded on both shards. A player travelled to the caves and back. We also checked configuration handling in the standalone server scripts.
+- **Troubleshooting** Keep workshop-ID folder names. Empty shards may pause until a player joins. Report the first error on the affected shard.
 
-Use the server console. On a dedicated server run `c_framelab_health()` or `c_framelab_shard()` in both **Master** and **Caves**. Each process reports its own data.
+## The four settings
 
-- **Runtime**  Look for 1.10.0, DLL build 11000, the game and LuaJIT2 versions and the loaded source. Check whether the mod is indexed, enabled, responding and running native code. If an old version appears, check the server's Workshop copy and any local duplicates.
-- **Features**  Check physics, queries, entities, AI, loading and save reading individually. An unknown game build may keep stock behavior. Restart the affected process if a setting is pending.
-- **Compatibility**  Check duplicate copies, other runtimes and independent loading plugins. Avoid combining this edition with StarveJIT, an older server copy or another fast loader.
-- **RAM loading**  Check prefetch, decompression, hits and failures. The old decompression entry and fast loading are reported separately. Some figures include shared memory. A dash means a reading is unavailable.
-- **Saves and transfers**  Check the latest read result and elapsed time on this shard. World setup still needs to finish after decoding. Fast cave transfers are controlled by each client.
+- **Fast loading | On** Each shard preloads and decompresses scripts in RAM, prioritizing files requested now. Reuse verified Workshop paths, translations and mod sources. Learn the read order for this mod set during the session. Recheck changed files. Encrypted scripts, unknown formats and custom loaders retain their original handling.
+- **Large save support | Automatic** If supported world, cave or entity group data hits the LuaJIT constant limit during compilation, retry in RAM without rewriting the save. You can select Off or Auto + details. Check `c_framelab_save()`. World initialization still has to finish. This cannot repair arbitrary corruption.
+- **CPU split | Off** Playing and hosting on the same PC? Set both mods to Auto, restart and join the same world. With enough physical cores, the two processes can use separate cores. Existing affinity restrictions or a missing match can prevent activation. Check both for `cpu_split=active`.
+- **Loading profiler | Off** For diagnostics, set a separate `LOADPROF_OUT` folder for each shard and restart. Acceleration caches reside in RAM and are released on exit. Normal saves and logs still go to disk. No large disk cache is created.
 
-**Language**  Mod settings and diagnostics follow the local language. Chinese locales show Chinese and other locales use English. Use the console of the affected shard for remote diagnostics.
+## Startup, saves and caves
 
-## How to choose the four settings
+**Lua startup** prepares scripts, translations and prefab data early. The game can read a requested file while prefetch is pending. Name indexes are built on demand. Custom searchers keep their original path. Script buffers can be released or reused as loading progresses.
 
-- **Fast loading | On**  Each shard preloads and decompresses script packages in RAM, prioritizing requested files. Reuses validated mod sources, translations, paths and indexes. Changes trigger new checks. Unsupported formats and custom loaders can use the game's original path.
-- **Large save support | Automatic**  Only a LuaJIT per-function limit of 65,536 constants triggers a retry for supported surface maps, caves and prefab groups. Choose Off, Automatic or Auto + details. Recovery works in memory and never rewrites saves. It cannot fix arbitrary corruption.
-- **CPU split | Off**  Hosting and playing on one PC? Choose Auto (same PC) on both editions, restart and join the same world. Separate physical cores are used when affinity and core count allow. Look for `cpu_split=active` on both sides.
-- **Loading profiler | Off**  For diagnostic records, enable the setting and specify a separate `LOADPROF_OUT` folder for each process before launch. Loading caches stay in memory and disappear on exit. No large disk cache is built. Normal game saves and logs continue.
+**Entity restoration** reduces repeated event table creation and indexing. Only recognized stock functions are eligible. Skins, custom paths, special metatables and other mods' hooks keep their usual handling. The game owns spawn order, references and post-processing.
 
-**Very large caves**  Run `c_framelab_save()` for the last parse. Detailed mode logs byte counts, elapsed time and results without save contents. A recovered or decoded result means basic structure checks passed. Older formats may still need a game upgrade. Unsupported data retains the original error handling.
+**Shard coordination** runs with Fast loading on matched local dedicated shards in one Windows session. Use the same executable, cluster and storage options with explicit Master and Caves roles. The wait budget is about 2.3 seconds for an already restored shard. The game handles connections, retries and player readiness. New maps may take longer when the generator retries missing required objects. Timing depends on the seed and world settings.
 
-## Collisions, precision and simulation time
+## Physics and simulation time
 
-- **Collision filtering**  A dynamic bounding volume tree excludes distant objects while preserving pair order and touching boundaries. Deep trees use the stock traversal. Removing an object only clears the pairs that involve it.
-- **Physics updates**  Reduce repeated damping, motion and contact prediction, inertia and island sorting work. Validate sphere, capsule and cylinder dimensions and component ownership before updates. Keep game callbacks.
-- **Precision**  `BulletStepMode=0` by default. Retains stock step length, substep budget, contacts, constraint solving and collision callbacks. Check any custom `framelab.ini` left over from an older installation.
-- **World time**  Spreads a short backlog across later ticks at normal speed. Under sustained load it can catch up by at most one extra step per update within the game's cap. Pause, reset and speed changes follow the game. Heavy worlds can still run below 30 TPS.
+- A dynamic bounding box tree filters distant objects while preserving candidate order and touching boundaries. Removal cleans up related pairs. Deep trees and special callbacks retain stock handling.
+- Reduced duplicate damping, motion prediction, inertia and grouping work. Shape updates check sphere, capsule and cylinder dimensions and ownership. Physics buffers are pooled by size.
+- The default `BulletStepMode=0` preserves stock time steps, substeps, contacts, constraint solving and collision callbacks. Check `framelab.ini` if your server previously used manual overrides.
+- At normal speed, brief backlogs are spread over later updates. Under sustained load the server may catch up by one extra step per update within game limits. Pause and speed changes follow game rules. Overloaded machines can still fall below 30 TPS.
 
-## Entities, creature behavior and replication
+## Large bases, combat and replication
 
-- **Spatial queries**  `FindEntities` and registered queries check grid tags first. Dense cells are filtered in groups of 64 in original order, then live positions, tags and validity are checked. Result limits, duplicate conditions and near ties retain stock handling.
-- **Entity lifetime**  Faster GUID lookups check generations and component ownership. Skip idle pools and invalid entities. Special following, teleport and wake callbacks stay with the game. Creation errors are preserved to avoid duplicate spawns.
-- **AI**  For recognized rabbit feeding and spider threat checks, exclude only clear misses. Lua evaluates potential hits and mod callbacks. Behavior trees write changed states in order. Custom `SaveStatus`, complex trees and trees over 192 nodes keep stock processing. AI frequency and decision order stay intact.
-- **Networking**  Reuse bitstreams, avoid unchanged replication work and filter by visibility while preserving protocol, RPC channels and update frequency.
+- **Spatial queries** A second cache slot can serve nearby queries. FindEntities filters cells and tags before checking live distances, GUIDs and component ownership. Changed order or invalid data triggers a fresh lookup. Each caller receives its own result table.
+- **Creature AI** Selected checks such as rabbit foraging and spider threat detection can rule out ineligible targets early. Mod callbacks go back to Lua. Behavior tree order, AI frequency and targeting rules are preserved.
+- **Network and entities** Reduce repeated bitstream and unchanged-state work. Keep the existing protocol, RPCs and sync rate. Following, teleportation and wake-up callbacks remain under game control.
 
-## Windows dedicated server example
+## Windows server setup
 
-Add missing downloads in `mods/dedicated_server_mods_setup.lua`.
+Add missing lines to `mods/dedicated_server_mods_setup.lua`.
 
 ```lua
 ServerModSetup("3444078585")
 ServerModSetup("3856217184")
 ```
 
-Merge these entries into the returned table in each shard's `modoverrides.lua`. Keep existing `configuration_options` and avoid duplicate keys.
+Merge these entries into the return table of each shard's `modoverrides.lua`. Keep existing `configuration_options` and other mods.
 
 ```lua
 ["workshop-3444078585"] = { enabled = true },
 ["workshop-3856217184"] = { enabled = true },
 ```
 
-Restart both shards. Run `c_framelab()` twice about 10 seconds apart. TPS is the tick rate. `Bullet_ms/tick` measures physics cost. skipped counts skipped physics substeps and `deferred_ms` shows pending time. Check queries, tree_walks and BrainQueue for activity. Include versions, shard name and relevant errors in reports.
+Run `c_framelab_shard()` for local diagnostics in English or Chinese. Sample `c_framelab()` about 10 seconds apart to compare TPS, `Bullet_ms/tick`, skipped and deferred_ms. The client panel is local. Avoid stacking StarveJIT or standalone fast loaders. Include the shard and game and prerequisite versions in reports. Remove account details and keys.
 
-## Settings and defaults
+## Manual installation
+
+Extract the `FrameLab` folder from the runtime ZIP into the game's `mods/` directory. Check that `mods/FrameLab/modinfo.lua` sits next to `FrameLabWorld.dll`. Install the prerequisite separately. Enable only one copy of FrameLab for this role. The [source archive requires a build](../BUILD.md).
+
+The Workshop examples above use subscription IDs. For a local install, use the actual folder name `FrameLab` on both shards and keep the rest of your mod list.
+
+## Configuration reference
+
+These values come from [modinfo.lua for 1.12.0](localmod/FrameLab/modinfo.lua). Defaults apply to new installs and missing options. Updates preserve saved choices.
 
 | In-game label | Key | Default | Choices |
 | --- | --- | --- | --- |
-| CPU split | `CpuSplit` | Off | 0 Off, 1 Auto (same PC) |
-| Fast loading | `FastJoin` | On | 0 Off, 1 On |
-| Large save support | `LargeSaveMode` | Automatic | 0 Off, 1 Automatic, 2 Auto + details |
-| Loading profiler | `FastProfile` | Off | 0 Off, 1 On |
+| CPU split | `CpuSplit` | `0` Off | `0` Off · `1` Auto (same PC) |
+| Fast loading | `FastJoin` | `1` On | `0` Off · `1` On |
+| Large save support | `LargeSaveMode` | `1` Automatic | `0` Off · `1` Automatic · `2` Auto + details |
+| Loading profiler | `FastProfile` | `0` Off | `0` Off · `1` On |
 
-## Manual installation and file checks
+## Credits
 
-Extract the complete `FrameLab` folder into `mods`. Keep `modinfo.lua` and `FrameLabWorld.dll` side by side. Enable either the local copy or the Workshop copy. To use a source archive, follow the [build instructions](../BUILD.md) first.
+Includes adaptations from StarveJIT by f1sherb0y and contributors (MIT). Uses DontStarveLuaJIT2 by fesily and contributors (Apache-2.0) and LuaJIT. Collision tree traversal references Bullet 3.25. Licenses and credits included. AI-assisted cover and icon.
 
-The setup examples above use Workshop IDs. For a local server install, keep the prerequisite settings and use `["FrameLab"] = { enabled = true },` for this folder. Do not also enable `workshop-3856217184`.
-
-[Settings source](localmod/FrameLab/modinfo.lua) · [File checksums](../docs/release-1120-1100/files.json) · [Verification](../docs/release-1120-1100/README.md)
-
----
-
-[Credits and licenses](../NOTICE.md)  Includes adaptations from StarveJIT by f1sherb0y and contributors (MIT). Uses DontStarveLuaJIT2 by fesily and contributors (Apache-2.0) and LuaJIT. Collision traversal references Bullet 3.25. Credits and licenses included. AI-assisted cover and icon.
+[Build](../BUILD.md) · [Release checks](../docs/release-1150-1120/README.md) · [Notices and corrections](../NOTICE.md)

@@ -1,4 +1,5 @@
 #define FL_UNIT 1
+#define FL_UNIT_PLAN 1
 /* Tests compile the actual plugin source. Nothing is installed into a game. */
 #include "../src/framelab.c"
 #ifdef FL_BUNDLED_LOADING
@@ -6,6 +7,7 @@ static int mock_loading_owns_zip;
 int fl_loading_owns_zip(void) {return mock_loading_owns_zip;}
 #endif
 #include "upstream.inc"
+#include "../../core/tests/cache_p17.inc"
 #include "stability117.inc"
 #include "stability124.inc"
 #include "spatial130.inc"
@@ -23,10 +25,10 @@ static void test_options(void) {
     if (!n || n>=MAX_PATH || !GetTempFileNameW(folder,L"flb",0,file)) {
         CHECK(0,"transient ini");return;
     }
-    fl_client=1;
+    fl_context.process.client=1;
 #ifdef FL_BUNDLED_LOADING
     for(int client=0;client<=1;++client){
-        fl_client=client;
+        fl_context.process.client=client;
         mock_loading_owns_zip=0;
         int original=fl_config_at(file);
         CHECK((original&FL_ZIP)!=0,"FrameLab script loader is retained by default");
@@ -38,12 +40,12 @@ static void test_options(void) {
         CHECK(fl_config_at(file)==(FL_ZIP|1),"disabled V6 leaves the override intact");
         CHECK(WritePrivateProfileStringW(L"FrameLab",L"Features",NULL,file),"clear V6 override");
     }
-    fl_client=1;
+    fl_context.process.client=1;
 #endif
     CHECK(fl_config_at(file)==268435199 && !fl_physics_mode && fl_net_budget==5,"client safe default");
     CHECK(!fl_trace_cache && !fl_tag_index,"server-only defaults");
     CHECK(!fl_filter_enabled && !fl_roster_enabled,"no client AI shortcuts");
-    fl_client=0;
+    fl_context.process.client=0;
     CHECK(fl_config_at(file)==33554175 && fl_trace_cache && fl_tag_index,"dedicated safe default");
 #define SETOPT(key,v) CHECK(WritePrivateProfileStringW(L"FrameLab",L##key,L##v,file),"test option")
     CHECK(fl_status_enabled && fl_pairs_enabled && fl_groups_enabled,"dedicated feature defaults");
@@ -92,7 +94,7 @@ static void test_options(void) {
     SETOPT("LuaDispatch","0");
     CHECK(!(fl_config_at(file)&(FL_LUNA|FL_DIRECT)),"safe method prerequisite");
     SETOPT("ClientPacketBudgetMs","0");
-    fl_client=1;
+    fl_context.process.client=1;
     CHECK(!(fl_config_at(file)&FL_FIFO),"disable packet limit");
     SETOPT("ClientPacketBudgetMs","7");
     CHECK((fl_config_at(file)&FL_FIFO) && fl_net_budget==7,"packet time");
@@ -109,7 +111,7 @@ static void test_options(void) {
     SETOPT("Features","-1");
     CHECK(fl_config_at(file)<0,"invalid feature set");
 #undef SETOPT
-    fl_client=0;
+    fl_context.process.client=0;
     fl_net_budget=5;
     fl_physics_mode=0;
     CHECK(DeleteFileW(file),"INI cleanup");
@@ -229,15 +231,32 @@ static void test_activation(void) {
     ds_plugin_registration_v1 empty={0};
     CHECK(!ds_plugin_register_v1(&empty),"partial service registry");
     lua_State owner={0}, generator={0};
-    fl_state=1; fl_owner=&owner; fl_abi=1; fl_client=0;
+    fl_context.process.state=1; fl_context.vm.owner=&owner; fl_context.vm.abi=1; fl_context.process.client=0;
+    SjMsvcBuildEntry cached={0};
+    cached.build_ptr=&owner;
+    sj_srv_anim_cache_store_build(&owner,&cached,&cached+1,0,0);
+    int retained=0;
+    CHECK(fl_space_open(&fl_space,&owner),"open world");
     fl_lua_event(0,NULL);
-    CHECK(fl_owner==&owner && fl_abi==1,"new temporary worldgen state");
+    CHECK(fl_context.vm.owner==&owner && fl_context.vm.abi==1,"new temporary worldgen state");
     fl_lua_event(2,&generator);
     fl_lua_event(1,&generator);
-    CHECK(fl_owner==&owner && fl_abi==1,"unrelated close leaves game VM intact");
+    CHECK(fl_context.vm.owner==&owner && fl_context.vm.abi==1,"unrelated close leaves game VM intact");
+    CHECK(sj_srv_anim_cache_lookup_build(&owner,&cached,&cached+1,0,&retained)==&owner &&
+          retained && fl_space.owner==&owner,"worldgen close preserves the owner");
     fl_lua_event(1,&owner);
-    CHECK(fl_owner==NULL && !fl_abi,"closing actual game VM invalidates its registration");
-    fl_state=0;
+    CHECK(!sj_srv_anim_cache_lookup_build(&owner,&cached,&cached+1,0,&retained) &&
+          !retained && !fl_space.owner && !fl_space.bytes,"world teardown releases both caches");
+    size_t freed=fl_space.released;
+    fl_lua_event(1,&owner);
+    CHECK(freed==fl_space.released && !fl_space.owner,"second close is inert");
+    CHECK(fl_space_open(&fl_space,&generator),"next world can bind");
+    fl_context.vm.owner=&generator;fl_context.vm.abi=1;
+    fl_lua_event(1,&owner);
+    CHECK(fl_space.owner==&generator && fl_context.vm.owner==&generator,"late close cannot retire the next owner");
+    fl_lua_event(1,&generator);
+    CHECK(fl_context.vm.owner==NULL && !fl_context.vm.abi,"closing actual game VM invalidates its registration");
+    fl_context.process.state=0;
     CHECK(fl_plan_all(-1)==-5 && fl_plan_all(64)==-5 && fl_plan_all(32)==-5,"invalid configurations");
     uint8_t memory[128]={0},after[64]={1};
     g_srv_base=(uintptr_t)memory;
@@ -328,11 +347,13 @@ static int file_check(const wchar_t *path,int client) {
     *slot^=1;
     CHECK(!fl_meter_signature() && !fl_count,"moved vtable target refused before staging");
     *slot^=1;
+    fl_audit_begin(client);
     int state=fl_plan_all(FL_ALL);
+    fl_audit_end(state);
     printf("DST profile " FL_BUILD_TEXT " %s preflight=%d sites=%d\n",client?"host":"server",state,fl_count);
     CHECK(state==1 && fl_count>65,"all planned sites matched");
     const uint8_t *entry=image+g_srv_rvas->spatial.em_upd_ent_pos;
-    CHECK(fl_em_site && fl_em_site->address==entry && fl_em_site->length==10 &&
+    CHECK(fl_em_site && fl_em_site->address==entry && fl_em_site->length==FL_EM_ENTRY_SIZE &&
           !fl_em_is_ours(entry),"joined movement requires an installed manager, not a pending one");
     CHECK(g_srv_spawn_prefab_ok,"stock error reporting entry verified");
     fl_drop_plan();
@@ -347,13 +368,7 @@ static int file_check(const wchar_t *path,int client) {
           "movement optimization disabled means no joined dispatch");
     fl_drop_plan();
     if(!client){
-#if FL_GAME_BUILD == 765779
-        const unsigned calls[]={0x3919f5u,0x391a09u,0x391bf3u,0x391c11u};
-#elif FL_GAME_BUILD == 768513
-        const unsigned calls[]={0x396065u,0x396079u,0x396263u,0x396281u};
-#else
-        const unsigned calls[]={0x396025u,0x396039u,0x396223u,0x396241u};
-#endif
+        const unsigned calls[]={FL_RVA_TREE_CALL_A,FL_RVA_TREE_CALL_B,FL_RVA_TREE_CALL_C,FL_RVA_TREE_CALL_D};
         for(unsigned n=0;n<4;++n) {
             unsigned last=calls[n]+4;
             image[last]^=1;
@@ -444,8 +459,8 @@ static int file_check(const wchar_t *path,int client) {
     fl_drop_plan();
     image[g_srv_rvas->bullet.sync_motion_states]^=1;
     CHECK(fl_plan_resilient(FL_ALL)==1 && fl_retry_count==2 &&
-          fl_disabled_mask==(128|FL_DIRECT) && (fl_flags&FL_SPATIAL) && (fl_flags&FL_NET) &&
-          !(fl_flags&FL_DIRECT) && !g_srv_direct_verified && !g_srv_phys_update_active_hooked,
+          fl_disabled_mask==(128|FL_DIRECT) && (fl_context.process.flags&FL_SPATIAL) && (fl_context.process.flags&FL_NET) &&
+          !(fl_context.process.flags&FL_DIRECT) && !g_srv_direct_verified && !g_srv_phys_update_active_hooked,
           "two independent faults only disable the affected groups");
     fl_drop_plan();
     image[g_srv_rvas->bullet.sync_motion_states]^=1;
@@ -470,9 +485,58 @@ static int file_check(const wchar_t *path,int client) {
 #endif
 
 #include "../../profiles/regression.inc"
+/* Concurrent first publication, all four size classes and cross-thread free.
+ * Hold distinct live allocations until every producer has completed. */
+enum { slab_threads=8, slab_items=1536 };
+static void *slab_live[slab_threads][slab_items];
+static DWORD WINAPI slab_worker(void *arg) {
+    unsigned id=(unsigned)(uintptr_t)arg;
+    for (unsigned i=0;i<slab_items;i++) {
+        size_t n=64u<<((i+id)&3u);
+        unsigned char *p=sj_srv_bt_slab_alloc(n,64);
+        if(!p || ((uintptr_t)p&63u))return 1;
+        memset(p,(unsigned char)(1+id),n);
+        slab_live[id][i]=p;
+    }
+    return 0;
+}
+static void test_slab_workers(void) {
+    HANDLE threads[slab_threads]={0};
+    for(unsigned i=0;i<slab_threads;i++){
+        threads[i]=CreateThread(NULL,0,slab_worker,(void *)(uintptr_t)i,0,NULL);
+        CHECK(threads[i]!=NULL,"slab launch");
+    }
+    for(unsigned i=0;i<slab_threads;i++)if(threads[i]){
+        DWORD code=1;
+        if(WaitForSingleObject(threads[i],10000)!=WAIT_OBJECT_0)exit(3);
+        CHECK(GetExitCodeThread(threads[i],&code)&&!code,"slab worker");
+        CloseHandle(threads[i]);
+    }
+    for(unsigned i=0;i<slab_threads;i++)for(unsigned j=0;j<slab_items;j++){
+        const unsigned cls=(j+i)&3u;
+        unsigned char *p=slab_live[i][j];
+        uintptr_t off=(uintptr_t)p-(uintptr_t)sj_srv_bt_slab_ensure_arena();
+        CHECK(p && (off>>SJ_BT_SLAB_CLASS_SHIFT)==cls &&
+              p[0]==i+1 && p[(64u<<cls)-1]==i+1,"slab ownership and size");
+        sj_srv_bt_slab_free(p);
+    }
+    for(unsigned i=0;i<4;i++){
+        size_t n=64u<<i, used=g_bt_class[i].bump;
+        void *p=sj_srv_bt_slab_alloc(n,64);
+        CHECK(p&&used==g_bt_class[i].bump&&used<=g_bt_class[i].committed,"slab reuse");
+        sj_srv_bt_slab_free(p);
+    }
+    void *foreign=sj_srv_bt_slab_alloc(1024,128);
+    CHECK(foreign&&!((uintptr_t)foreign&127),"non-slab fallback");
+    sj_srv_bt_slab_free(foreign);
+    puts("Bullet arena: 8 workers, 12288 live slots, cross-thread frees, reuse and fallback");
+}
 int wmain(int argc,wchar_t **argv) {
+    if(argc==4 && !wcscmp(argv[3],L"--audit-plan")) {fl_audit_requested=1; --argc;}
     setvbuf(stdout,NULL,_IONBF,0);
+    test_slab_workers();
     fl_upstream_tests();
+    fl_test_p17();
     fl_guard_tests();
     fl_groups_enabled=1;
     test_index_130();

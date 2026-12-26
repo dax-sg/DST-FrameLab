@@ -30,13 +30,7 @@ static unsigned mx_list(MxBatch *b,const uint8_t *frame,unsigned n,uintptr_t a4,
     if(end-h>16*128||(end-h)%16||MX_A(a6,16)>128)return 4;
     const uint8_t *lst=(const uint8_t*)MX_A(frame,24);
     b->nv=MX_U(a8,152);
-#if FL_GAME_BUILD == 765779
-    MxLookup find=(MxLookup)(g_opt_exe_base+0x176b10u);
-#elif FL_GAME_BUILD == 768513
-    MxLookup find=(MxLookup)(g_opt_exe_base+0x17a3d0u);
-#else
-    MxLookup find=(MxLookup)(g_opt_exe_base+0x17a3e0u);
-#endif
+    MxLookup find=(MxLookup)(g_opt_exe_base+FL_RVA_MESH_LOOKUP);
     for(unsigned j=n;j>0;j--){
         const uint8_t *e=lst+48*(j-1);
         uint32_t k=MX_U(e,0),id=MX_U(e,16);

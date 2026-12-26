@@ -14,7 +14,7 @@ for _, item in ipairs(info.configuration_options) do
     check(not opts[item.name], "unique option")
     opts[item.name] = item
 end
-check(info.version == "1.12.0" and info.client_only_mod and not info.all_clients_require_mod, "client")
+check(info.version == "1.15.0" and info.client_only_mod and not info.all_clients_require_mod, "client")
 check(opts.AnimationBatch.default == 1 and opts.SceneryMesh.default == 2, "existing defaults")
 check(opts.HighViewBloom.default == 0 and #opts.HighViewBloom.options == 3, "opt in")
 for i,option in ipairs(opts.HighViewBloom.options) do check(option.data == i-1, "mode id") end
@@ -60,7 +60,8 @@ local function fixture(mode, flags)
         if k==1 then m.wm=m.wm+1 return m.clock end
         if k==933 then return a.route or 0 end
         if k==934 then return a.r3 and 1 or 0 end
-        if k==932 then return 11200 end
+        if k==1381 then return 81704 end
+        if k==932 then return 11500 end
         if k==930 then return a.tween and 1 or 0 end
         if k==953 then return a.r3 and 1 or 0 end
         if k==75 then m.reads=m.reads+1 return a.route==1 and 0 or m.draws end
@@ -414,4 +415,28 @@ do
     check(m.changes==2 and m.pp.pass,"manual restore not repeated at teardown")
 end
 
+for _,fault in ipairs({"world","player","wall"}) do
+    local m=fixture(1,{no_join=true,mesh=0})
+    local w,p=object(),player()
+    m.g.TheWorld,m.g.ThePlayer=w,p
+    local target=fault=="world" and w or p
+    local listen,start=target.ListenForEvent,p.StartWallUpdatingComponent
+    local late
+    function target:ListenForEvent(event,fn)
+        listen(self,event,fn)
+        if event=="onremove" and fault~="wall" then late=fn error("registration") end
+    end
+    if fault=="wall" then
+        function p:StartWallUpdatingComponent(c) start(self,c) error("wall refused") end
+    end
+    for _,fn in ipairs(m.init) do check(pcall(fn),"bloom setup failure") end
+    check(not p.active and not m.g.c_framelab_ob().attached,"no stale wall updates")
+    target.ListenForEvent,p.StartWallUpdatingComponent=listen,start
+    for _,fn in ipairs(m.init) do fn() end
+    m:activate(p)
+    if late then late() end
+    check(p.active and m.g.c_framelab_ob().attached,"late listener ignored")
+    w:emit("onremove")
+    check(not p.active,"released retry")
+end
 print("Adaptive bloom checks",checks)

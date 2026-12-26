@@ -87,7 +87,7 @@ static int lab_equal(lua_State *L){
 static void fixture_init(lua_State *L) {
     fake_sim=sim;
     *(void **)(sim+0x78)=mgr;
-    *(void **)(mgr+0x208)=sh;
+    *(void **)(mgr+FL_EM_GRID)=sh;
     *(SjMsvcSpatialCell **)(sh+8)=&fixture;
     *(SjMsvcSpatialCell **)(sh+16)=&fixture+1;
     *(float *)(sh+0x38)=8;
@@ -123,8 +123,8 @@ static void fixture_init(lua_State *L) {
 }
 __declspec(dllexport) int lab_query(HMODULE vm,lua_State *L) {
     if(!fl_resolve_api(vm) || !fl_vm_layout(L))return 0;
-    fl_owner=L; fl_owner_thread=GetCurrentThreadId();fl_abi=1;fl_state=1;
-    fl_flags=FL_LUNA;fl_status_enabled=1;fl_client=0;
+    fl_context.vm.owner=L; fl_context.vm.thread=GetCurrentThreadId();fl_context.vm.abi=1;fl_context.process.state=1;
+    fl_context.process.flags=FL_LUNA;fl_status_enabled=1;fl_context.process.client=0;
     fixture_init(L);
     lua_pushcclosure(L,fl_mod_query,0);lua_setfield(L,LUA_GLOBALSINDEX,"lab_q");
     return 1;

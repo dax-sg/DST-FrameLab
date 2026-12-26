@@ -28,7 +28,7 @@ def check_assets(reference=None):
     need(len(manifest) == 23, "asset count")
     mask = {s: (int(bits, 16), set(kinds.split("|"))) for bits, s, kinds in manifest}
     need(mask["databundles/shaders.zip"] == (2047, {"FL_SHADERS"}), "shared shaders")
-    lua = read(ROOT/"localmod/FrameLabClient/plugin_main.lua")
+    lua = read(ROOT/"localmod/FrameLabClient/framelab_runtime.lua")
     allow = [re.findall(r'"(anim/[^\"]+)\.zip"', x) for x in lua.splitlines()
              if x.strip().startswith('{"anim/')]
     if reference is not None:
